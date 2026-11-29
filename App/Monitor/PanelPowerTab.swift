@@ -1,4 +1,5 @@
 import Metrics
+import Storage
 import SwiftUI
 
 /// Menu bar power page: total power and its measured split, the power trend, then the fans
@@ -32,7 +33,19 @@ struct PanelPowerTab: View {
     private func trendCard(_ reading: PowerReading) -> some View {
         let systemRail = reading.hasSystemRail == true
         let series = trendSeries(systemRail: systemRail)
-        let isStacked = range == .live && series.count > 1
+        // The history stacks exactly like the live chart whenever the stored minutes carry the
+        // split; a single total series (old minutes, or a Mac that only measures the total) is
+        // drawn as one area, not a one-band stack.
+        let isStacked = series.count > 1
+        // The top of the stack is the machine total only when the rest band exists; on a Mac
+        // without the system rail the measured parts are the total.
+        let totalTitle: String? = if !isStacked {
+            nil
+        } else if systemRail {
+            series.last?.id == "rest" ? String(localized: "System") : nil
+        } else {
+            String(localized: "Measured")
+        }
         return VStack(alignment: .leading, spacing: 10) {
             PanelCardHeader(title: "Power history") {
                 ChipBar(items: PanelRange.chips, selection: $range)
@@ -41,23 +54,54 @@ struct PanelPowerTab: View {
                 ForEach(series) { LegendDot(color: $0.color, title: $0.name) }
             }
             PanelTrendChart(series: series, range: range, format: { Fmt.wattsLong($0) }, minimumMax: 5,
-                            stacked: isStacked,
-                            stackedTotalTitle: isStacked ? (systemRail ? String(localized: "System") : String(localized: "Measured")) : nil)
+                            stacked: isStacked, stackedTotalTitle: totalTitle)
         }
         .padding(12)
         .surface(Palette.base)
     }
 
     private func trendSeries(systemRail: Bool) -> [TrendSeries] {
-        // The stored column is system watts on a Mac with the system rail, GPU watts otherwise.
-        let mainName = systemRail ? String(localized: "System") : String(localized: "GPU")
-        guard range == .live else {
-            return [TrendSeries(id: "power", name: mainName, color: Theme.violet, points: PanelSeries.history(history.samples, \.power))]
+        if range == .live {
+            PowerTrendSeries.live(store, systemRail: systemRail)
+        } else {
+            PowerTrendSeries.history(history.samples, systemRail: systemRail)
         }
-        let system = PanelSeries.live(store, .power)
-        let cpu = PanelSeries.live(store, .cpuPower)
-        let gpu = systemRail ? PanelSeries.live(store, .gpuPower) : system
+    }
+}
 
+/// Builds the power chart's bands from the live series or the stored minute history.
+///
+/// The live chart reads the in-memory ring; the 1 h and 24 h charts read the same readings from
+/// the `power`, `cpuPower` and `gpuPower` history columns. Both use this one builder so switching
+/// the range does not change the meaning of a band. Minutes recorded before the split existed
+/// have only `power`; those charts keep the single total area instead of inventing a split.
+@MainActor
+enum PowerTrendSeries {
+    static func live(_ store: MonitorStore, systemRail: Bool) -> [TrendSeries] {
+        let total = PanelSeries.live(store, .power)
+        let cpu = PanelSeries.live(store, .cpuPower)
+        // A Mac without the system rail stores GPU watts in `power`, so `gpuPower` carries the
+        // same values as the total there; read the chip series in both cases so the live and
+        // history charts draw a band from the same column.
+        let gpu = PanelSeries.live(store, .gpuPower)
+        return bands(total: total, cpu: cpu, gpu: gpu, systemRail: systemRail)
+    }
+
+    static func history(_ samples: [MetricSample], systemRail: Bool) -> [TrendSeries] {
+        let total = PanelSeries.history(samples, \.power)
+        let cpu = PanelSeries.history(samples, \.cpuPower)
+        let gpu = PanelSeries.history(samples, \.gpuPower)
+        return bands(total: total, cpu: cpu, gpu: gpu, systemRail: systemRail)
+    }
+
+    private static func bands(total: [ChartPoint], cpu: [ChartPoint], gpu: [ChartPoint],
+                              systemRail: Bool) -> [TrendSeries] {
+        let mainName = systemRail ? String(localized: "System") : String(localized: "GPU")
+        guard !cpu.isEmpty || !gpu.isEmpty else {
+            return total.isEmpty
+                ? []
+                : [TrendSeries(id: "power", name: mainName, color: Theme.violet, points: total)]
+        }
         var out: [TrendSeries] = []
         if !cpu.isEmpty {
             out.append(TrendSeries(id: "cpu", name: String(localized: "CPU"), color: Theme.blue, points: cpu))
@@ -66,19 +110,33 @@ struct PanelPowerTab: View {
             out.append(TrendSeries(id: "gpu", name: String(localized: "GPU"), color: Theme.amber, points: gpu))
         }
         if systemRail {
-            if out.isEmpty {
-                out.append(TrendSeries(id: "power", name: mainName, color: Theme.violet, points: system))
-            } else if !system.isEmpty {
-                let cpuByTime = Dictionary(uniqueKeysWithValues: cpu.map { ($0.date, $0.value) })
-                let gpuByTime = Dictionary(uniqueKeysWithValues: gpu.map { ($0.date, $0.value) })
-                let rest = system.map { pt in
-                    let chip = (cpuByTime[pt.date] ?? 0) + (gpuByTime[pt.date] ?? 0)
-                    return ChartPoint(date: pt.date, value: max(pt.value - chip, 0))
-                }
-                out.append(TrendSeries(id: "rest", name: String(localized: "Rest of system"), color: Theme.violet, points: rest))
+            let rest = rest(total: total, cpu: cpu, gpu: gpu)
+            if !rest.isEmpty {
+                out.append(TrendSeries(id: "rest", name: String(localized: "Rest of system"),
+                                       color: Theme.violet, points: rest))
             }
         }
-        return out
+        return out.isEmpty
+            ? (total.isEmpty ? [] : [TrendSeries(id: "power", name: mainName, color: Theme.violet, points: total)])
+            : out
+    }
+
+    /// Total minus the measured chip parts. Every minute with a total becomes a rest point, so
+    /// minutes recorded before the split existed keep the same total area (with no CPU/GPU part);
+    /// a minute without a total is left out rather than guessed.
+    private static func rest(total: [ChartPoint], cpu: [ChartPoint], gpu: [ChartPoint]) -> [ChartPoint] {
+        guard !total.isEmpty else { return [] }
+        let totalByDate = Dictionary(total.map { ($0.date, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let cpuByDate = Dictionary(cpu.map { ($0.date, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let gpuByDate = Dictionary(gpu.map { ($0.date, $0.value) }, uniquingKeysWith: { first, _ in first })
+        var dates = Set(total.map(\.date))
+        dates.formUnion(cpu.map(\.date))
+        dates.formUnion(gpu.map(\.date))
+        return dates.sorted().compactMap { date in
+            guard let t = totalByDate[date] else { return nil }
+            let chip = (cpuByDate[date] ?? 0) + (gpuByDate[date] ?? 0)
+            return ChartPoint(date: date, value: max(t - chip, 0))
+        }
     }
 }
 

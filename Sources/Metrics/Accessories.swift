@@ -64,7 +64,7 @@ public struct AccessoryBatteryReading: Sendable, Hashable, Identifiable {
     }
 }
 
-/// 每呼叫一次都重新讀 IORegistry；system_profiler 最多每 60 秒跑一次；
+/// 每呼叫一次都重新讀 IORegistry 與 macOS 配件電源來源；system_profiler 最多每 60 秒跑一次；
 /// HID Battery Strength 與 HID++ 結果由各自的來源快取（約 45 秒）並在背景重查，回傳永遠是快取值。
 /// 共用狀態都用 NSLock 保護，呼叫端可以放心從背景執行緒呼叫。
 public final class AccessoryBatterySampler: @unchecked Sendable {
@@ -76,6 +76,7 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
     private let hidProperties: @Sendable () -> [[String: Any]]
     private let hidBattery: @Sendable () -> [AccessoryBatteryReading]
     private let hidpp: @Sendable () -> [AccessoryBatteryReading]
+    private let powerSources: @Sendable () -> [AccessoryBatteryReading]
     private var cachedProfilerJSON: Data?
     private var cachedAt: Date?
 
@@ -85,7 +86,8 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
             now: Date.init,
             hidProperties: Self.readHIDProperties,
             hidBattery: { HIDBatteryReader.shared.readings() },
-            hidpp: { LogitechHIDPPSampler.shared.readings() }
+            hidpp: { LogitechHIDPPSampler.shared.readings() },
+            powerSources: { AccessoryPowerSourceReader.shared.readings() }
         )
     }
 
@@ -95,13 +97,15 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
         now: @escaping @Sendable () -> Date = Date.init,
         hidProperties: @escaping @Sendable () -> [[String: Any]] = { AccessoryBatterySampler.readHIDProperties() },
         hidBattery: @escaping @Sendable () -> [AccessoryBatteryReading] = { [] },
-        hidpp: @escaping @Sendable () -> [AccessoryBatteryReading] = { [] }
+        hidpp: @escaping @Sendable () -> [AccessoryBatteryReading] = { [] },
+        powerSources: @escaping @Sendable () -> [AccessoryBatteryReading] = { [] }
     ) {
         self.profilerOutput = profilerOutput
         self.now = now
         self.hidProperties = hidProperties
         self.hidBattery = hidBattery
         self.hidpp = hidpp
+        self.powerSources = powerSources
     }
 
     public func sample() -> [AccessoryBatteryReading] {
@@ -117,7 +121,8 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
             self.cachedAt = date
             return output
         }
-        return Self.readings(hidProperties: hid, profilerJSON: profilerJSON, hidBattery: hidBattery(), hidpp: hidpp())
+        return Self.readings(hidProperties: hid, profilerJSON: profilerJSON,
+                             hidBattery: hidBattery(), hidpp: hidpp(), powerSources: powerSources())
     }
 
     private static func runSystemProfiler() -> Data? {
@@ -180,15 +185,19 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
 // MARK: - 解析
 
 extension AccessoryBatterySampler {
-    /// 合併五條來源：同 id 以 IORegistry 的名稱、電量與充電狀態為準，
-    /// HID++、HID Battery Strength 依序比對（同 id 先出現的優先；新來源的 id 天生不會撞）；
-    /// profiler 只補 components。最後依電量由低到高、名稱排序。
-    /// 新來源產生的讀數不會蓋掉 IORegistry 的藍牙配件，既有行為不變。
+    /// 合併五條來源：同 id 以 IORegistry 的名稱、電量與充電狀態為基準，HID++、HID Battery
+    /// Strength 依序補上；profiler 只補 components。macOS 的配件電源來源（`pmset -g accps`
+    /// 同一份資料）沒有 MAC，靠名稱對回同一台裝置：對上時採用它的電量與充電狀態（那是系統
+    /// 自己顯示的數字，即使其他來源說正在充電也以它為準），名稱與 kind 保留，既有部件補上
+    /// 系統沒有回報的部分——只有系統給單一電量時，卡片上的整機數字是系統的，部件仍是其他
+    /// 來源最近一次讀到的值；對不上就新增一列。
+    /// 最後依電量由低到高、名稱排序。
     static func readings(
         hidProperties: [[String: Any]],
         profilerJSON: Data?,
         hidBattery: [AccessoryBatteryReading] = [],
-        hidpp: [AccessoryBatteryReading] = []
+        hidpp: [AccessoryBatteryReading] = [],
+        powerSources: [AccessoryBatteryReading] = []
     ) -> [AccessoryBatteryReading] {
         let hid = parseHID(hidProperties)
         let profiler = profilerJSON.flatMap(parseProfiler) ?? []
@@ -225,12 +234,35 @@ extension AccessoryBatterySampler {
                 order.append(reading.id)
             }
         }
+        // macOS 的電源來源最後進場：它能讀到 system_profiler 沒有的藍牙耳機，而且電量與
+        // 充電狀態就是系統自己顯示的值，所以對上同一台裝置時以它為準。
+        for reading in powerSources {
+            let name = normalizedName(reading.name)
+            guard let index = order.firstIndex(where: { normalizedName(merged[$0]?.name ?? "") == name }) else {
+                merged[reading.id] = reading
+                order.append(reading.id)
+                continue
+            }
+            let existing = merged[order[index]]
+            merged[order[index]] = AccessoryBatteryReading(
+                id: existing?.id ?? reading.id,
+                name: existing?.name ?? reading.name,
+                kind: existing?.kind ?? reading.kind,
+                charge: reading.charge,
+                components: mergeComponents(reading.components, existing?.components ?? []),
+                isCharging: reading.isCharging
+            )
+        }
 
         return order.compactMap { merged[$0] }.sorted {
             if $0.charge != $1.charge { return $0.charge < $1.charge }
             if $0.name != $1.name { return $0.name < $1.name }
             return $0.id < $1.id
         }
+    }
+
+    private static func normalizedName(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
     /// 同一 id 時，先出現的元件優先；兩邊都有的元件保留先出現的電量。
@@ -332,8 +364,12 @@ extension AccessoryBatterySampler {
             }
 
             let main = percent(entry["device_batteryLevelMain"]) ?? percent(entry["device_batteryLevel"])
-            // 沒有主電量時，用已知元件的最低電量代表整機。
-            guard let charge = main ?? components.map(\.charge).min() else { continue }
+            // 只有左右耳代表耳機本體；充電盒的電量不能當整機電量，否則盒子滿電、
+            // 耳機快沒電時會顯示一個偏高的錯誤百分比。
+            let buds = components.filter { $0.id == .left || $0.id == .right }
+            let charge = main ?? buds.map(\.charge).min()
+                ?? components.first(where: { $0.id == .chargingCase })?.charge
+            guard let charge else { continue }
 
             let name = string(entry["device_name"]) ?? "Accessory"
             let kind = profilerKind(minorType: string(entry["device_minorType"]), name: name)

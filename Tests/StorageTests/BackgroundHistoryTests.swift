@@ -24,7 +24,10 @@ import Testing
                           gpu: (sum: Double, count: Int)? = nil,
                           memory: (sum: Double, count: Int)? = nil,
                           temperature: (sum: Double, count: Int)? = nil,
-                          battery: (sum: Double, count: Int)? = nil) -> FinishedMinute {
+                          battery: (sum: Double, count: Int)? = nil,
+                          power: (sum: Double, count: Int)? = nil,
+                          cpuPower: (sum: Double, count: Int)? = nil,
+                          gpuPower: (sum: Double, count: Int)? = nil) -> FinishedMinute {
         var totals: [String: ColumnTotals] = [:]
         func apply(_ col: String, _ t: (sum: Double, count: Int)?) {
             guard let t, t.count > 0 else { return }
@@ -35,6 +38,9 @@ import Testing
         apply("memory", memory)
         apply("temperature", temperature)
         apply("battery", battery)
+        apply("power", power)
+        apply("cpuPower", cpuPower)
+        apply("gpuPower", gpuPower)
         return FinishedMinute(time: time, totals: totals)
     }
 
@@ -79,6 +85,46 @@ import Testing
             let reader = try MetricsHistory(url: url, readOnly: true)
             #expect(try reader.count() == 1)
         }
+    }
+
+    /// v8 adds the CPU and GPU power columns next to `power`. Minutes recorded before the split
+    /// existed keep a total and no parts; minutes recorded after it keep all three.
+    @Test func powerSplitColumnsMigrateAndRoundTrip() throws {
+        try withTempDirectory { dir in
+            let url = dir.appending(path: "history.sqlite")
+            try makeLegacyV1Database(url: url, rows: [(minute0, ["power": 20])])
+
+            let history = try MetricsHistory(url: url)
+            let legacy = try history.samples(since: minute0, bucket: 60).first
+            #expect(legacy?.power == 20)
+            #expect(legacy?.cpuPower == nil)
+            #expect(legacy?.gpuPower == nil)
+
+            let next = minute0.addingTimeInterval(60)
+            try history.recordMinute(
+                finished(next, power: (26, 1), cpuPower: (8, 1), gpuPower: (2, 1)),
+                now: next)
+
+            let rows = try history.samples(since: minute0, bucket: 60)
+            #expect(rows.count == 2)
+            #expect(rows.last?.time == next)
+            #expect(rows.last?.power == 26)
+            #expect(rows.last?.cpuPower == 8)
+            #expect(rows.last?.gpuPower == 2)
+        }
+    }
+
+    /// A database created by this version already carries the split columns from v1; the v8
+    /// migration must not try to add them twice.
+    @Test func powerSplitRoundTripsOnAFreshDatabase() throws {
+        let history = try MetricsHistory(inMemory: ())
+        try history.recordMinute(
+            finished(minute0, power: (30, 1), cpuPower: (9, 1), gpuPower: (3, 1)),
+            now: minute0)
+        let row = try history.samples(since: minute0, bucket: 60).first
+        #expect(row?.power == 30)
+        #expect(row?.cpuPower == 9)
+        #expect(row?.gpuPower == 3)
     }
 
     // MARK: Merging a minute written partly by two writers

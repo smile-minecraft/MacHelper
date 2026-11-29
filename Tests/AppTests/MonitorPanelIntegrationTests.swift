@@ -272,6 +272,28 @@ struct MonitorPanelIntegrationTests {
         #expect(nonWhitePixelCount(image) > 0, "the battery gauge and accessory rows drew synthetic readings")
     }
 
+    @Test func chargingAccessoryDrawsAGreenBarAndBolt() throws {
+        func greenPixels(charging: Bool) throws -> Int {
+            let store = makeStore()
+            store.seed(.accessories([
+                AccessoryBatteryReading(id: "mouse-1", name: "Wireless Mouse", kind: .mouse,
+                                        charge: 0.62, isCharging: charging),
+            ]))
+            let image = try render(BatteryTab(store: store))
+            return pixelCount(image) { color in
+                let high = max(color.redComponent, color.greenComponent, color.blueComponent)
+                let low = min(color.redComponent, color.greenComponent, color.blueComponent)
+                return color.greenComponent > color.redComponent + 0.10
+                    && color.greenComponent > color.blueComponent + 0.03
+                    && high - low > 0.12
+            }
+        }
+        let charging = try greenPixels(charging: true)
+        let idle = try greenPixels(charging: false)
+        #expect(charging > idle + 10,
+                "the charging row paints its bar and bolt with the theme's green, the idle row does not")
+    }
+
     // MARK: - Panel layout
 
     @Test func panelLayoutShowsTheDefaultOrderWhenNothingIsHiddenOrUnavailable() {
@@ -489,28 +511,21 @@ struct MonitorPanelIntegrationTests {
         return count
     }
 
-    /// The pixels the disk history chart's marks cover: the page rendered with two different
-    /// mark colors differs only where the chart drew. Zero means no chart, whatever colors the
-    /// rest of the page (error text included) uses.
+    /// The pixels the disk history chart's marks cover. The page is rendered with a magenta mark
+    /// color no other part of the page uses, so its marks are counted directly. Two full-page
+    /// renders with different colors cannot work as the probe: the live disk-activity chart is
+    /// drawn against the current time on every render, and its shifted marks and axis labels would
+    /// count as chart pixels. Zero means no chart, whatever colors the rest of the page (error
+    /// text included) uses.
     private func chartPixelCount(store: MonitorStore, selection: DiskCapacitySelectionModel) throws -> Int {
-        let red = try render(DiskTabContent(store: store, selection: selection,
-                                            chartTint: Color(red: 0.9, green: 0.1, blue: 0.1)))
-        let blue = try render(DiskTabContent(store: store, selection: selection,
-                                             chartTint: Color(red: 0.1, green: 0.1, blue: 0.9)))
-        guard red.pixelsWide == blue.pixelsWide, red.pixelsHigh == blue.pixelsHigh else {
-            throw FakeFailure("the two renders differ in size")
+        let image = try render(DiskTabContent(store: store, selection: selection,
+                                              chartTint: Color(red: 1, green: 0, blue: 1)))
+        return pixelCount(image) { color in
+            color.redComponent > 0.55
+                && color.blueComponent > 0.55
+                && color.greenComponent < 0.4
+                && abs(color.redComponent - color.blueComponent) < 0.25
         }
-        var count = 0
-        for y in 0..<red.pixelsHigh {
-            for x in 0..<red.pixelsWide {
-                guard let a = red.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
-                      let b = blue.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                if abs(a.redComponent - b.redComponent) > 0.2 || abs(a.blueComponent - b.blueComponent) > 0.2 {
-                    count += 1
-                }
-            }
-        }
-        return count
     }
 
     /// Any mark the theme draws: saturated pixels rather than the white page or the neutral

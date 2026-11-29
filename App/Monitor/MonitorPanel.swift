@@ -1000,17 +1000,26 @@ struct BatteryTab: View {
                         .font(.mh(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.text)
                         .lineLimit(1)
-                    if reading.isCharging {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Theme.amber)
-                    }
                     Spacer(minLength: 8)
                     Text(Fmt.percent(reading.charge))
                         .font(.display(13, weight: .semibold).monospacedDigit())
                         .foregroundStyle(batteryColor(reading.charge))
                 }
-                Meter(fraction: reading.charge, color: batteryColor(reading.charge))
+                if reading.isCharging {
+                    // Charging keeps the level bar but reads at a glance: the bar turns green
+                    // and shortens, and a bolt sits at its right end.
+                    HStack(spacing: 8) {
+                        Meter(fraction: reading.charge, color: Theme.mint)
+                            .frame(width: 160)
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Theme.mint)
+                            .accessibilityLabel(Text("Charging"))
+                        Spacer(minLength: 0)
+                    }
+                } else {
+                    Meter(fraction: reading.charge, color: batteryColor(reading.charge))
+                }
                 if !reading.components.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(reading.components) { component in
