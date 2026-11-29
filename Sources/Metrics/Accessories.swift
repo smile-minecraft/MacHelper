@@ -188,7 +188,9 @@ extension AccessoryBatterySampler {
     /// 合併五條來源：同 id 以 IORegistry 的名稱、電量與充電狀態為基準，HID++、HID Battery
     /// Strength 依序補上；profiler 只補 components。macOS 的配件電源來源（`pmset -g accps`
     /// 同一份資料）沒有 MAC，靠名稱對回同一台裝置：對上時採用它的電量與充電狀態（那是系統
-    /// 自己顯示的數字），名稱、kind 與既有部件保留；對不上就新增一列。
+    /// 自己顯示的數字，即使其他來源說正在充電也以它為準），名稱與 kind 保留，既有部件補上
+    /// 系統沒有回報的部分——只有系統給單一電量時，卡片上的整機數字是系統的，部件仍是其他
+    /// 來源最近一次讀到的值；對不上就新增一列。
     /// 最後依電量由低到高、名稱排序。
     static func readings(
         hidProperties: [[String: Any]],
@@ -248,7 +250,7 @@ extension AccessoryBatterySampler {
                 kind: existing?.kind ?? reading.kind,
                 charge: reading.charge,
                 components: mergeComponents(reading.components, existing?.components ?? []),
-                isCharging: (existing?.isCharging ?? false) || reading.isCharging
+                isCharging: reading.isCharging
             )
         }
 

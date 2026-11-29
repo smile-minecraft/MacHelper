@@ -235,6 +235,28 @@ private func profilerJSON(_ body: String) -> Data { Data(body.utf8) }
         #expect(readings.isEmpty)
     }
 
+    @Test func powerSourceGroupsACaseThatSharesTheBudsName() {
+        // 所有部件同名時，盒子不是被丟掉，而是留在部件列裡；整機電量只取左右耳。
+        let sources = [
+            powerSource(["Name": "Buds", "Part Identifier": "Left", "Current Capacity": 80]),
+            powerSource(["Name": "Buds", "Part Identifier": "Right", "Current Capacity": 60]),
+            powerSource(["Name": "Buds", "Part Identifier": "Case", "Current Capacity": 100]),
+        ]
+        let reading = AccessoryPowerSourceReader.readings(from: sources).first
+        #expect(reading?.charge == 0.60)
+        #expect(reading?.components.map(\.id) == [.left, .right, .chargingCase])
+        #expect(reading?.components.map(\.charge) == [0.80, 0.60, 1.0])
+    }
+
+    @Test func powerSourceIgnoresAnAccessoryThatIsNotPresent() {
+        // 拔掉的配件若還在清單裡（`Is Present` 為 0），不能留一列上一次的電量；
+        // 沒有這個鍵的舊系統仍照常保留。
+        let gone = powerSource(["Is Present": 0])
+        let here = powerSource(["Name": "Present Headphones", "Is Present": 1])
+        let readings = AccessoryPowerSourceReader.readings(from: [gone, here])
+        #expect(readings.map(\.name) == ["Present Headphones"])
+    }
+
     @Test func powerSourceAddsHeadphonesNoOtherSourceKnows() {
         let source = AccessoryBatteryReading(id: "ps:headphones:wireless headphones", name: "Wireless Headphones",
                                              kind: .headphones, charge: 0.5)
@@ -263,6 +285,39 @@ private func profilerJSON(_ body: String) -> Data { Data(body.utf8) }
         #expect(readings.first?.isCharging == true)
     }
 
+    @Test func powerSourceChargingStateReplacesAnOlderChargingFlag() {
+        // IORegistry 常把剛拔掉的配件留在充電狀態；系統的配件來源才是控制中心顯示的值，
+        // 它說沒充電就不再畫充電條。
+        let hid: [[String: Any]] = [[
+            "IOClass": "AppleHSBluetoothDevice", "DeviceName": "Buds",
+            "DeviceAddress": "11:22:33:44:55:66", "BatteryPercent": NSNumber(value: 90),
+            "BatteryStatus": "Charging",
+        ]]
+        let source = AccessoryBatteryReading(id: "ps:headphones:buds", name: "Buds", kind: .headphones,
+                                             charge: 0.55, isCharging: false)
+        let reading = AccessoryBatterySampler.readings(hidProperties: hid, profilerJSON: nil,
+                                                       powerSources: [source]).first
+        #expect(reading?.id == "11:22:33:44:55:66")
+        #expect(reading?.name == "Buds")
+        #expect(reading?.charge == 0.55)
+        #expect(reading?.isCharging == false)
+    }
+
+    @Test func powerSourceMatchesTheNameCaseInsensitively() {
+        let json = profilerJSON("""
+        {"SPBluetoothDataType":[{"device_connected":[
+          {"Buds":{"device_address":"11:22:33:44:55:66","device_minorType":"Headset",
+            "device_batteryLevelMain":"90%"}}
+        ]}]}
+        """)
+        let source = AccessoryBatteryReading(id: "ps:headphones:buds", name: "  BUDS ",
+                                             kind: .headphones, charge: 0.42)
+        let readings = AccessoryBatterySampler.readings(hidProperties: [], profilerJSON: json,
+                                                        powerSources: [source])
+        #expect(readings.count == 1)
+        #expect(readings.first?.charge == 0.42)
+    }
+
     @Test func powerSourceComponentsFillInForAMatchedDevice() {
         let json = profilerJSON("""
         {"SPBluetoothDataType":[{"device_connected":[
@@ -277,6 +332,23 @@ private func profilerJSON(_ body: String) -> Data { Data(body.utf8) }
                                                        powerSources: [source]).first
         #expect(reading?.components.map(\.id) == [.left, .right])
         #expect(reading?.components.map(\.charge) == [0.80, 0.70])
+    }
+
+    @Test func aMatchedDeviceKeepsItsPartsWhenTheSystemOnlyKnowsTheLevel() {
+        // 系統只回報整機電量時，卡片上的數字是系統的，左右耳仍是 profiler 最近一次讀到的
+        // 值：兩條來源各自描述自己知道的部分，不互相發明數字。
+        let json = profilerJSON("""
+        {"SPBluetoothDataType":[{"device_connected":[
+          {"Buds":{"device_address":"11:22:33:44:55:66","device_minorType":"Headset",
+            "device_batteryLevelLeft":"90","device_batteryLevelRight":"70"}}
+        ]}]}
+        """)
+        let source = AccessoryBatteryReading(id: "ps:headphones:buds", name: "Buds", kind: .headphones,
+                                             charge: 0.55)
+        let reading = AccessoryBatterySampler.readings(hidProperties: [], profilerJSON: json,
+                                                       powerSources: [source]).first
+        #expect(reading?.charge == 0.55)
+        #expect(reading?.components.map(\.id) == [.left, .right])
     }
 
     // MARK: - 合併與排序

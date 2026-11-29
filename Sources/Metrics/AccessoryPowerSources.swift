@@ -9,7 +9,8 @@ import IOKit.ps
 /// 這份資料沒有序號或 MAC，只能靠名稱對回其他來源。
 ///
 /// 只收耳機：鍵盤、滑鼠、觸控板已經有 IORegistry／HID／HID++ 來源，再讀一份只會冒著
-/// 同名重複列的風險，對畫面上看得到的資訊沒有幫助。
+/// 同名重複列的風險，對畫面上看得到的資訊沒有幫助。已離線（`Is Present` 為 0）的來源
+/// 不建立列，避免配件拔掉後還留著上一次的電量。
 public final class AccessoryPowerSourceReader: @unchecked Sendable {
     public static let shared = AccessoryPowerSourceReader()
 
@@ -89,6 +90,7 @@ public final class AccessoryPowerSourceReader: @unchecked Sendable {
     private static func part(from source: [String: Any]) -> Part? {
         guard string(source["Type"]) == "Accessory Source",
               string(source["Transport Type"]) == "Bluetooth",
+              isPresent(source["Is Present"]),
               let name = string(source["Name"])?.trimmingCharacters(in: .whitespacesAndNewlines),
               !name.isEmpty,
               let charge = charge(current: source["Current Capacity"], capacity: source["Max Capacity"])
@@ -148,6 +150,17 @@ public final class AccessoryPowerSourceReader: @unchecked Sendable {
         if let number = value as? NSNumber { return number.boolValue }
         if let text = value as? String { return ["1", "true", "yes"].contains(text.lowercased()) }
         return false
+    }
+
+    /// `Is Present` 明確為 0／false 的來源描述的是已離線的裝置，不再建立列；
+    /// 鍵不存在（較舊的系統）時視為在線，不因此漏掉配件。
+    private static func isPresent(_ value: Any?) -> Bool {
+        switch value {
+        case nil: return true
+        case let number as NSNumber: return number.boolValue
+        case let text as String: return !["0", "false", "no"].contains(text.lowercased())
+        default: return true
+        }
     }
 
     private static func number(_ value: Any?) -> Double? {

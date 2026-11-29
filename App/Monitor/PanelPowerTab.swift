@@ -80,9 +80,10 @@ enum PowerTrendSeries {
     static func live(_ store: MonitorStore, systemRail: Bool) -> [TrendSeries] {
         let total = PanelSeries.live(store, .power)
         let cpu = PanelSeries.live(store, .cpuPower)
-        // A Mac without the system rail stores GPU watts in `power`; the live chart has no
-        // separate GPU column to read there.
-        let gpu = systemRail ? PanelSeries.live(store, .gpuPower) : total
+        // A Mac without the system rail stores GPU watts in `power`, so `gpuPower` carries the
+        // same values as the total there; read the chip series in both cases so the live and
+        // history charts draw a band from the same column.
+        let gpu = PanelSeries.live(store, .gpuPower)
         return bands(total: total, cpu: cpu, gpu: gpu, systemRail: systemRail)
     }
 
