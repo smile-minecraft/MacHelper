@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/images/mascot.gif" width="200" alt="MacHelper 슬라임: 숨 쉬기, 손 흔들기, 점프, 축하">
+  <img src="docs/images/mascot.gif" width="200" alt="숨 쉬고, 손 흔들고, 뛰고, 축하하는 움직이는 MacHelper 픽셀 슬라임 마스코트">
 </p>
 
 <h1 align="center">MacHelper</h1>
 
 <p align="center">
-  <b>네이티브 macOS 시스템 모니터, 팬 제어, 정리, 디스크 분석 및 AI 지원 CLI — 로컬 우선, 오픈 소스, Apple Silicon 및 Intel 지원.</b>
+  <b>macOS 14+ Apple Silicon 및 Intel용 네이티브 Swift 메뉴 막대 모니터, 팬 제어, 정리, 디스크 분석 및 AI 지원 CLI.</b>
 </p>
 
 <p align="center">
@@ -37,34 +37,24 @@
   <a href="#소스에서-빌드">빌드</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/menubar.png" width="320" alt="메뉴 막대의 MacHelper: CPU 꺾은선, 메모리, 온도">
-</p>
-
-<p align="center">
-  <img src="docs/images/overview.png" width="860" alt="개요: 건강 점수, 실시간 값, 리소스를 가장 많이 쓰는 앱">
-</p>
-
 ---
 
-MacHelper는 macOS 14 이상의 Apple Silicon 및 Intel Mac용 네이티브 Swift로 제작된 무료·MIT 라이선스 메뉴 막대 앱이자 명령줄 도구입니다. **시스템 모니터**(CPU, GPU, 메모리, 온도, 팬, 전력, 배터리, 디스크, 네트워크), **팬 제어**, **캐시 및 정크 정리**, **디스크 공간 분석**, **앱 완전 삭제**를 가벼운 앱 하나로 제공합니다.
+MacHelper는 macOS 14 이상이 설치된 Apple Silicon 및 Intel Mac용 네이티브 Swift로 작성된 무료·MIT 라이선스 메뉴 막대 앱이자 CLI입니다. 시스템 모니터, 팬 제어, 캐시 및 정크 정리, 디스크 공간 분석, 앱 제거, 시동 항목 관리, Homebrew 업데이트, 알림, 시스템 조정, USB-C 케이블 진단, 반응형 슬라임 마스코트를 하나로 모았습니다.
 
-또한 `--json` 출력을 지원하는 `machelper` CLI, 한 번에 개인정보를 가린 진단 리포트를 생성하는 `machelper report --json`, 그리고 Claude Code·Codex·OpenCode 같은 AI 코딩 어시스턴트용 스킬을 함께 제공합니다. 항상 먼저 미리 보기를 보여 주고, 무엇이든 지우기 전에 동의를 구합니다.
+함께 제공되는 `machelper` CLI는 `--json` 출력을 지원하고, 비식별화된 단일 진단 리포트(`machelper report --json`)를 생성하며, Claude Code나 Codex 같은 AI 코딩 어시스턴트용 내장 스킬을 설치합니다. 파일을 수정하는 모든 명령은 먼저 미리 보기를 수행하며 `--yes`를 전달하기 전까지는 아무것도 바꾸지 않습니다.
 
 ## 왜 MacHelper인가요
 
-다섯 개의 유료 유틸리티를 따로 구매해 띄워 둘 필요 없이, MacHelper 하나면 충분합니다:
+MacHelper는 여러 개의 유료 유틸리티를 로컬 우선 앱 하나로 대체합니다:
 
 | 핵심 기능 | 대체하는 앱 | MacHelper의 방식 |
 |---|---|---|
 | **시스템 및 메뉴 막대 모니터** | iStat Menus | 네이티브 SwiftUI/AppKit 센서, P/E 코어 분리, 1시간/24시간/7일 기록, 8가지 메뉴 막대 스타일 |
-| **팬 속도 및 곡선 제어** | Macs Fan Control | 고정 RPM 또는 사용자 지정 온도 곡선, ‘올리기만’ 모드, 실행 앱·전원별 프로필 |
-| **정리 및 유지 관리** | CleanMyMac | 선언적 정리 규칙, 기본 미리 보기, 중·고위험 항목 휴지통 이동, 보호 경로 차단 |
+| **팬 속도 및 곡선 제어** | Macs Fan Control | 고정 RPM 또는 사용자 지정 온도 곡선, ‘올리기만’ 모드, 앱 및 전원 프로필 |
+| **정리 및 유지 관리** | CleanMyMac | 선언적 규칙, 기본 미리 보기, 중·고위험 항목 휴지통 이동, 보호 경로 차단 |
 | **디스크 공간 분석** | DaisyDisk | 초고속 `getattrlistbulk` 선버스트 및 트리맵, APFS 클론 인식 중복 탐지, 증가 추적 |
-| **앱 제거** | AppCleaner | 번들 ID, 내장 도우미, 컨테이너, launchd, Homebrew zap 매칭 및 잔여 파일 정리 |
-| **AI 에이전트 자동화** | *MacHelper 고유* | `machelper report --json` 비식별화 진단 리포트, `--yes` 안전 장치, 에이전트 스킬 |
-
-> **무료 · 오픈 소스 (MIT) · 네이티브 Swift · Apple Silicon & Intel · 기본 로컬 우선**
+| **앱 제거** | AppCleaner | 번들 ID, 도우미, 컨테이너, `launchd`, Homebrew zap 매칭 + 고아 파일 정리 |
+| **AI 에이전트 자동화** | *MacHelper 고유* | `machelper report --json` 비식별화 진단, `--yes` 안전 장치, 에이전트 스킬 |
 
 ## 설치
 
@@ -72,134 +62,221 @@ MacHelper는 macOS 14 이상의 Apple Silicon 및 Intel Mac용 네이티브 Swif
 brew install --cask smile-minecraft/tap/machelper
 ```
 
-또는 [Releases](https://github.com/smile-minecraft/MacHelper/releases/latest)에서 `MacHelper-<버전>.dmg`를 내려받아 **MacHelper**를 응용 프로그램 폴더로 드래그하세요. 모든 릴리스는 Developer ID로 서명되고 Apple 공증을 거쳤으며, 체크섬은 각 릴리스 페이지의 `SHA256SUMS.txt`에 게시됩니다. [MacHelper 웹사이트](https://smile-minecraft.github.io/MacHelper/)에서도 개요와 릴리스 주요 내용을 확인할 수 있습니다.
+또는 [Releases](https://github.com/smile-minecraft/MacHelper/releases/latest)에서 `MacHelper-<버전>.dmg`를 내려받아 **MacHelper**를 응용 프로그램 폴더로 드래그하세요. 모든 릴리스는 Developer ID로 서명되고 Apple 공증을 거쳤으며 체크섬이 `SHA256SUMS.txt`에 게시됩니다. [MacHelper 웹사이트](https://smile-minecraft.github.io/MacHelper/)에서도 개요와 릴리스 주요 내용을 볼 수 있습니다.
 
-**자동 업데이트:** MacHelper는 백그라운드에서 새 버전을 확인하고 사이드바, 메뉴 막대 패널, 설정에 **x.y.z(으)로 업데이트** 버튼을 띄웁니다. 사용자가 직접 클릭하기 전에는 아무것도 설치하지 않으며, 릴리스 노트는 설정된 앱 언어로 표시됩니다.
+**자동 업데이트:** MacHelper는 백그라운드에서 업데이트를 확인하고 사이드바, 메뉴 막대 패널, 설정에 **x.y.z(으)로 업데이트** 버튼을 표시합니다. 클릭하기 전에는 아무것도 다운로드하거나 설치하지 않으며, 릴리스 노트는 선택한 앱 언어로 표시됩니다.
 
 ## 기능
 
+### 인터페이스 둘러보기
+
+메뉴 막대에서는 각 지표를 텍스트, 꺾은선, 세로 막대, 막대, 링, 블록, 히트 필 또는 이중선으로 표시할 수 있습니다. 항목을 클릭하면 팝오버가 열리고, 메인 윈도우를 열면 ‘개요’에서 시작합니다.
+
+<p align="center">
+  <img src="docs/images/menubar.png" width="320" alt="꺾은선 그래프가 있는 CPU 18%, 메모리 54%, 온도 46°를 표시하는 MacHelper 메뉴 막대 항목">
+</p>
+
+<p align="center">
+  <img src="docs/images/overview.png" width="860" alt="픽셀 슬라임 마스코트, 건강 점수 96, 8개의 실시간 지표 타일, 가장 바쁜 앱을 보여 주는 MacHelper 개요 윈도우">
+</p>
+
+메뉴 막대 팝오버는 원격 측정 데이터를 CPU, GPU, 메모리, SSD, 네트워크, 전력 탭(해당 기능이 있는 Mac에서는 배터리 및 연결된 액세서리 포함)으로 나누어 보여 주며, 하단에는 팬 제어와 앱 도구 바로 가기가 배치되어 있습니다:
+
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <h3>시스템 모니터</h3>
-      <img src="docs/images/monitor.png" alt="모니터: CPU, GPU, 메모리, 온도, 팬, 전력 그래프와 경고선">
-      <p>CPU(성능 코어와 효율 코어), GPU, 메모리 압력, 온도, 팬, 전력, 배터리, 디스크 및 네트워크 처리량을 실시간 그래프와 1분 단위 기록(1시간, 24시간, 7일)으로 확인하세요. 메모리와 온도에는 경고선을 둘 수 있으며, 각 메뉴 막대 항목은 텍스트, 꺾은선, 세로 막대, 막대, 링, 블록, 히트 필, 이중선 중 선택해 꾸밀 수 있습니다.</p>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/images/panel-cpu.png" width="300" alt="온도·사용량·부하 링, 사용 기록 차트, 코어별 막대, 세부 정보, 상위 프로세스, 도구 바로 가기를 보여 주는 메뉴 막대 팝오버 CPU 탭">
+      <br>
+      <sub><b>CPU 탭:</b> 링 게이지, P/E 코어별 활동, 상위 프로세스, 빠른 도구 링크.</sub>
     </td>
-    <td width="50%" valign="top">
-      <h3>건강 점검</h3>
-      <img src="docs/images/health.png" alt="건강 점검: 점수, 최근 24시간의 값, 사용 가능 공간 변화">
-      <p>최근 몇 시간의 시스템 기록, 사용 가능 공간, 백그라운드 항목을 바탕으로 건강 점수를 매기고, 점수가 떨어진 원인과 해결 방법을 알려 줍니다. Gatekeeper, FileVault, 방화벽, 시스템 무결성 보호(SIP), 자동 보안 업데이트, XProtect에 대한 읽기 전용 보안 점검도 포함됩니다.</p>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" valign="top">
-      <h3>디스크 분석</h3>
-      <img src="docs/images/disk.png" alt="디스크 분석: 홈 폴더의 선버스트와 가장 큰 폴더">
-      <p>인터랙티브 선버스트와 트리맵(폴더를 클릭해 바로 탐색), 종류·기간 필터가 있는 대용량 파일 목록, 중복 파일 탐지(APFS 클론과 하드 링크 구분), 이전 스캔 대비 용량 변화 추적, 오래 쓰지 않은 큰 파일과 비대해진 폴더 정리 제안을 제공합니다. 항목을 수집함으로 끌어다 놓고 한 번에 휴지통으로 옮길 수 있습니다.</p>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/images/panel-power.png" width="300" alt="CPU·GPU·메모리·시스템 기타로 나뉜 11.2 W 시스템 전체 전력, 전력 추이, 팬 RPM, 부품 온도, 팬 모드 프리셋을 보여 주는 메뉴 막대 팝오버 전력 탭">
+      <br>
+      <sub><b>전력 탭:</b> 시스템 전력 세부 내역, 팬 RPM, 센서 온도, 팬 모드 프리셋.</sub>
     </td>
   </tr>
 </table>
 
-| 영역 | 주요 기능 |
+전체 윈도우의 **모니터**, **상태 점검**, **디스크 분석**에서는 기록 수치, 시스템 점검, 저장 공간 사용량을 더 깊이 살펴볼 수 있습니다:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>시스템 모니터</h4>
+      <img src="docs/images/monitor.png" alt="CPU, GPU, 경고 임계선이 있는 메모리, 경고 임계선이 있는 온도, 팬, 전력, 네트워크, 디스크의 실시간 및 기록 차트를 보여 주는 모니터 화면">
+      <p>CPU(성능 코어 및 효율 코어), GPU, 메모리 압력, 온도, 팬, 전력, 배터리, 디스크, 네트워크 처리량에 대한 실시간 차트와 분 단위 기록(1시간, 24시간 또는 7일)을 제공하며, 메모리와 온도에는 경고선이 표시됩니다.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h4>상태 점검</h4>
+      <img src="docs/images/health.png" alt="점수 96, 스왑 및 가동 시간 감점 내역, 24시간 통계, 시동 디스크 사용 가능 공간 차트, 보안 설정 점검을 보여 주는 상태 점검 화면">
+      <p>최근 시스템 기록, 여유 디스크 공간, 백그라운드 항목을 점수로 평가하고 각 감점 사유를 설명합니다. Gatekeeper, FileVault, 방화벽, 시스템 무결성 보호(SIP), 자동 보안 업데이트, XProtect에 대한 읽기 전용 보안 점검도 포함됩니다.</p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <h4>디스크 분석</h4>
+      <img src="docs/images/disk.png" alt="상위 폴더 및 수집함 드롭 영역 옆에 /Users/alex의 선버스트 다이어그램을 보여 주는 디스크 분석 화면">
+      <p>인터랙티브 선버스트 및 트리맵(폴더를 클릭해 상세 탐색), 종류·기간 필터를 지원하는 대용량 파일 목록, APFS 클론과 하드 링크를 고려한 중복 파일 탐지, 스캔 간 증가 추적, 오래 안 쓴 큰 파일과 비대해진 폴더 정리 제안을 제공합니다. 항목을 수집함으로 끌어다 놓으면 한꺼번에 휴지통으로 옮길 수 있습니다.</p>
+    </td>
+  </tr>
+</table>
+
+### 그 밖의 기능
+
+| 영역 | 세부 내용 |
 |---|---|
-| **팬 제어** | 자동, 고정 속도, 온도 곡선(조용함, 균형, 성능, 사용자 지정), ‘올리기만’ 모드, 안전 상한선, 실행 중인 앱이나 전원 소스에 따른 자동 프로필 전환. |
-| **원클릭 최적화** | 미리 보기를 제공하는 선언적 정리 규칙: 저위험 캐시는 바로 삭제하고 중·고위험 항목은 휴지통으로 이동합니다. 보호된 경로, 제외 목록, 작업 로그, 유지 관리 작업, 빌드 산출물 정리, 예약 자동 정리를 지원합니다. |
-| **앱 제거** | 번들 ID, 내장 도우미, 권한, 컨테이너 메타데이터, `launchd` 소유자, Homebrew zap 목록 및 앱별 규칙으로 잔여 파일을 추적합니다. 이름만으로 일치한 항목은 검토 대상으로 표시하며 이미 삭제된 앱의 잔여물도 찾습니다. |
-| **시동 항목** | 사용자 Launch Agent를 비활성화·활성화·제거하고, 전체 사용자 Agent와 시스템 Daemon을 소유 앱 및 손상 표시와 함께 살펴볼 수 있습니다. |
-| **Homebrew 업데이트** | Homebrew로 설치한 앱과 Cask를 MacHelper 안에서 확인하고 업데이트합니다. |
-| **알림** | CPU 과열, 위험한 메모리 압력, 디스크 공간 부족 시 알림을 보냅니다. |
-| **선택적 기록** | 프로세스, 센서, 코어 기록은 기본적으로 꺼져 있습니다. 프로세스 기록은 이름, CPU, 메모리만 남기며(경로, 인수, 사용자 이름은 저장 안 함) 1~30일간 보관합니다. |
-| **슬라임 마스코트** | Mac 상태에 따라 색상이 바뀌고(파랑, 노랑, 빨강), 클릭·마우스 오버·드래그 및 발열이나 정리 완료 이벤트에 반응합니다. ‘동작 줄이기’와 VoiceOver를 존중합니다. |
-| **테마 및 재질** | 라이트·다크·시스템 모드, 솔리드·프로스트·Liquid Glass 표면 재질, Instrument 및 Pixel Retro 프리셋, VS Code 테마 가져오기, 대비 검증을 거친 가독성을 지원합니다. |
-| **언어** | 영어, 번체 중국어, 간체 중국어, 일본어, 한국어, 스페인어. **설정 → 일반 → 언어**에서 macOS와 별도로 언어를 지정할 수 있습니다. |
+| **팬 제어** | 자동, 고정 RPM 또는 온도 곡선(조용함, 균형, 성능, 사용자 지정), ‘올리기만’ 모드, 안전 상한선, 실행 중인 앱이나 전원에 따라 전환되는 프로필. |
+| **캐시 및 정크 클리너** | 필수 미리 보기가 포함된 선언적 정리 규칙: 저위험 캐시는 바로 삭제하고 중·고위험 항목은 휴지통으로 이동합니다. 보호된 경로, 제외 목록, 작업 로그, 유지 관리 작업, 프로젝트 빌드 산출물 정리, 예약 자동 정리를 지원합니다. |
+| **앱 제거** | 번들 ID, 내장 도우미, 권한, 컨테이너 메타데이터, `launchd` 소유권, Homebrew zap 목록, 앱별 규칙으로 잔여 파일을 추적합니다. 이름만으로 일치한 항목은 검토 대상으로 표시하며, 이미 삭제된 앱의 잔여물도 스캔할 수 있습니다. |
+| **시동 항목** | 사용자 Launch Agent를 활성화·비활성화·제거하고, 전체 사용자 Agent와 시스템 Daemon을 소유 앱 및 손상 항목 표시와 함께 살펴볼 수 있습니다. |
+| **Homebrew 업데이트** | MacHelper 안에서 직접 Homebrew Cask와 앱을 검토하고 업데이트합니다. |
+| **알림** | 높은 CPU 온도, 위험한 메모리 압력, 부족한 디스크 공간에 대한 사용자 지정 알림. |
+| **조정** | Finder(잘라내기/붙여넣기, 새 파일, 터미널 열기), Dock 클릭 동작, 윈도우 버튼 및 스위처 메뉴, ⌘Tab 복원, 종료 단축키 보호, Mission Control 버튼, 키보드/미디어 단축키를 세밀하게 조정합니다. |
+| **케이블 진단** | 읽기 전용 USB-C 케이블 전력·속도 디코딩, 포트 활동, USB/Thunderbolt 장치 트리, 디스플레이 링크, 충전 제한 확인. |
+| **선택적 기록** | 프로세스, 센서, 코어 기록은 기본적으로 꺼져 있습니다. 프로세스 기록은 이름, CPU, 메모리만 기록하며(경로, 인수, 사용자 이름 제외) 1~30일간 보관합니다. |
+| **슬라임** | 마스코트는 Mac의 상태(파랑, 노랑, 빨강)를 반영하고 클릭, 마우스 오버, 드래그, 발열, 정리 완료에 반응하며 ‘동작 줄이기’와 VoiceOver를 존중합니다. |
+| **테마 및 재질** | 라이트·다크·시스템 화면 모드, 솔리드·프로스트·Liquid Glass 표면 재질, Instrument 및 Pixel Retro 프리셋, VS Code 테마 가져오기, 표면 전반에 걸친 대비 검증 가독성. |
+| **언어** | 영어, 번체 중국어, 간체 중국어, 일본어, 한국어, 스페인어 등 6개 UI 언어 지원. **설정 → 일반 → 언어**에서 macOS와 별도로 설정할 수 있습니다. |
 
 ## 개인정보 보호 및 텔레메트리
 
-- **기본값이 로컬 우선(Local-first)입니다.** MacHelper가 측정하고 스캔하고 저장하는 모든 데이터는 사용자의 Mac 안에만 남습니다. 계정, 클라우드 동기화, 백그라운드 추적이 전혀 없으며, 업데이트 확인 외에는 직접 옵트인하지 않는 한 네트워크 요청을 보내지 않습니다.
-- **선택적 텔레메트리(기본값 꺼짐).** **설정 → 일반 → 개인정보 보호 및 진단**에서 원할 때만 켜서 엄격히 익명화된 사용 횟수와 거친 성능 진단(앱 버전, macOS 버전, 칩 제품군, 익명 카운터)을 공유할 수 있습니다.
-- **민감 정보 수집 제로.** 파일 경로, 프로세스 이름, 디스크 내용, 호스트 이름, 개인 식별자는 절대 수집하지 않습니다. 설정 안에서 전송될 정확한 JSON 페이로드를 미리 확인할 수 있고 언제든 끌 수 있습니다. 끄는 즉시 익명 ID와 대기 중인 이벤트 큐가 모두 삭제됩니다.
+- **기본값이 로컬 우선(Local-first)입니다.** MacHelper가 측정하고 스캔하고 저장하는 모든 데이터는 사용자의 Mac 안에만 남습니다. 계정, 클라우드 동기화, 백그라운드 추적이 없습니다. 업데이트 확인 외에는 텔레메트리를 켜지 않는 한 네트워크 요청을 전혀 보내지 않습니다.
+- **선택적 텔레메트리(기본값 꺼짐).** **설정 → 일반 → 개인정보 보호 및 진단**에서 익명화된 사용 횟수와 거친 성능 진단(앱 버전, macOS 버전, 칩 제품군, 익명 기능 카운터) 공유를 선택할 수 있습니다.
+- **민감 정보 수집 제로.** 파일 경로, 프로세스 이름, 디스크 내용, 호스트 이름, 개인 식별자는 절대 수집하지 않습니다. 전송 전 설정에서 정확한 JSON 페이로드를 미리 볼 수 있으며, 텔레메트리를 끄면 익명 식별자와 대기 중인 이벤트가 즉시 삭제됩니다.
 
 ## 처음 실행
 
-MacHelper는 6단계 **환영 가이드**(**도움말 → 환영 가이드…**에서 언제든 다시 실행 가능)를 열어 기본 설정과 선택적 **전체 디스크 접근 권한**, **Helper**, **AI 에이전트 스킬** 구성을 안내합니다. 선택적 권한을 켜지 않아도 나머지 기능은 모두 정상 동작합니다:
+처음 실행할 때 MacHelper는 기본 설정, 선택적 **전체 디스크 접근 권한**, **Helper**, **AI 에이전트 스킬**을 다루는 6단계 **환영 가이드**(**도움말 → 환영 가이드…**에서 언제든 다시 재생 가능)를 엽니다. 선택적 권한을 부여하지 않아도 나머지 모든 기능은 정상 작동합니다:
 
-1. **전체 디스크 접근 권한**을 허용하면 디스크 분석과 정리가 ‘메일’ 다운로드나 다른 앱의 캐시 등 보호된 위치를 읽을 수 있습니다. **시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한**에서 MacHelper를 켜면 환영 가이드가 자동으로 인식합니다. 시스템 무결성 보호(SIP) 대상 폴더는 켜도 읽을 수 없으며 디스크 분석에서 따로 표시됩니다.
-2. **Helper**는 팬 제어, 시스템 캐시·로그 정리, 시스템 백그라운드 항목, 시스템 프로세스 사용량을 담당하는 가벼운 root 데몬입니다. 가이드가 설치를 돕고 **시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램**을 열어 허용하도록 안내한 뒤 응답을 확인합니다. 모든 호출자의 코드 서명을 검증하며, 꺼져 있을 때는 사이드바 하단의 **Helper 설정…**으로 언제든 다시 열 수 있습니다.
-3. **AI 에이전트 스킬**은 감지된 에이전트(Claude Code, Codex 등)에 대해 가이드에서 바로 설치할 수 있으며, 기존의 사용자 지정 `SKILL.md` 파일은 덮어쓰지 않습니다.
+1. **전체 디스크 접근 권한**을 켜면 디스크 분석과 정리가 ‘메일’ 다운로드나 다른 앱의 캐시 등 보호된 위치를 검사할 수 있습니다. **시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한**에서 MacHelper를 활성화하면 가이드가 변경 사항을 자동으로 감지합니다. 시스템 무결성 보호(SIP)로 보호된 폴더는 계속 읽을 수 없으며 별도로 표시됩니다.
+2. **Helper**는 팬 제어, 시스템 캐시 및 로그 정리, 시스템 백그라운드 항목, 시스템 프로세스 사용량에 사용되는 가벼운 root 데몬입니다. 가이드가 이를 설치하고 **시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램**을 열어 승인을 안내한 뒤 응답 여부를 확인합니다. 모든 호출자의 코드 서명이 검증됩니다. 비활성화된 경우 사이드바 하단의 **Helper 설정…**을 클릭하면 Helper 설정을 다시 열 수 있습니다.
+3. **AI 에이전트 스킬**은 감지된 에이전트(Claude Code, Codex 등)에 대해 기존의 사용자 지정 `SKILL.md` 파일을 덮어쓰지 않고 가이드에서 직접 설치할 수 있습니다.
 
 ## 명령줄
 
-MacHelper에는 `machelper` CLI가 포함되어 있습니다(Homebrew 설치 시 자동 연결). 모든 명령은 기본적으로 미리 보기만 수행하고 `--json`을 지원해 스크립트나 AI 에이전트에 적합합니다. 전체 개요는 `machelper guide`, 명령별 옵션은 `machelper <명령> --help`로 확인하세요.
+MacHelper에는 `machelper` CLI가 번들되어 있습니다(Homebrew 설치 시 자동 연결). 모든 명령은 `--json`을 지원하며, 변경을 가하는 명령은 기본으로 미리 보기를 수행합니다. 전체 개요는 `machelper guide`, 옵션은 `machelper <명령> --help`로 확인하세요.
 
 ```sh
-machelper report --json                 # 개인정보가 가려진 전체 시스템 진단 리포트
+machelper report --json                 # 비식별화된 전체 시스템 진단 리포트
 machelper status --json                 # 실시간 하드웨어, 온도, 팬, 배터리 스냅샷
+machelper cable --json                  # USB-C 케이블, 포트, 장치 트리, 디스플레이, 충전 정보
+machelper cable charging                # 읽기 쉬운 충전 진단
 machelper clean                         # 정리될 항목 미리 보기
-machelper clean --max-risk low --yes    # 위험이 낮은 항목만 정리
+machelper clean --max-risk low --yes    # 저위험 항목만 정리
 ```
+
+`machelper cable`은 읽기 전용이며 관리자 권한이 필요하지 않습니다. SOP' e-marker VDO를 디코딩해 케이블 전력과 속도를 확인하고, USB-C 포트 활동과 USB/Thunderbolt 장치 트리를 나열하며, 디스플레이 링크를 보고하고 충전 제한을 설명합니다(데스크톱 Mac에서는 충전 진단을 해당 없음으로 보고합니다). VDO 비트 배치와 JSON 스키마 참고 사항은 [Sources/Cable/README.md](Sources/Cable/README.md)를 확인하세요.
 
 ## AI 에이전트와 함께 쓰기
 
-사용자가 Claude Code, Codex, OpenCode 같은 AI 어시스턴트에게 Mac이 느리거나 뜨거운 이유 진단, 디스크 공간 확보, `node_modules` 또는 Xcode 잔여물 정리, 앱 완전 삭제, 시동 항목 점검을 요청할 때 `machelper`가 안전하고 구조화된 인터페이스를 제공합니다.
+Claude Code, Codex, OpenCode 같은 AI 어시스턴트에게 Mac이 느리거나 뜨거운 이유, 디스크를 채우고 있는 항목, 또는 `node_modules`와 Xcode 잔여물을 정리하는 방법을 물어볼 때 `machelper`는 구조화되고 안전한 인터페이스를 제공합니다.
 
-- **단 한 번의 비식별화 진단 리포트(`machelper report`).** `machelper report --json`(또는 `machelper report --format markdown`)을 실행하면 하드웨어, 실시간 지표, 건강 점수, 저장 공간, 보안 감사, 정리 미리 보기, 시동 항목을 한 번에 수집합니다. 사용자 이름, 홈 경로, 호스트 이름, IP, MAC 주소는 기본적으로 모두 가려지며, JSON 출력에 구조화된 `suggestedActions`와 `availableTools`가 포함되어 AI 에이전트가 후속 `machelper` 명령을 안전하게 이어 갈 수 있습니다.
-- **기본이 안전합니다.** 변경을 가하는 모든 명령은 `--yes`를 넘기기 전까지 미리 보기만 수행합니다. 제거된 항목은 `--permanent`를 지정하지 않으면 휴지통으로 이동하며, 보호된 경로(키체인, 메일, 사진, `~/.ssh`, `~/Documents` 등)는 절대 삭제할 수 없습니다.
-- **기계 가독성.** 모든 명령이 `--json`, `schemaVersion` 필드, 예측 가능한 종료 코드를 지원하며 `machelper --experimental-dump-help`로 전체 명령 트리를 JSON으로 받을 수 있습니다.
-- **내장 에이전트 스킬.** `machelper skill install claude` 또는 `machelper skill install codex`(설정에서도 가능)는 먼저 조사·미리 보기를 수행하고 적용 전에 사용자 확인을 구하도록 지시하는 `SKILL.md`를 설치합니다.
+- **단 한 번의 비식별화 진단(`machelper report`).** `machelper report --json`(또는 `machelper report --format markdown`)을 실행해 한 번의 호출로 하드웨어 정보, 실시간 지표, 건강 점수, 저장 공간 사용량, 보안 점검, 정리 미리 보기, 시동 항목을 수집할 수 있습니다. 사용자 이름, 홈 경로, 호스트 이름, IP, MAC 주소는 기본으로 삭제되며, JSON 출력에는 에이전트가 후속 명령을 이어 갈 수 있도록 `suggestedActions`와 `availableTools`가 포함됩니다.
+- **미리 보기 우선 안전성.** 변경을 가하는 명령은 미리 보기만 수행하며 `--yes`를 전달하기 전에는 아무것도 바꾸지 않습니다. 제거된 항목은 `--permanent`를 지정하지 않는 한 휴지통으로 이동하며, 보호된 경로(키체인, 메일, 사진, `~/.ssh`, `~/Documents` 등)는 삭제할 수 없습니다.
+- **예측 가능한 JSON.** `--json`은 `schemaVersion` 필드와 예측 가능한 종료 코드로 모든 명령에서 동작하며, `machelper --experimental-dump-help`로 전체 명령 트리를 확인할 수 있습니다.
+- **내장 에이전트 스킬.** `machelper skill install claude` 또는 `machelper skill install codex`(설정에서도 가능)를 실행하면 에이전트가 먼저 조사 및 미리 보기를 수행하고 변경 전 사용자에게 확인하도록 지시하는 `SKILL.md`를 설치합니다.
 
 ```sh
 brew install --cask smile-minecraft/tap/machelper
-machelper guide                          # 에이전트가 가장 먼저 읽을 가이드
-machelper report --json                  # 비식별화된 전체 진단 리포트 + suggestedActions
-machelper insights ~ --json              # 오래 안 쓴 대용량 파일 및 비대해진 폴더
+machelper guide                          # 에이전트가 가장 먼저 읽어야 할 가이드
+machelper report --json                  # 비식별화 진단 리포트 + suggestedActions
+machelper insights ~ --json              # 오래 안 쓴 큰 파일 및 비대해진 폴더
 machelper clean --json                   # 정리 미리 보기. --yes 전에 사용자 확인 필요
 ```
 
-언어 모델용 색인은 [llms.txt](llms.txt)에 있습니다.
+언어 모델 친화적인 색인은 [llms.txt](llms.txt)에 있습니다.
 
 ## 자주 묻는 질문
 
 **CleanMyMac이나 iStat Menus를 대체할 무료 오픈 소스 앱이 있나요?**
-네. MacHelper는 MIT 라이선스이며 정리, 메뉴 막대 시스템 모니터, 팬 제어, 디스크 분석, 앱 제거를 계정이나 구독 없이 네이티브 앱 하나로 제공합니다.
+네. MacHelper는 MIT 라이선스이며 정리, 메뉴 막대 시스템 모니터, 팬 제어, 디스크 분석, 앱 제거를 계정이나 구독 없이 네이티브 앱 하나로 통합해 제공합니다.
 
 **Mac의 팬 속도는 어떻게 제어하나요?**
-MacHelper를 설치하고 Helper(처음 실행 시 안내)를 설정하면 됩니다. 자동, 고정 RPM, 사용자 지정 온도 곡선으로 동작시킬 수 있으며 안전 상한과 앱·전원별 자동 프로필을 지원합니다.
+MacHelper를 설치하고 Helper(첫 실행 시 안내)를 설정하세요. 그런 다음 팬을 자동으로 실행하거나 고정 RPM 또는 사용자 지정 온도 곡선으로 작동시킬 수 있으며, 안전 상한선과 앱·전원별 자동 프로필도 사용할 수 있습니다.
 
-**개인정보를 노출하지 않고 AI 어시스턴트에게 넘길 시스템 리포트는 어떻게 얻나요?**
-`machelper report --json`(또는 `--format markdown`)을 실행하세요. 하드웨어, 지표, 건강 점수, 저장 공간, 보안 점검, 정리 미리 보기, 시동 항목을 한 번에 모으면서 사용자 이름, 경로, 호스트 이름, IP, MAC 주소를 자동으로 가려 줍니다.
+**개인 정보를 유출하지 않고 AI 어시스턴트용 안전한 시스템 리포트를 얻으려면 어떻게 하나요?**
+`machelper report --json`(또는 `--format markdown`)을 실행하세요. 하드웨어, 지표, 건강 점수, 저장 공간, 보안 점검, 정리 미리 보기, 시동 항목을 한 번에 수집하면서 사용자 이름, 경로, 호스트 이름, IP, MAC 주소를 자동으로 지워 줍니다.
 
-**터미널에서 Mac 디스크 공간을 확보하려면?**
-`brew install --cask smile-minecraft/tap/machelper`로 설치한 뒤 `machelper clean`으로 미리 보고 `machelper clean --max-risk low --yes`로 저위험 캐시를 정리하세요. `machelper insights ~`는 오래 쓰지 않은 큰 파일과 비대해진 폴더를 찾아 주며, `machelper purge --path ~/Developer`는 `node_modules`, `target`, `.build` 같은 빌드 폴더를 정리합니다.
+**터미널에서 Mac 디스크 공간을 확보하려면 어떻게 하나요?**
+`brew install --cask smile-minecraft/tap/machelper`로 설치한 뒤 `machelper clean`으로 미리 보고 `machelper clean --max-risk low --yes`로 저위험 캐시를 정리하세요. `machelper insights ~`로 오래 쓰지 않은 큰 파일이나 비대해진 폴더를 찾고, `machelper purge --path ~/Developer`로 `node_modules`, `target`, `.build` 같은 빌드 폴더를 삭제할 수 있습니다.
 
-**Mac 앱을 잔여 파일까지 완전히 삭제하려면?**
-`machelper uninstall "앱 이름"`으로 환경설정, 캐시, 컨테이너, 로그인 항목, Homebrew zap 항목을 미리 보고 `--yes`를 붙여 휴지통으로 옮기세요. `machelper uninstall --orphans`는 이미 삭제된 앱의 잔여 파일을 찾아 줍니다.
+**Mac 앱과 잔여 파일을 완전히 제거하려면 어떻게 하나요?**
+`machelper uninstall "앱 이름"`을 실행해 환경설정, 캐시, 컨테이너, 로그인 항목, Homebrew zap 일치 항목을 미리 본 뒤 `--yes`를 추가해 휴지통으로 옮기세요. `machelper uninstall --orphans`를 실행하면 이미 삭제된 앱의 잔여 파일을 찾을 수 있습니다.
 
 **Intel Mac이나 구형 macOS에서도 동작하나요?**
-macOS 14 이상이 설치된 Intel Mac과 Apple Silicon Mac 모두 지원합니다(유니버설 바이너리. Intel Mac에서는 온도와 팬 제어에 SMC를 사용하며, Apple Silicon 전용 전력 세부 항목은 제공되지 않습니다). macOS 13 이하는 지원하지 않습니다.
+macOS 14 이상을 실행하는 Intel Mac은 유니버설 바이너리를 통해 지원됩니다. Intel에서는 SMC 온도, 팬 제어, 시스템 전체 전력이 동작하며, Apple Silicon 전용 전력 세부 내역(CPU, GPU, 메모리 레일별)은 Intel에서 사용할 수 없습니다. macOS 13 이하는 지원하지 않습니다.
 
 **MacHelper는 어떤 데이터를 수집하나요?**
-기본적으로는 업데이트 확인 외에 어떤 데이터도 Mac 밖으로 나가지 않습니다. **설정 → 일반 → 개인정보 보호 및 진단**에서 명시적으로 옵트인한 경우에만 파일 경로, 프로세스 이름, 개인 식별자 없이 익명 사용 횟수와 거친 성능 진단(앱 버전, macOS 버전, 칩 제품군)만 전송합니다. 언제든 정확한 JSON 페이로드를 확인하고 끌 수 있습니다.
+기본적으로 업데이트 확인 외에는 어떤 데이터도 Mac을 떠나지 않습니다. **설정 → 일반 → 개인정보 보호 및 진단**에서 옵트인하면 MacHelper는 파일 경로, 프로세스 이름, 개인 식별자 없이 익명 사용 횟수와 거친 성능 진단(앱 버전, macOS 버전, 칩 제품군)만 전송합니다. 언제든 정확한 JSON 페이로드를 미리 보고 끌 수 있습니다.
 
 ## 소스에서 빌드
 
-요구 사항: Mac(Apple Silicon 또는 Intel), Xcode 26 이상, [XcodeGen](https://github.com/yonaskolb/XcodeGen)(`brew install xcodegen`). `make`를 실행하면 사용 가능한 모든 타깃을 볼 수 있습니다.
+요구 사항: Mac(Apple Silicon 또는 Intel), Xcode 26 이상, [XcodeGen](https://github.com/yonaskolb/XcodeGen)(`brew install xcodegen`). `make`를 실행하면 모든 타깃이 나열됩니다.
 
 ```sh
 make setup      # 도구 확인, Sparkle 다운로드, MacHelper.xcodeproj 생성
-make open       # Xcode에서 프로젝트 열기 (⌘R로 빌드 및 실행)
-make run        # 또는 Debug 빌드를 build/에 생성해 바로 실행
-make test       # 패키지 테스트에 이어 앱의 MacHelperTests 실행
-make install    # Release 빌드 → /Applications/MacHelper.app 설치 및 재실행
+make open       # Xcode에서 프로젝트 열기 후 ⌘R로 빌드 및 실행
+make run        # 또는 build/ 아래에 Debug 복사본을 빌드해 열기
+make test       # 패키지 테스트 실행 후 앱의 MacHelperTests 번들 실행
+make install    # Release 빌드 -> /Applications/MacHelper.app 후 재실행
 ```
 
-일상적인 개발 빌드는 `/Applications`를 건드리지 않고 `build/`에 생성됩니다. 두 복사본이 설정과 데이터를 공유하므로 `build/`에서 실행하기 전에는 설치된 MacHelper를 먼저 종료하세요. root Helper 변경 사항(팬 제어, 시스템 정리)을 테스트할 때는 `make install`이 가장 편리합니다. 소스 파일을 추가·삭제한 뒤에는 `make project`를 실행하고, 배터리가 없는 데스크톱 Mac에서는 `make run ARGS=--demo-battery`로 배터리 수치를 시뮬레이션할 수 있습니다.
+`make test`는 CI와 동일한 스크립트인 `scripts/ci/run-tests.sh`를 실행합니다. Swift 패키지용 `swift test`를 먼저 실행한 뒤, 창을 열지 않고 기본 설정도 건드리지 않는 비활성 앱 복사본 안에서 `MacHelperTests`(`Tests/AppTests`)용 `xcodebuild test`를 실행합니다. 실행 중 `com.machelper.MacHelper` 기본 설정이 바뀌면 스크립트는 실패하며, 사용자 본인의 MacHelper가 열려 있는 동안에는 경고를 띄우고 해당 검사를 건너뜁니다. 시동 디스크 외부의 체크아웃에서는 앱 테스트가 `~/Library/Developer/MacHelper/TestDerivedData` 아래에 빌드됩니다.
 
-**성능 프로파일링:** MacHelper는 디스크 스캔, 센서 샘플링, UI 핵심 경로에 Apple 네이티브 `OSSignposter` 계측을 포함하고 있으며, 개발 중 `scripts/perf/xctrace-profile.sh`를 사용해 명령줄에서 바로 Instruments 트레이스를 캡처할 수 있습니다.
+일상적인 빌드는 `/Applications`를 수정하지 않고 `build/`를 대상으로 합니다. 두 복사본이 설정과 데이터를 공유하므로 `build/`에서 실행하기 전에는 설치된 MacHelper를 먼저 종료하세요. root Helper 변경 사항(팬 제어, 시스템 정리)을 테스트할 때는 `make install`이 가장 간편합니다. 소스 파일을 추가하거나 삭제한 뒤에는 `make project`를 실행하고, 데스크톱 Mac에서 배터리 수치를 시뮬레이션하려면 `make run ARGS=--demo-battery`를 실행하세요.
+
+**성능 프로파일링:** MacHelper는 스캔, 샘플링, UI 핵심 경로 전반에 `OSSignposter` 계측을 포함합니다. 명령줄에서 Instruments 트레이스를 캡처하려면 `scripts/perf/xctrace-profile.sh`를 실행하세요.
 
 <details>
-<summary><b>개발자 참고: 로컬 서명 설정, 저장소 구조, 스크린샷 내보내기, 릴리스 및 번역</b></summary>
+<summary><b>개발자 참고: 로컬 Xcode 설정, 저장소 구조, 스크린샷, 릴리스 및 번역</b></summary>
 
-로컬 Xcode/서명 오버라이드(`Config/Local.env`, `Config/Local.xcconfig`), 전체 디렉터리 구조, README 이미지 및 슬라임 GIF 생성 플래그, 릴리스 절차, String Catalog 번역 가이드는 [영어 README](README.md#building)를 참고하세요.
+### 로컬 오버라이드 및 서명
+
+빌드는 `xcode-select`의 활성 Xcode를 사용합니다. 이 저장소에서만 특정 Xcode를 고정하려면 git에 무시되는 `Config/Local.env`를 생성하세요:
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode-26.2.app/Contents/Developer
+```
+
+`Config/Signing.xcconfig`는 기본적으로 ad-hoc 서명을 사용합니다. 다시 빌드한 뒤에도 Helper 등록이 유지되도록 하려면 git에 무시되는 `Config/Local.xcconfig`에 팀을 설정하세요(무료 Apple ID Personal Team도 동작합니다):
+
+```
+DEVELOPMENT_TEAM = XXXXXXXXXX
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+```
+
+### 저장소 구조
+
+| 경로 | 용도 |
+|---|---|
+| `App/` | SwiftUI/AppKit 메뉴 막대 앱 |
+| `Helper/` | root Helper 데몬(팬 쓰기, root 전용 유지 관리) |
+| `Sources/SMCKit`, `Metrics`, `FanControl` | 하드웨어 접근, 샘플링, 팬 곡선 및 정책 |
+| `Sources/DiskScan` | 초고속 `getattrlistbulk` 스캐너, 차트 레이아웃, 중복 탐지, 스캔 스냅샷 |
+| `Sources/CleanEngine` | 정리 규칙, 안전 검사, 제거 도구, 시동 항목, 자동 정리 |
+| `Sources/Storage` | 지표 기록(GRDB) |
+| `Sources/machelper` | CLI |
+| `docs/release-notes/` | 업데이트 창에 표시되는 번역된 릴리스 노트 |
+| `scripts/perf/` | `xctrace-profile.sh` 성능 추적 도우미 |
+
+### README 이미지 다시 생성하기
+
+`make screenshots`(또는 Debug 빌드에서 `MacHelper --snapshot-demo DIR`)를 실행하면 `overview`, `monitor`, `health`, `disk`, `panel-cpu`, `panel-power`, `menubar.png`의 합성 스크린샷을 렌더링하며, `--export-mascot-gif FILE`로 슬라임 애니메이션을 내보냅니다.
+
+### 릴리스
+
+1. [CHANGELOG.md](CHANGELOG.md)의 **Unreleased** 항목을 새 `## [x.y.z]` 섹션으로 옮깁니다(GitHub 릴리스 노트와 영어 업데이트 창 노트에 사용).
+2. 해당 섹션을 `zh-Hant`, `zh-Hans`, `ja`, `ko`, `es`용 `docs/release-notes/x.y.z/<lang>.md`로 번역합니다.
+3. `scripts/release.sh build x.y.z` — 드라이 런: 테스트, 클린 Release 빌드, DMG 및 zip.
+4. `SPARKLE_APPCAST=1 scripts/release.sh prepare x.y.z` — 테스트, Developer ID 빌드, 공증, 버전 커밋, `vx.y.z` 태그 및 Sparkle appcast 생성.
+5. `scripts/release.sh publish x.y.z` — `main`과 태그를 푸시하고 GitHub 릴리스를 생성하며 [Homebrew tap](https://github.com/smile-minecraft/homebrew-tap)을 업데이트한 뒤 GitHub Pages에 appcast를 게시합니다.
+
+CI(`.github/workflows/ci.yml`)는 모든 푸시와 풀 리퀘스트마다 단위 테스트와 ad-hoc 서명 빌드를 실행합니다.
+
+### 번역
+
+영어가 원본 언어입니다. 번역은 String Catalog(`App/Resources/Localizable.xcstrings`, `Sources/CleanEngine/Localizable.xcstrings`, `Sources/CleanEngine/Rules.xcstrings`의 `rule.<id>.title`)에 있습니다. Xcode나 `scripts/l10n/add.py --lang <code>`로 언어를 추가한 뒤, 빌드 후 `scripts/l10n/check.py`를 실행해 누락 여부를 검증하세요. 새 언어는 `AppLanguage.all`(`App/Main/AppLanguage.swift`)과 `NOTE_LANGS`(`scripts/sparkle/appcast.sh`)에도 등록하고 해당 언어 README를 추가합니다.
 
 </details>
 

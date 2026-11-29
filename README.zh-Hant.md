@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/images/mascot.gif" width="200" alt="MacHelper 史萊姆：呼吸、揮手、跳躍、慶祝">
+  <img src="docs/images/mascot.gif" width="200" alt="動態 MacHelper 像素史萊姆吉祥物：呼吸、揮手、跳躍與慶祝">
 </p>
 
 <h1 align="center">MacHelper</h1>
 
 <p align="center">
-  <b>原生 macOS 系統監控、風扇控制、清理、磁碟分析與 AI 就緒 CLI 工具——本機優先、完全開源，支援 Apple Silicon 與 Intel。</b>
+  <b>原生 Swift 打造的選單列系統監控、風扇控制、清理、磁碟分析與 AI 就緒 CLI 工具，支援 macOS 14+ 的 Apple Silicon 與 Intel Mac。</b>
 </p>
 
 <p align="center">
@@ -37,34 +37,24 @@
   <a href="#從原始碼建置">建置開發</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/menubar.png" width="320" alt="選單列上的 MacHelper：CPU 折線、記憶體和溫度">
-</p>
-
-<p align="center">
-  <img src="docs/images/overview.png" width="860" alt="概覽：健康分數、即時數值和最耗資源的 App">
-</p>
-
 ---
 
-MacHelper 是免費、以 MIT 授權開源的選單列 App 與命令列工具，使用原生 Swift 撰寫，適用於搭載 macOS 14 或以上版本的 Apple Silicon 與 Intel Mac。它將**系統監控**（CPU、GPU、記憶體、溫度、風扇、功耗、電池、磁碟與網路）、**風扇控制**、**快取與垃圾清理**、**磁碟空間分析**以及 **App 解除安裝**整合在同一個輕量級 App 中。
+MacHelper 是免費、以 MIT 授權開源的選單列 App 與 CLI 工具，使用原生 Swift 撰寫，適用於搭載 macOS 14 或以上版本的 Apple Silicon 與 Intel Mac。它整合了系統監控、風扇控制、快取與垃圾清理、磁碟空間分析、App 解除安裝、啟動項目管理、Homebrew 更新、警示通知、系統調整、USB-C 線材診斷，以及會即時互動的史萊姆吉祥物。
 
-同時內建支援 `--json` 輸出的 `machelper` 命令列工具、一鍵去識別化診斷報告（`machelper report --json`），以及專為 Claude Code、Codex、OpenCode 等 AI 程式助理打造的技能——一律先預覽再執行，移除任何項目之前都會先向你確認。
+隨附的 `machelper` CLI 支援 `--json` 輸出、可一鍵產生去識別化診斷報告（`machelper report --json`），並能為 Claude Code、Codex 等 AI 程式助理安裝內建技能。所有會異動檔案的指令預設只做預覽，除非明確加上 `--yes`，否則不會改變任何內容。
 
 ## 為什麼選擇 MacHelper
 
-不用同時安裝五套付費工具，MacHelper 用一個原生 App 就能搞定全套日常維護：
+MacHelper 用一個預設本機優先的 App 取代一整套分散的付費工具：
 
 | 核心能力 | 可取代工具 | MacHelper 的做法 |
 |---|---|---|
 | **系統與選單列監控** | iStat Menus | 原生 SwiftUI/AppKit 感測器讀數、效能/節能核心分流、1 小時/24 小時/7 天歷史、8 種選單列樣式 |
-| **風扇轉速與曲線** | Macs Fan Control | 固定轉速或自訂溫度曲線、「只升不降」模式、依執行中 App 或電源來源切換設定檔 |
+| **風扇轉速與曲線** | Macs Fan Control | 固定轉速或自訂溫度曲線、「只升不降」模式、依執行中 App 與電源來源切換設定檔 |
 | **系統清理與維護** | CleanMyMac | 宣告式清理規則、預設只預覽不刪除、中高風險移至垃圾桶、嚴格受保護路徑 |
 | **磁碟空間分析** | DaisyDisk | 高速 `getattrlistbulk` 旭日圖與矩形樹狀圖、懂 APFS 複製檔的重複偵測、空間成長追蹤 |
-| **App 完整解除安裝** | AppCleaner | 追蹤 Bundle ID、內嵌 Helper、容器、launchd 與 Homebrew zap 規則，外加孤兒殘留清理 |
+| **App 完整解除安裝** | AppCleaner | 追蹤 Bundle ID、內嵌 Helper、容器、`launchd` 與 Homebrew zap 規則，外加孤兒殘留清理 |
 | **AI Agent 自動化** | *MacHelper 獨有* | `machelper report --json` 去識別化診斷報告、`--yes` 安全確認閘道、內建 Agent 技能 |
-
-> **免費 · 開源（MIT）· 原生 Swift · Apple Silicon 與 Intel · 預設本機優先**
 
 ## 安裝
 
@@ -72,134 +62,221 @@ MacHelper 是免費、以 MIT 授權開源的選單列 App 與命令列工具，
 brew install --cask smile-minecraft/tap/machelper
 ```
 
-也可以從 [Releases](https://github.com/smile-minecraft/MacHelper/releases/latest) 下載 `MacHelper-<版本>.dmg`，並將 **MacHelper** 拖進「應用程式」。每個正式版本都使用 Developer ID 簽署並通過 Apple 公證，可直接打開；檔案校驗碼公布於各發布頁的 `SHA256SUMS.txt`。你也可以前往 [MacHelper 官方網站](https://smile-minecraft.github.io/MacHelper/) 瀏覽功能介紹與版本亮點。
+也可以從 [Releases](https://github.com/smile-minecraft/MacHelper/releases/latest) 下載 `MacHelper-<版本>.dmg`，並將 **MacHelper** 拖進「應用程式」。每個正式版本都使用 Developer ID 簽署並通過 Apple 公證，校驗碼公布於各發布頁的 `SHA256SUMS.txt`。你也可以前往 [MacHelper 官方網站](https://smile-minecraft.github.io/MacHelper/) 瀏覽功能介紹與版本亮點。
 
-**自動更新：** MacHelper 會在背景檢查新版本，並在側邊欄、選單列面板與設定中顯示 **更新到 x.y.z** 按鈕——在你主動點擊前不會進行任何安裝。更新視窗會依照你選定的 App 語言顯示更新內容。
+**自動更新：** MacHelper 會在背景檢查新版本，並在側邊欄、選單列面板與設定中顯示 **更新到 x.y.z** 按鈕。在你主動點擊前不會下載或安裝任何更新。更新內容會依照你選定的 App 語言顯示。
 
 ## 功能
 
+### 介面導覽
+
+在選單列中，每個指標都可以顯示為文字、折線、直條、長條、圓環、方塊、熱度膠囊或雙線樣式。點擊項目會打開彈出面板；開啟主視窗則會直接進入「概覽」。
+
+<p align="center">
+  <img src="docs/images/menubar.png" width="320" alt="MacHelper 選單列項目：CPU 18% 搭配折線圖、記憶體 54% 與溫度 46°">
+</p>
+
+<p align="center">
+  <img src="docs/images/overview.png" width="860" alt="MacHelper 概覽視窗：顯示像素史萊姆吉祥物、健康分數 96、八個即時指標磚與高佔用 App">
+</p>
+
+選單列彈出面板將遙測資訊分成 CPU、GPU、記憶體、SSD、網路與功耗分頁（在支援的 Mac 上還會顯示電池與已連線的配件），底部則提供風扇控制與常用工具的快速捷徑：
+
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <h3>系統監控</h3>
-      <img src="docs/images/monitor.png" alt="監控：CPU、GPU、記憶體、溫度、風扇和耗電圖表，附警戒線">
-      <p>提供 CPU（效能核心與節能核心）、GPU、記憶體壓力、溫度、風扇、功耗、電池、磁碟與網路吞吐量的即時圖表與每分鐘歷史（1 小時、24 小時或 7 天），並在記憶體與溫度圖表加上警戒線。選單列的每一項都可以自訂為文字、折線、直條、長條、圓環、方塊、熱度膠囊或雙線。</p>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/images/panel-cpu.png" width="300" alt="選單列彈出面板 CPU 分頁：顯示溫度、用量與負載圓環、使用歷程圖表、各核心長條圖、詳細數據、高佔用程序與工具捷徑">
+      <br>
+      <sub><b>CPU 分頁：</b>圓環儀表、效能／節能各核心活動、高佔用程序與快速工具連結。</sub>
     </td>
-    <td width="50%" valign="top">
-      <h3>健康檢查</h3>
-      <img src="docs/images/health.png" alt="健康檢查：分數、最近 24 小時的數值和可用空間變化">
-      <p>根據最近幾小時的系統歷史、可用空間與背景項目計算健康分數，明確指出扣分原因與建議做法。同時唯讀檢查 Gatekeeper、FileVault、防火牆、系統完整性保護（SIP）、自動安全性更新與 XProtect 狀態。</p>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" valign="top">
-      <h3>磁碟分析</h3>
-      <img src="docs/images/disk.png" alt="磁碟分析：個人資料夾的旭日圖和最大的資料夾">
-      <p>互動式旭日圖與矩形樹狀圖（點擊任何資料夾即可深入檢視）、支援種類與時間篩選的最大檔案清單、重複檔案偵測（正確辨識 APFS 複製檔與硬連結）、跨次掃描容量變化比對，以及針對久未使用大檔案與異常膨脹資料夾的空間建議。將項目拖進收集籃，即可一次移到垃圾桶。</p>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/images/panel-power.png" width="300" alt="選單列彈出面板功耗分頁：顯示 11.2 W 系統總功耗拆分為 CPU、GPU、記憶體與系統其他項目、功耗趨勢、風扇轉速、各元件溫度與風扇模式預設">
+      <br>
+      <sub><b>功耗分頁：</b>系統功耗細項、風扇轉速、感測器溫度與風扇模式預設。</sub>
     </td>
   </tr>
 </table>
 
+在完整視窗中，**監控**、**健康檢查**與**磁碟分析**能更深入檢視歷史讀數、系統狀態檢查與儲存空間使用情況：
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>系統監控</h4>
+      <img src="docs/images/monitor.png" alt="監控檢視：顯示 CPU、GPU、附警戒線的記憶體、附警戒線的溫度、風扇、功耗、網路與磁碟即時及歷史圖表">
+      <p>提供 CPU（效能核心與節能核心）、GPU、記憶體壓力、溫度、風扇、功耗、電池、磁碟與網路吞吐量的即時圖表與每分鐘歷史（1 小時、24 小時或 7 天），並在記憶體與溫度圖表加上警戒線。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h4>健康檢查</h4>
+      <img src="docs/images/health.png" alt="健康檢查檢視：顯示分數 96、交換記憶體與開機天數扣分說明、24 小時統計、開機磁碟可用空間圖表與安全性設定檢查">
+      <p>根據最近系統歷史、可用磁碟空間與背景項目計算健康分數，說明每一項扣分原因。同時唯讀檢查 Gatekeeper、FileVault、防火牆、系統完整性保護（SIP）、自動安全性更新與 XProtect 狀態。</p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <h4>磁碟分析</h4>
+      <img src="docs/images/disk.png" alt="磁碟分析檢視：顯示 /Users/alex 的旭日圖，旁邊列出最大資料夾與收集籃拖放區">
+      <p>互動式旭日圖與矩形樹狀圖（點擊任何資料夾即可深入檢視）、支援種類與時間篩選的最大檔案清單、重複檔案偵測（正確辨識 APFS 複製檔與硬連結）、跨次掃描容量成長追蹤，以及針對久未使用大檔案與異常膨脹資料夾的空間建議。將項目拖進收集籃，即可一次移到垃圾桶。</p>
+    </td>
+  </tr>
+</table>
+
+### 其他內建功能
+
 | 功能領域 | 特色說明 |
 |---|---|
 | **風扇控制** | 支援自動、固定轉速或溫度曲線（安靜、平衡、效能、自訂）、「只升不降」模式、硬性安全上限，並可依目前執行的 App 或電源來源自動切換設定檔。 |
-| **一鍵優化** | 宣告式清理規則搭配預覽：低風險快取直接刪除，中高風險項目移至垃圾桶。內建受保護路徑、永不清理清單、操作記錄、系統維護作業、專案建置產物清理與排程自動清理。 |
+| **快取與垃圾清理** | 宣告式清理規則搭配強制預覽：低風險快取直接刪除，中高風險項目移至垃圾桶。內建受保護路徑、永不清理清單、操作記錄、系統維護作業、專案建置產物清理與排程自動清理。 |
 | **App 解除安裝** | 透過 Bundle ID、內嵌 Helper、權限、容器資訊、`launchd` 擁有者、Homebrew zap 清單與各 App 規則找出殘留項目。僅憑名稱比對到的項目會標示提醒確認，也能掃描已刪除 App 的遺留檔案。 |
-| **啟動項目** | 管理你的使用者 Launch Agent（停用、啟用、移除），並檢視所有使用者 Agent 與系統 Daemon，清楚標出所屬 App 與失效項目。 |
-| **Homebrew 更新** | 直接在 MacHelper 內檢視並更新透過 Homebrew 安裝的 App 與 Cask。 |
-| **警示通知** | CPU 溫度過高、記憶體壓力危急或磁碟空間不足時發出提醒。 |
-| **可選的歷史記錄** | 程序、感測器與核心歷史預設關閉。程序歷史僅保留名稱、CPU 與記憶體（不記錄路徑、參數或使用者名稱），保留期限可設為 1–30 天。 |
-| **史萊姆吉祥物** | 會跟著 Mac 狀態變色（藍、黃、紅），對點擊、游標停留、拖曳與過熱或清理完成等事件做出反應，並完整支援「減少動態效果」與 VoiceOver。 |
-| **主題與材質** | 支援淺色、深色或跟隨系統模式；純色（Solid）、霧面（Frosted）或液態玻璃（Liquid Glass）材質；Instrument 與像素復古（Pixel Retro）預設主題；支援匯入 VS Code 主題，並具備對比度檢查以確保清晰可讀。 |
-| **多國語言** | 支援英文、繁體中文、簡體中文、日文、韓文與西班牙文，可在 **設定 → 一般 → 語言** 獨立於系統語言指定。 |
+| **啟動項目** | 啟用、停用或移除使用者 Launch Agent，並檢視所有使用者 Agent 與系統 Daemon，清楚標出所屬 App 與失效項目。 |
+| **Homebrew 更新** | 直接在 MacHelper 內檢視並更新 Homebrew Cask 與 App。 |
+| **警示通知** | 可自訂 CPU 溫度過高、記憶體壓力危急與磁碟空間不足時的通知提醒。 |
+| **系統調整** | 微調 Finder（剪下／貼上、新增檔案、打開終端機）、Dock 點擊動作、視窗按鈕與切換器選單、⌘Tab 還原視窗、結束快捷鍵防誤觸、Mission Control 按鈕以及鍵盤／媒體快捷鍵。 |
+| **線材診斷** | 唯讀解析 USB-C 線材瓦數與傳輸速度、接口活動狀態、USB／Thunderbolt 裝置樹、顯示器連線與充電限制。 |
+| **可選的歷史記錄** | 程序、感測器與核心歷史預設關閉。程序歷史僅記錄名稱、CPU 與記憶體（不記錄路徑、參數或使用者名稱），保留期限可設為 1–30 天。 |
+| **史萊姆吉祥物** | 會跟著 Mac 狀態變色（藍、黃、紅），對點擊、游標停留、拖曳、發熱與清理完成做出反應，並尊重「減少動態效果」與 VoiceOver。 |
+| **主題與材質** | 支援淺色、深色或跟隨系統外觀；純色（Solid）、霧面（Frosted）或液態玻璃（Liquid Glass）表面材質；Instrument 與像素復古（Pixel Retro）預設主題；支援匯入 VS Code 主題；各介面皆經對比度檢查確保清晰可讀。 |
+| **多國語言** | 支援六種介面語言：英文、繁體中文、簡體中文、日文、韓文與西班牙文，可在 **設定 → 一般 → 語言** 獨立於 macOS 指定。 |
 
 ## 隱私與遙測
 
-- **預設本機優先（Local-first）。** MacHelper 所量測、掃描與儲存的一切資料都留在你的 Mac 上，不需要帳號、沒有雲端同步，也沒有任何背景追蹤。除了檢查更新外，除非你主動開啟，否則不會發出任何網路連線。
-- **可選遙測（預設關閉）。** 你可以在 **設定 → 一般 → 隱私權與診斷** 自願開啟，僅分享完全匿名的功能使用次數與粗略效能診斷（App 版本、macOS 版本、晶片系列與去識別化計數器）。
-- **零敏感資料。** 絕不收集任何檔案路徑、程序名稱、磁碟內容、主機名稱或個人識別資訊。送出前可在設定內預覽完整的 JSON 負載內容，也能隨時關閉——一旦關閉，系統會立即清除匿名識別碼與待傳送佇列。
+- **預設本機優先（Local-first）。** MacHelper 所量測、掃描與儲存的一切資料都留在你的 Mac 上。沒有帳號、沒有雲端同步，也沒有背景追蹤。除了檢查更新外，除非你主動開啟遙測，否則不會發出任何網路請求。
+- **可選遙測（預設關閉）。** 你可以在 **設定 → 一般 → 隱私權與診斷** 自願開啟，分享匿名使用次數與粗略效能診斷（App 版本、macOS 版本、晶片系列與去識別化功能計數器）。
+- **零敏感資料。** 絕不收集任何檔案路徑、程序名稱、磁碟內容、主機名稱或個人識別資訊。資料送出前可在設定內預覽確切的 JSON 負載內容，且關閉遙測會立即清除匿名識別碼與任何排隊中的事件。
 
 ## 第一次打開
 
-MacHelper 會開啟 6 步驟的 **歡迎指南**（之後也可隨時透過 **輔助說明 → 歡迎指南…** 重新播放），引導你設定偏好、選用的 **完全取用磁碟**、**Helper** 與 **AI Agent 技能**。不開啟選用權限也能正常使用其他所有功能：
+第一次打開時，MacHelper 會開啟 6 步驟的 **歡迎指南**（之後可隨時從 **輔助說明 → 歡迎指南…** 重新播放），涵蓋偏好設定、選用的 **完全取用磁碟**、**Helper** 與 **AI Agent 技能**。不授予選用權限也能正常使用其他所有功能：
 
-1. **完全取用磁碟**讓磁碟分析與清理能夠讀取受保護的位置，例如「郵件」下載項目與其他 App 的快取。請前往 **系統設定 → 隱私權與安全性 → 完全取用磁碟** 打開 MacHelper，歡迎指南會自動偵測完成。受系統完整性保護（SIP）的資料夾即使開啟也無法讀取，磁碟分析會另外列出。
-2. **Helper** 是一個輕量的 root 背景常駐程式，負責風扇控制、系統快取與記錄檔清理、系統背景項目與系統程序用量。指南會協助安裝、打開 **系統設定 → 一般 → 登入項目與延伸功能** 讓你核准，並確認其正常回應。它會驗證每個呼叫者的程式碼簽章。若未啟用，可點擊側邊欄底部的 **設定 Helper…** 重新開啟設定。
-3. **AI Agent 技能** 可直接在指南中為偵測到的代理（如 Claude Code 與 Codex）安裝技能，且不會覆寫既有的自訂 `SKILL.md` 檔案。
+1. **完全取用磁碟**讓磁碟分析與清理能夠讀取受保護的位置，例如「郵件」下載項目與其他 App 的快取。請前往 **系統設定 → 隱私權與安全性 → 完全取用磁碟** 打開 MacHelper，指南會自動偵測變更。受系統完整性保護（SIP）的資料夾仍無法讀取，並會另外列出。
+2. **Helper** 是一個輕量的 root 背景常駐程式，用於風扇控制、系統快取與記錄檔清理、系統背景項目與系統程序用量。指南會協助安裝、打開 **系統設定 → 一般 → 登入項目與延伸功能** 讓你核准，並確認其正常回應。它會驗證每個呼叫者的程式碼簽章。若未啟用，可點擊側邊欄底部的 **設定 Helper…** 重新開啟 Helper 設定。
+3. **AI Agent 技能** 可直接從指南中為偵測到的代理（如 Claude Code 與 Codex）安裝技能，不會覆寫既有的自訂 `SKILL.md` 檔案。
 
 ## 命令列
 
-MacHelper 隨附 `machelper` CLI（Homebrew 安裝時會自動建立連結）。所有指令預設僅預覽並支援 `--json`，非常適合腳本與 AI Agent 使用。執行 `machelper guide` 可查看總覽，執行 `machelper <指令> --help` 可查看各指令說明。
+MacHelper 隨附 `machelper` CLI（Homebrew 會自動建立連結）。所有指令皆支援 `--json`，會變更系統的指令預設只做預覽。執行 `machelper guide` 可查看總覽，執行 `machelper <指令> --help` 可查看選項。
 
 ```sh
 machelper report --json                 # 去識別化的完整系統診斷報告
 machelper status --json                 # 即時硬體、溫度、風扇與電池狀態快照
+machelper cable --json                  # USB-C 線材、接口、裝置樹、顯示器與充電資訊
+machelper cable charging                # 可讀的充電診斷報告
 machelper clean                         # 預覽將被清理的項目
 machelper clean --max-risk low --yes    # 僅清理低風險項目
 ```
 
+`machelper cable` 為唯讀指令且不需系統管理員權限。它會解析 SOP' e-marker VDO 以取得線材瓦數與速度、列出 USB-C 接口活動與 USB／Thunderbolt 裝置樹、回報顯示器連線，並說明充電限制（桌上型 Mac 會將充電診斷回報為不適用）。VDO 位元配置與 JSON 結構說明請參閱 [Sources/Cable/README.md](Sources/Cable/README.md)。
+
 ## 搭配 AI Agent 使用
 
-當你請 AI 助理（Claude Code、Codex、OpenCode 等）幫忙診斷 Mac 為何變慢或發燙、釋放磁碟空間、清理 `node_modules` 或 Xcode 殘留檔、完整解除安裝 App，或檢查啟動項目時，`machelper` 提供了安全且結構化的操作介面。
+當你請 AI 助理（Claude Code、Codex、OpenCode 與類似工具）幫忙找出 Mac 為何變慢或發燙、是什麼佔滿磁碟空間，或如何清理 `node_modules` 與 Xcode 殘留檔時，`machelper` 提供了結構化且安全的操作介面。
 
-- **一次取得去識別化診斷報告（`machelper report`）。** 執行 `machelper report --json`（或 `machelper report --format markdown`），即可一次產生涵蓋硬體規格、即時指標、健康分數、儲存空間、安全性稽核、清理預覽與啟動項目的完整診斷報告。報告預設會自動遮罩個人使用者名稱、家目錄路徑、主機名稱、IP 與 MAC 位址，且 JSON 輸出包含結構化的 `suggestedActions` 與 `availableTools`，讓 AI Agent 能安全串接後續的 `machelper` 指令。
-- **預設安全。** 所有會修改系統的指令預設都只做預覽，直到明確加上 `--yes` 才會執行。移除的項目預設移到垃圾桶（除非加上 `--permanent`），受保護路徑（鑰匙圈、郵件、照片、`~/.ssh`、`~/Documents` 等）永遠無法刪除。
-- **機器可讀。** 各指令皆支援 `--json`，固定提供 `schemaVersion` 欄位與可預期的結束代碼，並可透過 `machelper --experimental-dump-help` 取得完整 JSON 指令樹。
-- **內建 Agent 技能。** 執行 `machelper skill install claude` 或 `machelper skill install codex`（亦可於設定頁面安裝）會寫入 `SKILL.md`，要求 Agent 一律先檢查／預覽，並先取得使用者同意再執行變更。
+- **一鍵取得去識別化診斷報告（`machelper report`）。** 執行 `machelper report --json`（或 `machelper report --format markdown`），即可在單一呼叫中收集硬體資訊、即時指標、健康分數、儲存空間用量、安全性檢查、清理預覽與啟動項目。預設會自動移除使用者名稱、家目錄路徑、主機名稱、IP 與 MAC 位址，且 JSON 輸出包含 `suggestedActions` 與 `availableTools`，讓 Agent 能串接後續指令。
+- **預覽優先的安全機制。** 會異動系統的指令預設只做預覽，直到傳入 `--yes` 才會改變任何內容。移除的項目預設移至垃圾桶（除非指定 `--permanent`），且受保護路徑（鑰匙圈、郵件、照片、`~/.ssh`、`~/Documents` 等）無法刪除。
+- **可預期的 JSON 輸出。** 各指令皆支援 `--json` 並附帶 `schemaVersion` 欄位與可預期的結束代碼，亦可透過 `machelper --experimental-dump-help` 取得完整指令樹。
+- **內建 Agent 技能。** 執行 `machelper skill install claude` 或 `machelper skill install codex`（亦可於設定中安裝），即可安裝 `SKILL.md` 指示 Agent 先檢查並預覽，詢問使用者後再進行變更。
 
 ```sh
 brew install --cask smile-minecraft/tap/machelper
 machelper guide                          # Agent 應優先閱讀的操作指南
-machelper report --json                  # 完整去識別化診斷報告 + suggestedActions
+machelper report --json                  # 去識別化診斷報告 + suggestedActions
 machelper insights ~ --json              # 久未使用的大型檔案與膨脹資料夾
 machelper clean --json                   # 預覽清理；加上 --yes 前先向使用者確認
 ```
 
-給語言模型閱讀的結構化索引位於 [llms.txt](llms.txt)。
+給語言模型閱讀的友善索引位於 [llms.txt](llms.txt)。
 
 ## 常見問題
 
-**有沒有免費開源、可以取代 CleanMyMac 或 iStat Menus 的 App？**
-有的。MacHelper 採用 MIT 授權，把系統清理、選單列監控、風扇控制、磁碟分析與 App 解除安裝整合在一個原生 App 中，無須帳號，也不用訂閱。
+**有沒有免費開源、可以取代 CleanMyMac 或 iStat Menus 的工具？**
+有的。MacHelper 採用 MIT 授權，把系統清理、選單列系統監控、風扇控制、磁碟分析與 App 解除安裝整合在一個原生 App 中，無須帳號，也不用訂閱。
 
-**怎麼控制 Mac 的風扇轉速？**
-安裝 MacHelper 並設定 Helper（首次啟動會有引導）。之後便能讓風扇自動運轉、固定轉速，或依自訂溫度曲線運作，並支援硬性安全上限與依 App 或電源來源自動切換設定檔。
+**如何控制 Mac 的風扇轉速？**
+安裝 MacHelper 並設定 Helper（第一次啟動會有引導）。之後便能讓風扇自動運轉、固定轉速，或依自訂溫度曲線運作，並支援硬性安全上限與依 App 或電源來源自動切換設定檔。
 
-**如何取得給 AI 助理分析的系統報告而不外洩個人隱私？**
-執行 `machelper report --json`（或 `--format markdown`）。它會一次彙整硬體、即時指標、健康分數、儲存空間、安全性檢查、清理預覽與啟動項目，同時預設自動移除使用者名稱、路徑、主機名稱、IP 與 MAC 位址。
+**如何取得給 AI 助理分析的系統報告而不外洩個人資訊？**
+執行 `machelper report --json`（或 `--format markdown`）。它會一次收集硬體、指標、健康分數、儲存空間、安全性檢查、清理預覽與啟動項目，同時自動移除使用者名稱、路徑、主機名稱、IP 與 MAC 位址。
 
-**怎麼從終端機釋放 Mac 的磁碟空間？**
-先執行 `brew install --cask smile-minecraft/tap/machelper`，再用 `machelper clean` 預覽、`machelper clean --max-risk low --yes` 清理低風險快取；使用 `machelper insights ~` 找出久未使用的超大檔案與膨脹資料夾，或用 `machelper purge --path ~/Developer` 清除 `node_modules`、`target`、`.build` 等建置產物。
+**如何從終端機釋放 Mac 的磁碟空間？**
+透過 `brew install --cask smile-minecraft/tap/machelper` 安裝，執行 `machelper clean` 預覽，再以 `machelper clean --max-risk low --yes` 清理低風險快取。使用 `machelper insights ~` 找出久未使用的大檔案或膨脹資料夾，並用 `machelper purge --path ~/Developer` 移除 `node_modules`、`target`、`.build` 等建置資料夾。
 
-**怎麼把 Mac App 連同殘留檔一起完整解除安裝？**
-執行 `machelper uninstall "App 名稱"` 預覽偏好設定、快取、容器、啟動項目與 Homebrew zap 項目，加上 `--yes` 即可移至垃圾桶。執行 `machelper uninstall --orphans` 可找出已刪除 App 的遺留檔案。
+**如何把 Mac App 連同殘留檔一起完整解除安裝？**
+執行 `machelper uninstall "App 名稱"` 預覽偏好設定、快取、容器、啟動項目與 Homebrew zap 項目，接著加上 `--yes` 移至垃圾桶。執行 `machelper uninstall --orphans` 可找出已移除 App 的遺留檔案。
 
-**Intel Mac 或較舊的 macOS 能用嗎？**
-執行 macOS 14 或以上版本的 Intel Mac 與 Apple Silicon Mac 皆可使用（Universal 通用版；Intel Mac 上溫度與風扇控制透過 SMC 運作，不提供 Apple Silicon 專用功耗細項）。不支援 macOS 13 或更早版本。
+**支援 Intel Mac 或較舊的 macOS 嗎？**
+搭載 macOS 14 或以上版本的 Intel Mac 透過 Universal 二進位檔獲得支援。SMC 溫度、風扇控制與系統總功耗可在 Intel 上運作；僅限 Apple Silicon 的功耗細項（依 CPU、GPU 與記憶體電源軌拆分）在 Intel 上無法使用。不支援 macOS 13 及更早版本。
 
 **MacHelper 會收集什麼資料？**
-預設情況下，除了檢查更新之外不會有任何資料離開你的 Mac。若你在 **設定 → 一般 → 隱私權與診斷** 主動開啟遙測，MacHelper 只會傳送完全匿名的使用次數與粗略效能診斷（App 版本、macOS 版本、晶片系列），不包含任何檔案路徑、程序名稱或個人識別資訊，你隨時都能檢視確切的 JSON 內容並關閉。
+預設情況下，除了檢查更新之外不會有任何資料離開你的 Mac。若你在 **設定 → 一般 → 隱私權與診斷** 主動開啟遙測，MacHelper 只會傳送嚴格匿名的使用次數與粗略效能診斷（App 版本、macOS 版本、晶片系列），不包含任何檔案路徑、程序名稱或個人識別資訊。你可以隨時預覽確切的 JSON 負載內容並關閉。
 
 ## 從原始碼建置
 
-需求：Mac（Apple Silicon 或 Intel）、Xcode 26 或以上版本，以及 [XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）。執行 `make` 可列出所有可用目標。
+需求：Mac（Apple Silicon 或 Intel）、Xcode 26 或以上版本，以及 [XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）。執行 `make` 可列出所有目標。
 
 ```sh
 make setup      # 檢查工具、下載 Sparkle、產生 MacHelper.xcodeproj
-make open       # 用 Xcode 打開專案，按 ⌘R 建置並執行
-make run        # 或建置 Debug 版到 build/ 並直接開啟
+make open       # 在 Xcode 中打開專案，然後按 ⌘R 建置並執行
+make run        # 或在 build/ 下建置 Debug 版本並開啟
 make test       # 先跑套件測試，再跑 App 的 MacHelperTests
-make install    # Release 建置 → /Applications/MacHelper.app 並重新啟動
+make install    # Release 建置 -> /Applications/MacHelper.app 並重新啟動
 ```
 
-日常開發建置會輸出至 `build/`，不會動到 `/Applications`。從 `build/` 啟動前請先結束已安裝的 MacHelper，因為兩者共用同一份設定與資料。若要測試 root Helper 相關變更（風扇控制、系統清理），使用 `make install` 最方便。增減原始碼檔案後請執行 `make project`；在沒有電池的桌上型 Mac 上可使用 `make run ARGS=--demo-battery` 模擬電池讀數。
+`make test` 會執行與 CI 相同的 `scripts/ci/run-tests.sh`：先針對 Swift 套件執行 `swift test`，再於不開啟視窗且不動到偏好設定的隔離 App 複本中執行 `MacHelperTests`（`Tests/AppTests`）的 `xcodebuild test`。若執行期間 `com.machelper.MacHelper` 偏好設定發生變動，指令稿會失敗；當你自己的 MacHelper 正在開啟時則會發出警告並略過該檢查。若檢出目錄位於開機磁碟之外，App 測試會建置於 `~/Library/Developer/MacHelper/TestDerivedData`。
 
-**效能分析工具：** MacHelper 在掃描、感測器取樣與 UI 熱點路徑皆內建 Apple 原生 `OSSignposter` 標記，開發時可直接執行 `scripts/perf/xctrace-profile.sh` 從命令列擷取 Instruments 追蹤檔。
+日常建置會輸出至 `build/` 而不修改 `/Applications`。從 `build/` 執行前請先結束任何已安裝的 MacHelper，因為兩者共用設定與資料。測試 root Helper 變更（風扇控制、系統清理）以 `make install` 最為方便。增減原始碼檔案後請執行 `make project`，或使用 `make run ARGS=--demo-battery` 在桌上型 Mac 上模擬電池讀數。
+
+**效能分析：** MacHelper 在掃描、取樣與 UI 熱點路徑皆包含 `OSSignposter` 標記。執行 `scripts/perf/xctrace-profile.sh` 可從命令列擷取 Instruments 追蹤檔。
 
 <details>
-<summary><b>開發者參考：本機簽章設定、專案結構、截圖匯出、發布與翻譯</b></summary>
+<summary><b>開發者參考：本機 Xcode 設定、儲存庫結構、截圖、發布與翻譯</b></summary>
 
-簽章覆寫（`Config/Local.env`、`Config/Local.xcconfig`）、完整目錄結構、README 截圖與史萊姆 GIF 匯出參數、發布流程（含各語言更新說明）以及 String Catalog 翻譯流程，請參閱[英文 README](README.md#building)。
+### 本機覆寫與簽章
+
+建置會使用 `xcode-select` 目前啟用的 Xcode。若要只為此儲存庫固定特定 Xcode，請建立已加入 git-ignore 的 `Config/Local.env`：
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode-26.2.app/Contents/Developer
+```
+
+`Config/Signing.xcconfig` 預設使用 ad-hoc 簽章。若希望 Helper 註冊能在重新建置後繼續保留，請建立已加入 git-ignore 的 `Config/Local.xcconfig` 並填入你的團隊（免費的 Apple ID Personal Team 即可）：
+
+```
+DEVELOPMENT_TEAM = XXXXXXXXXX
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+```
+
+### 儲存庫結構
+
+| 路徑 | 用途 |
+|---|---|
+| `App/` | SwiftUI/AppKit 選單列 App |
+| `Helper/` | Root Helper 常駐程式（風扇寫入、僅限 root 的維護作業） |
+| `Sources/SMCKit`, `Metrics`, `FanControl` | 硬體存取、取樣、風扇曲線與策略 |
+| `Sources/DiskScan` | 高速 `getattrlistbulk` 掃描器、圖表版面配置、重複檔案與掃描快照 |
+| `Sources/CleanEngine` | 清理規則、安全檢查、解除安裝程式、啟動項目與自動清理 |
+| `Sources/Storage` | 指標歷史記錄（GRDB） |
+| `Sources/machelper` | 命令列工具（CLI） |
+| `docs/release-notes/` | 顯示於更新視窗的各語言發布說明 |
+| `scripts/perf/` | `xctrace-profile.sh` 效能追蹤輔助工具 |
+
+### 重新產生 README 圖片
+
+執行 `make screenshots`（或在 Debug 建置中執行 `MacHelper --snapshot-demo DIR`）可為 `overview`、`monitor`、`health`、`disk`、`panel-cpu`、`panel-power` 與 `menubar.png` 繪製合成截圖；執行 `--export-mascot-gif FILE` 則可匯出史萊姆動畫。
+
+### 發布流程
+
+1. 將 [CHANGELOG.md](CHANGELOG.md) 中 **Unreleased** 底下的項目移至新的 `## [x.y.z]` 區段（作為 GitHub 發布說明與英文更新視窗內容）。
+2. 將該區段翻譯至 `docs/release-notes/x.y.z/<lang>.md`，包含 `zh-Hant`、`zh-Hans`、`ja`、`ko` 與 `es`。
+3. `scripts/release.sh build x.y.z` — 演練建置：測試、乾淨的 Release 建置、DMG 與 zip。
+4. `SPARKLE_APPCAST=1 scripts/release.sh prepare x.y.z` — 測試、Developer ID 建置、Apple 公證、版本提交、`vx.y.z` 標籤與產生 Sparkle appcast。
+5. `scripts/release.sh publish x.y.z` — 推送 `main` 與標籤、建立 GitHub Release、更新 [Homebrew tap](https://github.com/smile-minecraft/homebrew-tap)，並將 appcast 發布至 GitHub Pages。
+
+CI（`.github/workflows/ci.yml`）會在每次 push 與 pull request 時執行單元測試與 ad-hoc 簽章建置。
+
+### 翻譯指南
+
+英文為來源語言。翻譯存放於 String Catalog：`App/Resources/Localizable.xcstrings`、`Sources/CleanEngine/Localizable.xcstrings` 與 `Sources/CleanEngine/Rules.xcstrings`（`rule.<id>.title`）。請在 Xcode 中新增語言或透過 `scripts/l10n/add.py --lang <code>` 加入，建置後執行 `scripts/l10n/check.py` 檢查完整度。新增語言也須同步登錄於 `AppLanguage.all`（`App/Main/AppLanguage.swift`）、`NOTE_LANGS`（`scripts/sparkle/appcast.sh`），並新增對應語言的 README。
 
 </details>
 

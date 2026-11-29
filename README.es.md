@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/images/mascot.gif" width="200" alt="El slime de MacHelper respirando, saludando, saltando y celebrando">
+  <img src="docs/images/mascot.gif" width="200" alt="Mascota slime pixelada animada de MacHelper respirando, saludando, saltando y celebrando">
 </p>
 
 <h1 align="center">MacHelper</h1>
 
 <p align="center">
-  <b>Monitor del sistema nativo para macOS, control de ventiladores, limpiador, analizador de disco y CLI lista para IA — local por defecto, código abierto y universal (Apple Silicon e Intel).</b>
+  <b>Monitor en la barra de menús en Swift nativo, control de ventiladores, limpiador, analizador de disco y CLI lista para IA para macOS 14+ en Apple Silicon e Intel.</b>
 </p>
 
 <p align="center">
@@ -37,34 +37,24 @@
   <a href="#compilar-desde-el-código-fuente">Compilar</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/menubar.png" width="320" alt="MacHelper en la barra de menús: CPU con una línea, memoria y temperatura">
-</p>
-
-<p align="center">
-  <img src="docs/images/overview.png" width="860" alt="Resumen: puntuación de salud, lecturas en directo y las apps que más recursos usan">
-</p>
-
 ---
 
-MacHelper es una app de barra de menús y herramienta de línea de comandos gratuita, con licencia MIT y escrita en Swift nativo para Macs con Apple Silicon e Intel con macOS 14 o posterior. Reúne en una sola app ligera un **monitor del sistema** (CPU, GPU, memoria, temperaturas, ventiladores, consumo, batería, disco y red), **control de ventiladores**, **limpiador de cachés y basura**, **analizador de espacio en disco** y **desinstalador de apps**.
+MacHelper es una app de barra de menús y CLI gratuita, con licencia MIT y escrita en Swift nativo para Macs con Apple Silicon e Intel con macOS 14 o posterior. Reúne monitor del sistema, control de ventiladores, limpiador de cachés y basura, analizador de espacio en disco, desinstalador de apps, gestión de ítems de inicio, actualizaciones de Homebrew, avisos, ajustes del sistema, diagnósticos de cables USB-C y una mascota slime reactiva.
 
-También incluye la CLI `machelper` con salida `--json`, un informe de diagnóstico anonimizado en una sola llamada (`machelper report --json`) y skills integradas para asistentes de IA como Claude Code, Codex y OpenCode: siempre muestra una vista previa primero y pregunta antes de eliminar nada.
+La CLI `machelper` incluida habla `--json`, genera un informe de diagnóstico anonimizado en una sola llamada (`machelper report --json`) e instala skills integradas para asistentes de programación con IA como Claude Code y Codex. Cualquier comando que modifica archivos muestra una vista previa primero y no cambia nada hasta que pasas `--yes`.
 
 ## Por qué MacHelper
 
-En lugar de pagar y mantener cinco utilidades distintas, MacHelper lo reúne todo en una sola app nativa:
+MacHelper sustituye un conjunto de utilidades de pago independientes por una sola app local por defecto:
 
 | Capacidad | Sustituye a | Enfoque de MacHelper |
 |---|---|---|
-| **Monitor del sistema y barra de menús** | iStat Menus | Sensores nativos SwiftUI/AppKit, desglose P/E cores, historial 1h/24h/7d, 8 estilos |
-| **Control y curvas de ventiladores** | Macs Fan Control | RPM fijas o curvas de temperatura personalizadas, modo «solo subir», perfiles por app/energía |
+| **Monitor del sistema y barra de menús** | iStat Menus | Sensores nativos SwiftUI/AppKit, desglose P/E cores, historial 1h/24h/7d, 8 estilos en la barra de menús |
+| **Control y curvas de ventiladores** | Macs Fan Control | RPM fijas o curvas de temperatura personalizadas, modo «solo subir», perfiles por app y alimentación |
 | **Limpieza y mantenimiento** | CleanMyMac | Reglas declarativas, vista previa por defecto, Papelera en riesgo medio/alto, rutas protegidas |
-| **Análisis de espacio en disco** | DaisyDisk | Gráfico solar y mapa de árbol con `getattrlistbulk`, duplicados con clones APFS, control de crecimiento |
-| **Desinstalador de apps** | AppCleaner | Detección por ID de paquete, helpers, contenedores, launchd y zap de Homebrew + restos huérfanos |
+| **Análisis de espacio en disco** | DaisyDisk | Gráfico solar y mapa de árbol rápidos con `getattrlistbulk`, duplicados con clones APFS, control de crecimiento |
+| **Desinstalador de apps** | AppCleaner | Detección por ID de paquete, helpers, contenedores, `launchd` y zap de Homebrew + restos huérfanos |
 | **Automatización con agentes de IA** | *Exclusivo de MacHelper* | Diagnóstico anonimizado `machelper report --json`, puerta `--yes` y skills para agentes |
-
-> **Gratis · Código abierto (MIT) · Swift nativo · Apple Silicon e Intel · Local por defecto**
 
 ## Instalación
 
@@ -72,90 +62,129 @@ En lugar de pagar y mantener cinco utilidades distintas, MacHelper lo reúne tod
 brew install --cask smile-minecraft/tap/machelper
 ```
 
-También puedes descargar `MacHelper-<versión>.dmg` desde [Releases](https://github.com/smile-minecraft/MacHelper/releases/latest) y arrastrar **MacHelper** a Aplicaciones. Cada versión está firmada con Developer ID y notarizada por Apple, con sumas de verificación en `SHA256SUMS.txt` dentro de cada publicación. Visita también el [sitio web de MacHelper](https://smile-minecraft.github.io/MacHelper/) para ver un resumen y las novedades de la versión.
+También puedes descargar `MacHelper-<versión>.dmg` desde [Releases](https://github.com/smile-minecraft/MacHelper/releases/latest) y arrastrar **MacHelper** a Aplicaciones. Cada publicación está firmada con Developer ID, notarizada por Apple y publicada con sumas de verificación en `SHA256SUMS.txt`. También hay notas de resumen y novedades de versión en el [sitio web de MacHelper](https://smile-minecraft.github.io/MacHelper/).
 
-**Actualizaciones automáticas:** MacHelper busca actualizaciones en segundo plano y muestra el botón **Actualizar a x.y.z** en la barra lateral, el panel de la barra de menús y Ajustes; no instala nada hasta que lo pulsas. Las notas de la versión aparecen en el idioma que hayas elegido para la app.
+**Actualizaciones automáticas:** MacHelper busca actualizaciones en segundo plano y muestra el botón **Actualizar a x.y.z** en la barra lateral, el panel de la barra de menús y Ajustes. No descarga ni instala nada hasta que lo pulsas. Las notas de la versión se muestran en el idioma elegido para la app.
 
 ## Funciones
 
+### Recorrido por la interfaz
+
+En la barra de menús, cada métrica puede mostrarse como texto, línea, columnas, barra, anillo, bloques, píldora de calor o doble línea. Al hacer clic en un elemento se abre la ventana emergente; al abrir la ventana principal, se inicia en Resumen.
+
+<p align="center">
+  <img src="docs/images/menubar.png" width="320" alt="Elementos de MacHelper en la barra de menús mostrando CPU al 18 por ciento con línea de tendencia, memoria al 54 por ciento y temperatura a 46 grados">
+</p>
+
+<p align="center">
+  <img src="docs/images/overview.png" width="860" alt="Ventana Resumen de MacHelper mostrando la mascota slime pixelada, una puntuación de salud de 96, ocho tarjetas de métricas en directo y las apps con mayor consumo">
+</p>
+
+La ventana emergente de la barra de menús divide la telemetría en pestañas para CPU, GPU, memoria, SSD, red y energía (además de batería y accesorios conectados en los Macs que dispongan de ellos), con controles de ventiladores y accesos directos a las herramientas de la app en la parte inferior:
+
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <h3>Monitor del sistema</h3>
-      <img src="docs/images/monitor.png" alt="Monitor: gráficas de CPU, GPU, memoria, temperatura, ventiladores y consumo con líneas de aviso">
-      <p>Gráficas en directo e historial minuto a minuto (1 hora, 24 horas o 7 días) para CPU (núcleos de rendimiento y eficiencia), GPU, presión de memoria, temperaturas, ventiladores, consumo, batería y velocidad de disco y red, con líneas de aviso para memoria y calor. Personaliza cada elemento de la barra de menús como texto, línea, columnas, barra, anillo, bloques, píldora de calor o doble línea.</p>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/images/panel-cpu.png" width="300" alt="Pestaña CPU de la ventana emergente de la barra de menús mostrando anillos de temperatura, uso y carga, gráfica de historial de uso, barras por núcleo, detalles, procesos principales y accesos directos a herramientas">
+      <br>
+      <sub><b>Pestaña CPU:</b> indicadores en anillo, actividad por núcleo P/E, procesos principales y enlaces rápidos a herramientas.</sub>
     </td>
-    <td width="50%" valign="top">
-      <h3>Revisión de salud</h3>
-      <img src="docs/images/health.png" alt="Revisión de salud: puntuación, lecturas de las últimas 24 horas e historial de espacio libre">
-      <p>Calcula una puntuación de salud a partir del historial reciente, el espacio libre en disco y los ítems en segundo plano, explicando qué la redujo y qué hacer. Incluye una auditoría de solo lectura de Gatekeeper, FileVault, el firewall, la Protección de la Integridad del Sistema (SIP), las actualizaciones automáticas de seguridad y XProtect.</p>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" valign="top">
-      <h3>Análisis de disco</h3>
-      <img src="docs/images/disk.png" alt="Análisis de disco: gráfico solar de la carpeta de inicio junto a sus carpetas más grandes">
-      <p>Gráfico solar y mapa de árbol interactivos (haz clic en cualquier carpeta para entrar), archivos más grandes con filtros de tipo y antigüedad, detección de duplicados (comprende clones APFS y enlaces duros), cambios de crecimiento entre análisis y sugerencias de espacio para archivos grandes sin usar y carpetas infladas. Arrastra ítems al recolector y muévelos a la Papelera de una sola vez.</p>
+    <td align="center" valign="top" width="50%">
+      <img src="docs/images/panel-power.png" width="300" alt="Pestaña Energía de la ventana emergente de la barra de menús mostrando un total del sistema de 11.2 W repartido entre CPU, GPU, memoria y resto del sistema, historial de consumo, RPM de ventiladores, temperaturas de componentes y preajustes de modo del ventilador">
+      <br>
+      <sub><b>Pestaña Energía:</b> desglose de consumo del sistema, RPM de ventiladores, temperaturas de sensores y preajustes de modo del ventilador.</sub>
     </td>
   </tr>
 </table>
 
-| Área | Lo más destacado |
+En la ventana completa, **Monitor**, **Revisión de estado** y **Análisis del disco** profundizan en las lecturas históricas, las comprobaciones del sistema y el uso del almacenamiento:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>Monitor del sistema</h4>
+      <img src="docs/images/monitor.png" alt="Vista Monitor mostrando gráficas en directo e históricas de CPU, GPU, memoria con umbrales de aviso, temperatura con umbrales de aviso, ventiladores, energía, red y disco">
+      <p>Gráficas en directo e historial minuto a minuto (1 hora, 24 horas o 7 días) para CPU (núcleos de rendimiento y eficiencia), GPU, presión de memoria, temperaturas, ventiladores, energía, batería, disco y rendimiento de red, con líneas de aviso para memoria y calor.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h4>Revisión de estado</h4>
+      <img src="docs/images/health.png" alt="Vista Revisión de estado mostrando una puntuación de 96, notas de deducción por swap y tiempo encendido, estadísticas de 24 horas, gráfica de espacio libre del disco de arranque y comprobaciones de Ajustes de seguridad">
+      <p>Evalúa el historial reciente del sistema, el espacio libre en disco y los ítems en segundo plano, explicando cada deducción. Incluye una comprobación de solo lectura para Gatekeeper, FileVault, el firewall, la Protección de la Integridad del Sistema (SIP), las actualizaciones automáticas de seguridad y XProtect.</p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <h4>Análisis del disco</h4>
+      <img src="docs/images/disk.png" alt="Vista Análisis del disco mostrando un gráfico solar de /Users/alex junto a las carpetas principales y el área de destino del Recolector">
+      <p>Gráfico solar y mapa de árbol interactivos (haz clic en cualquier carpeta para entrar), archivos más grandes con filtros de tipo y antigüedad, detección de duplicados que respeta clones APFS y enlaces duros, seguimiento de crecimiento entre análisis y sugerencias de espacio para archivos grandes sin usar y carpetas infladas. Arrastra ítems al Recolector para moverlos a la Papelera de una sola vez.</p>
+    </td>
+  </tr>
+</table>
+
+### Qué más incluye
+
+| Área | Detalles |
 |---|---|
-| **Control de ventiladores** | Automático, velocidad fija o curvas de temperatura (Silencioso, Equilibrado, Rendimiento, Personalizado), modo «solo subir», límites de seguridad estrictos y perfiles que cambian automáticamente según la app activa o la alimentación. |
-| **Optimizar con un clic** | Reglas declarativas con vista previa: las cachés de bajo riesgo se eliminan directamente y los ítems de riesgo medio o alto van a la Papelera. Incluye rutas protegidas, lista de exclusiones, registro de operaciones, tareas de mantenimiento, limpieza de artefactos de compilación y limpieza automática programada. |
-| **Desinstalador de apps** | Rastrea restos mediante IDs de paquete, helpers incrustados, permisos, metadatos de contenedores, propietarios de `launchd`, listas zap de Homebrew y reglas por app. Las coincidencias solo por nombre se marcan para revisión y también detecta restos de apps ya eliminadas. |
-| **Ítems de inicio** | Gestiona tus Launch Agents (desactivar, activar, eliminar) e inspecciona agentes de todos los usuarios y daemons del sistema, marcando las apps propietarias y los elementos rotos. |
-| **Actualizaciones de Homebrew** | Revisa y actualiza apps y casks instalados con Homebrew directamente desde MacHelper. |
+| **Control de ventiladores** | Automático, RPM fijas o curvas de temperatura (Silencioso, Equilibrado, Rendimiento, Personalizado), modo «solo subir», límites de seguridad estrictos y perfiles que cambian según la app en ejecución o la fuente de alimentación. |
+| **Limpiador de cachés y basura** | Reglas declarativas de limpieza con vista previa obligatoria: las cachés de bajo riesgo se eliminan directamente, mientras que los ítems de riesgo medio y alto van a la Papelera. Incluye rutas protegidas, lista de exclusiones, registro de operaciones, tareas de mantenimiento, limpieza de artefactos de compilación de proyectos y limpieza automática programada. |
+| **Desinstalador de apps** | Rastrea restos mediante IDs de paquete, helpers incrustados, permisos, metadatos de contenedores, propietarios de `launchd`, listas zap de Homebrew y reglas por app. Las coincidencias solo por nombre se marcan para revisión y también se pueden buscar restos de apps ya eliminadas. |
+| **Ítems de inicio** | Activa, desactiva o elimina Launch Agents de usuario e inspecciona agentes de todos los usuarios y daemons del sistema con las apps propietarias y entradas rotas marcadas. |
+| **Actualizaciones de Homebrew** | Revisa y actualiza casks y apps de Homebrew directamente dentro de MacHelper. |
 | **Avisos** | Notificaciones configurables por temperatura alta de la CPU, presión de memoria crítica y poco espacio en disco. |
-| **Historial opcional** | El historial de procesos, sensores y núcleos está desactivado por defecto. El de procesos guarda solo nombre, CPU y memoria (sin rutas, argumentos ni nombres de usuario), con retención de 1 a 30 días. |
+| **Ajustes** | Ajusta al detalle Finder (cortar/pegar, nuevo archivo, abrir Terminal), acciones al hacer clic en el Dock, botones de ventana y menú de selector, restauración con ⌘Tab, protección del atajo de salir, botones de Mission Control y atajos de teclado y multimedia. |
+| **Diagnóstico de cable** | Decodificación de solo lectura de potencia y velocidad de cables USB-C, actividad de puertos, árbol de dispositivos USB/Thunderbolt, enlaces de pantalla y límites de carga. |
+| **Historial opcional** | El historial de procesos, sensores y núcleos está desactivado por defecto. El historial de procesos registra solo nombre, CPU y memoria (sin rutas, argumentos ni nombres de usuario), con retención de 1 a 30 días. |
 | **El slime** | La mascota refleja el estado del Mac (azul, amarillo, rojo), reacciona a clics, puntero, arrastre, calor y limpiezas completadas, y respeta Reducir movimiento y VoiceOver. |
-| **Temas y materiales** | Modo Claro, Oscuro o Sistema; materiales de superficie Sólido, Esmerilado o Liquid Glass; ajustes predefinidos Instrument y Pixel Retro; importación de temas de VS Code; y legibilidad verificada por contraste. |
-| **Idiomas** | Inglés, chino tradicional, chino simplificado, japonés, coreano y español. Configurable de forma independiente a macOS en **Ajustes → General → Idioma**. |
+| **Temas y materiales** | Apariencia Clara, Oscura o Sistema; materiales de superficie Sólido, Esmerilado o Liquid Glass; preajustes Instrument y Pixel Retro; importación de temas de VS Code; legibilidad verificada por contraste en todas las superficies. |
+| **Idiomas** | Seis idiomas de interfaz: inglés, chino tradicional, chino simplificado, japonés, coreano y español. Se configura independientemente de macOS en **Ajustes → General → Idioma**. |
 
 ## Privacidad y telemetría
 
-- **Local por defecto.** Todo lo que MacHelper mide, analiza y guarda permanece en tu Mac. No hay cuentas de usuario, sincronización en la nube ni rastreo en segundo plano. Salvo la comprobación de actualizaciones, MacHelper no realiza conexiones de red a menos que tú lo actives expresamente.
-- **Telemetría opcional (DESACTIVADA por defecto).** En **Ajustes → General → Privacidad y diagnóstico** puedes activar voluntariamente el envío de contadores de uso estrictamente anónimos y diagnósticos básicos de rendimiento (versión de la app, versión de macOS, familia del chip y contadores anonimizados).
-- **Cero datos sensibles.** Nunca se recopilan rutas de archivos, nombres de procesos, contenido del disco, nombres de equipo ni identificadores personales. Puedes previsualizar el payload JSON exacto dentro de Ajustes antes de que se envíe nada y desactivarlo en cualquier momento; al apagarlo se borran de inmediato el identificador anónimo y la cola pendiente.
+- **Local por defecto.** Todo lo que MacHelper mide, analiza y guarda permanece en tu Mac. No hay cuentas, ni sincronización en la nube, ni rastreo en segundo plano. Aparte de las comprobaciones de actualización, MacHelper no realiza ninguna petición de red a menos que actives la telemetría.
+- **Telemetría opcional (DESACTIVADA por defecto).** En **Ajustes → General → Privacidad y diagnóstico**, puedes optar por compartir contadores de uso anónimos y diagnósticos básicos de rendimiento (versión de la app, versión de macOS, familia del chip y contadores de funciones anonimizados).
+- **Cero datos sensibles.** Nunca se recopilan rutas de archivos, nombres de procesos, contenido del disco, nombres de host ni identificadores personales. Puedes previsualizar el payload JSON exacto dentro de Ajustes antes de que se envíe nada, y desactivar la telemetría borra de inmediato el identificador anónimo y cualquier evento en cola.
 
 ## Primer inicio
 
-MacHelper abre una **Guía de bienvenida** guiada de 6 pasos (que puedes volver a abrir en cualquier momento desde **Ayuda → Guía de bienvenida…**) para configurar tus preferencias, el **Acceso total al disco** opcional, el **Helper** y las **skills para agentes de IA**. El resto de las funciones trabaja sin los permisos opcionales:
+En el primer inicio, MacHelper abre una **Guía de bienvenida** de 6 pasos (que puede volver a reproducirse en cualquier momento desde **Ayuda → Guía de bienvenida…**) que cubre preferencias, **Acceso total al disco** opcional, **el Helper** y **skills para agentes de IA**. Todas las demás funciones trabajan sin conceder permisos opcionales:
 
-1. **Acceso total al disco** permite al análisis de disco y la limpieza inspeccionar ubicaciones protegidas como las descargas de Mail y cachés de otras apps. Activa MacHelper en **Ajustes del Sistema → Privacidad y seguridad → Acceso total al disco**; la Guía de bienvenida detecta el cambio automáticamente. Las carpetas protegidas por SIP siguen siendo ilegibles y se muestran aparte.
-2. **El Helper** es un ligero daemon con privilegios de root para controlar los ventiladores, limpiar cachés y registros del sistema, leer ítems en segundo plano del sistema y consultar el uso de procesos del sistema. La guía lo instala, abre **Ajustes del Sistema → General → Ítems de inicio y extensiones** para que lo apruebes y verifica su respuesta. Valida la firma de código de cada llamada. Si está apagado, **Configurar Helper…** al pie de la barra lateral vuelve a abrir la configuración.
-3. **Skills para agentes de IA** se pueden instalar para los agentes detectados (como Claude Code y Codex) directamente desde la guía, sin sobrescribir ningún `SKILL.md` personalizado existente.
+1. **Acceso total al disco** permite que el análisis de disco y la limpieza inspeccionen ubicaciones protegidas como las descargas de Mail y cachés de otras apps. Activa MacHelper en **Ajustes del Sistema → Privacidad y seguridad → Acceso total al disco**; la guía detecta el cambio automáticamente. Las carpetas protegidas por la Protección de la Integridad del Sistema (SIP) siguen siendo ilegibles y se listan aparte.
+2. **El Helper** es un daemon ligero con privilegios de root usado para el control de ventiladores, limpieza de cachés y registros del sistema, ítems en segundo plano del sistema y uso de procesos del sistema. La guía lo instala, abre **Ajustes del Sistema → General → Ítems de inicio y extensiones** para tu aprobación y verifica que responde. Se verifica la firma de código de cada llamante. Si está desactivado, **Configurar Helper…** en la parte inferior de la barra lateral vuelve a abrir la configuración del Helper.
+3. **Skills para agentes de IA** pueden instalarse para los agentes detectados (como Claude Code y Codex) directamente desde la guía sin sobrescribir archivos `SKILL.md` personalizados existentes.
 
 ## Línea de comandos
 
-La app incluye la CLI `machelper` (enlazada automáticamente por Homebrew). Todos los comandos muestran una vista previa por defecto y admiten `--json`, lo que resulta ideal para scripts y agentes de IA. Ejecuta `machelper guide` para ver un resumen o `machelper <comando> --help` para las opciones de cada comando.
+MacHelper incluye la CLI `machelper` (enlazada automáticamente por Homebrew). Todos los comandos admiten `--json` y los comandos que modifican muestran una vista previa por defecto. Ejecuta `machelper guide` para ver un resumen o `machelper <comando> --help` para ver sus opciones.
 
 ```sh
 machelper report --json                 # informe completo de diagnóstico anonimizado
 machelper status --json                 # instantánea en vivo de hardware, térmicas, ventiladores y batería
+machelper cable --json                  # cables USB-C, puertos, árbol de dispositivos, pantallas y carga
+machelper cable charging                # diagnóstico de carga legible
 machelper clean                         # vista previa de lo que se limpiaría
-machelper clean --max-risk low --yes    # limpiar solo los ítems de bajo riesgo
+machelper clean --max-risk low --yes    # limpiar solo ítems de bajo riesgo
 ```
+
+`machelper cable` es de solo lectura y no necesita permisos de administrador. Decodifica los VDO e-marker SOP' para obtener la potencia y velocidad del cable, lista la actividad de los puertos USB-C y el árbol de dispositivos USB/Thunderbolt, informa sobre enlaces de pantalla y explica los límites de carga (los Macs de escritorio informan el diagnóstico de carga como no aplicable). Consulta [Sources/Cable/README.md](Sources/Cable/README.md) para ver la disposición de bits VDO y notas sobre el esquema JSON.
 
 ## Úsalo con agentes de IA
 
-Cuando le pides a un asistente de IA (Claude Code, Codex, OpenCode, etc.) que averigüe por qué tu Mac va lento o caliente, libere espacio en disco, limpie `node_modules` o restos de Xcode, desinstale una app por completo o audite los ítems de inicio, `machelper` ofrece una interfaz segura y estructurada.
+Cuando pides a un asistente de IA (Claude Code, Codex, OpenCode y herramientas similares) por qué tu Mac va lento o caliente, qué está llenando tu disco o cómo limpiar `node_modules` y restos de Xcode, `machelper` le proporciona una interfaz estructurada y segura.
 
-- **Diagnóstico anonimizado en una sola llamada (`machelper report`).** Ejecuta `machelper report --json` (o `machelper report --format markdown`) para generar un informe completo del sistema de una sola vez: hardware, métricas en vivo, puntuación de salud, almacenamiento, auditoría de seguridad, vista previa de limpieza e ítems de inicio. Los nombres de usuario, rutas personales, nombres de host, IPs y direcciones MAC se censuran por defecto, y el JSON incluye `suggestedActions` y `availableTools` estructurados para encadenar con seguridad otros comandos `machelper`.
-- **Seguro por defecto.** Los comandos que realizan cambios solo previsualizan y no modifican nada hasta que se añade `--yes`. Los elementos eliminados van a la Papelera salvo que se indique `--permanent`, y las rutas protegidas (Llavero, Mail, Fotos, `~/.ssh`, `~/Documents`, …) nunca se pueden borrar.
-- **Legible por máquinas.** `--json` funciona en todos los comandos con un campo `schemaVersion`, códigos de salida predecibles y `machelper --experimental-dump-help` para obtener todo el árbol de comandos en JSON.
-- **Skill integrada para agentes.** `machelper skill install claude` o `machelper skill install codex` (también disponible en Ajustes) instala un `SKILL.md` que instruye al agente a inspeccionar y previsualizar primero, y pedir confirmación antes de aplicar cambios.
+- **Diagnóstico anonimizado en una sola llamada (`machelper report`).** Ejecuta `machelper report --json` (o `machelper report --format markdown`) para recopilar información de hardware, métricas en vivo, puntuación de salud, uso de almacenamiento, comprobaciones de seguridad, vistas previas de limpieza e ítems de inicio en una sola llamada. Los nombres de usuario, rutas personales, nombres de host, IPs y direcciones MAC se censuran por defecto, y la salida JSON incluye `suggestedActions` y `availableTools` para que los agentes encadenen comandos posteriores.
+- **Seguridad con vista previa primero.** Los comandos que modifican solo previsualizan y no cambian nada hasta pasar `--yes`. Los elementos eliminados van a la Papelera salvo que se especifique `--permanent`, y las rutas protegidas (Llaveros, Mail, Fotos, `~/.ssh`, `~/Documents`, …) no se pueden eliminar.
+- **JSON predecible.** `--json` funciona en todos los comandos con un campo `schemaVersion`, códigos de salida predecibles y `machelper --experimental-dump-help` para obtener el árbol completo de comandos.
+- **Skills integradas para agentes.** Ejecuta `machelper skill install claude` o `machelper skill install codex` (también disponible en Ajustes) para instalar un `SKILL.md` que indica al agente inspeccionar y previsualizar primero, y preguntar antes de cambiar nada.
 
 ```sh
 brew install --cask smile-minecraft/tap/machelper
-machelper guide                          # guía que el agente debe leer primero
-machelper report --json                  # informe completo anonimizado + suggestedActions
+machelper guide                          # guía que un agente debe leer primero
+machelper report --json                  # informe de diagnóstico anonimizado + suggestedActions
 machelper insights ~ --json              # archivos grandes sin usar y carpetas infladas
-machelper clean --json                   # vista previa de limpieza; confirmar antes de --yes
+machelper clean --json                   # vista previa de limpieza; confirmar con el usuario antes de --yes
 ```
 
-Hay un índice optimizado para modelos de lenguaje en [llms.txt](llms.txt).
+Un índice adaptado para modelos de lenguaje se encuentra en [llms.txt](llms.txt).
 
 ## Preguntas frecuentes
 
@@ -163,43 +192,91 @@ Hay un índice optimizado para modelos de lenguaje en [llms.txt](llms.txt).
 Sí. MacHelper tiene licencia MIT y combina limpieza, monitor del sistema en la barra de menús, control de ventiladores, análisis de disco y desinstalación de apps en una sola app nativa, sin cuentas ni suscripciones.
 
 **¿Cómo controlo la velocidad de los ventiladores en un Mac?**
-Instala MacHelper y configura su Helper (con guía en el primer inicio). Podrás gestionar los ventiladores en automático, a RPM fijas o con curvas de temperatura personalizadas, límites de seguridad estrictos y perfiles automáticos por app o alimentación.
+Instala MacHelper y configura su Helper (guiado en el primer inicio). Después podrás usar los ventiladores en automático, a RPM fijas o con una curva de temperatura personalizada con límites de seguridad estrictos y perfiles automáticos por app o fuente de alimentación.
 
-**¿Cómo obtengo un informe seguro del sistema para una IA sin filtrar datos personales?**
-Ejecuta `machelper report --json` (o `--format markdown`). Recopila hardware, métricas, puntuación de salud, almacenamiento, comprobaciones de seguridad, vista previa de limpieza e ítems de inicio en una sola llamada, censurando automáticamente nombres de usuario, rutas, hostnames, IPs y direcciones MAC.
+**¿Cómo obtengo un informe seguro del sistema para un asistente de IA sin filtrar información personal?**
+Ejecuta `machelper report --json` (o `--format markdown`). Recopila hardware, métricas, puntuación de salud, almacenamiento, comprobaciones de seguridad, vistas previas de limpieza e ítems de inicio de una sola vez mientras censura automáticamente nombres de usuario, rutas, nombres de host, IPs y direcciones MAC.
 
 **¿Cómo libero espacio en disco en un Mac desde la terminal?**
-Instala con `brew install --cask smile-minecraft/tap/machelper`, ejecuta `machelper clean` para previsualizar y `machelper clean --max-risk low --yes` para limpiar cachés de bajo riesgo. Usa `machelper insights ~` para localizar archivos grandes sin usar o carpetas infladas, y `machelper purge --path ~/Developer` para borrar carpetas de compilación como `node_modules`, `target` y `.build`.
+Instala mediante `brew install --cask smile-minecraft/tap/machelper`, ejecuta `machelper clean` para previsualizar y `machelper clean --max-risk low --yes` para limpiar cachés de bajo riesgo. Usa `machelper insights ~` para encontrar archivos grandes sin usar o carpetas infladas y `machelper purge --path ~/Developer` para eliminar carpetas de compilación como `node_modules`, `target` y `.build`.
 
 **¿Cómo desinstalo por completo una app de Mac y sus archivos residuales?**
-Ejecuta `machelper uninstall "Nombre de la app"` para previsualizar preferencias, cachés, contenedores, agentes de inicio y coincidencias zap de Homebrew; añade `--yes` para moverlos a la Papelera. Con `machelper uninstall --orphans` encontrarás restos de apps ya eliminadas.
+Ejecuta `machelper uninstall "Nombre de la app"` para previsualizar preferencias, cachés, contenedores, agentes de inicio y coincidencias zap de Homebrew, y luego añade `--yes` para moverlos a la Papelera. Ejecuta `machelper uninstall --orphans` para localizar restos de apps ya eliminadas.
 
 **¿Funciona en Macs Intel o en macOS más antiguo?**
-Sí, los Macs Intel y Apple Silicon con macOS 14 o posterior son compatibles mediante binarios universales (en Macs Intel, las temperaturas y el control de ventiladores usan SMC; el desglose de consumo de Apple Silicon no está disponible). macOS 13 y anteriores no son compatibles.
+Los Macs Intel con macOS 14 o posterior son compatibles mediante binarios universales. Las temperaturas SMC, el control de ventiladores y el consumo total del sistema funcionan en Intel; el desglose de consumo exclusivo de Apple Silicon (por raíl de CPU, GPU y memoria) no está disponible en Intel. macOS 13 y anteriores no son compatibles.
 
 **¿Qué datos recopila MacHelper?**
-Por defecto no sale nada de tu Mac salvo las comprobaciones de actualización. Si activas explícitamente la telemetría en **Ajustes → General → Privacidad y diagnóstico**, MacHelper envía únicamente contadores de uso anónimos y diagnósticos básicos de rendimiento (versión de la app, versión de macOS, familia de chip) sin rutas de archivos, nombres de procesos ni identificadores personales. Puedes revisar el JSON exacto y desactivarlo en cualquier momento.
+Por defecto, nada sale de tu Mac salvo las comprobaciones de actualización. Si optas por activarlo en **Ajustes → General → Privacidad y diagnóstico**, MacHelper envía contadores de uso estrictamente anónimos y diagnósticos básicos de rendimiento (versión de la app, versión de macOS, familia de chip) sin rutas de archivos, nombres de procesos ni identificadores personales. Puedes previsualizar el payload JSON exacto y desactivarlo en cualquier momento.
 
 ## Compilar desde el código fuente
 
-Requisitos: un Mac (Apple Silicon o Intel), Xcode 26 o posterior y [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). Ejecuta `make` para listar todos los objetivos disponibles.
+Requisitos: un Mac (Apple Silicon o Intel), Xcode 26 o posterior y [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). Ejecuta `make` para listar todos los objetivos.
 
 ```sh
-make setup      # comprueba herramientas, descarga Sparkle y genera MacHelper.xcodeproj
-make open       # abre el proyecto en Xcode para compilar y ejecutar con ⌘R
+make setup      # comprueba herramientas, descarga Sparkle, genera MacHelper.xcodeproj
+make open       # abre el proyecto en Xcode, luego compila y ejecuta con ⌘R
 make run        # o compila una copia Debug en build/ y la abre
-make test       # ejecuta las pruebas de los paquetes y luego MacHelperTests de la app
-make install    # compilación Release → /Applications/MacHelper.app y reinicio
+make test       # ejecuta las pruebas de paquetes y luego el bundle MacHelperTests de la app
+make install    # compilación Release -> /Applications/MacHelper.app y reinicia
 ```
 
-Las compilaciones diarias apuntan a `build/` sin tocar `/Applications`. Cierra cualquier copia instalada de MacHelper antes de ejecutar desde `build/`, ya que ambas comparten ajustes y datos. Para probar cambios en el Helper root (ventiladores, limpieza del sistema), usa `make install`. Ejecuta `make project` tras añadir o quitar archivos fuente, o `make run ARGS=--demo-battery` para simular lecturas de batería en Macs de escritorio.
+`make test` ejecuta `scripts/ci/run-tests.sh` (el mismo script que ejecuta CI): `swift test` para paquetes Swift y después `xcodebuild test` para `MacHelperTests` (`Tests/AppTests`) dentro de una copia inerte de la app que no abre ninguna ventana y deja intactas tus preferencias. El script falla si las preferencias de `com.machelper.MacHelper` cambian durante la ejecución, y omite esa comprobación con un aviso mientras tu propia copia de MacHelper esté abierta. En un checkout fuera del disco de arranque, las pruebas de la app se compilan bajo `~/Library/Developer/MacHelper/TestDerivedData`.
 
-**Perfilado de rendimiento:** MacHelper incluye instrumentación nativa de Apple con `OSSignposter` en escaneo, muestreo y rutas críticas de interfaz. Usa `scripts/perf/xctrace-profile.sh` para capturar trazas de Instruments directamente desde la línea de comandos durante el desarrollo.
+Las compilaciones diarias apuntan a `build/` sin modificar `/Applications`. Cierra cualquier copia instalada de MacHelper antes de ejecutar desde `build/`, porque ambas comparten ajustes y datos. Probar cambios del Helper root (control de ventiladores, limpieza del sistema) resulta más sencillo con `make install`. Ejecuta `make project` tras añadir o quitar archivos fuente, o `make run ARGS=--demo-battery` para simular lecturas de batería en Macs de escritorio.
+
+**Perfilado de rendimiento:** MacHelper incluye instrumentación `OSSignposter` en rutas críticas de escaneo, muestreo e interfaz. Ejecuta `scripts/perf/xctrace-profile.sh` para capturar trazas de Instruments desde la línea de comandos.
 
 <details>
-<summary><b>Referencia para desarrolladores: firma local, estructura del repositorio, capturas, publicación y traducciones</b></summary>
+<summary><b>Referencia para desarrolladores: configuración local de Xcode, estructura del repositorio, capturas, publicación y traducción</b></summary>
 
-Consulta el [README en inglés](README.md#building) para ver las anulaciones locales de Xcode y firma (`Config/Local.env`, `Config/Local.xcconfig`), la estructura de carpetas, los flags de exportación de capturas y GIF, la guía de publicación y la traducción mediante String Catalogs.
+### Anulaciones locales y firma
+
+Las compilaciones usan el Xcode activo de `xcode-select`. Para fijar un Xcode específico solo para este repositorio, crea un archivo `Config/Local.env` ignorado por git:
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode-26.2.app/Contents/Developer
+```
+
+`Config/Signing.xcconfig` firma de forma ad-hoc por defecto. Para que el registro del Helper sobreviva entre compilaciones, crea un archivo `Config/Local.xcconfig` ignorado por git con tu equipo (un Personal Team gratuito de Apple ID funciona):
+
+```
+DEVELOPMENT_TEAM = XXXXXXXXXX
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+```
+
+### Estructura del repositorio
+
+| Ruta | Propósito |
+|---|---|
+| `App/` | App de barra de menús en SwiftUI/AppKit |
+| `Helper/` | Daemon Helper root (escritura de ventiladores, mantenimiento exclusivo de root) |
+| `Sources/SMCKit`, `Metrics`, `FanControl` | Acceso al hardware, muestreo, curvas de ventiladores y políticas |
+| `Sources/DiskScan` | Escáner rápido `getattrlistbulk`, diseños de gráficos, duplicados y capturas de análisis |
+| `Sources/CleanEngine` | Reglas de limpieza, comprobaciones de seguridad, desinstalador, ítems de inicio y limpieza automática |
+| `Sources/Storage` | Historial de métricas (GRDB) |
+| `Sources/machelper` | La CLI |
+| `docs/release-notes/` | Notas de versión traducidas que se muestran en la ventana de actualización |
+| `scripts/perf/` | Utilidades de trazado de rendimiento `xctrace-profile.sh` |
+
+### Regenerar las imágenes del README
+
+Ejecuta `make screenshots` (o `MacHelper --snapshot-demo DIR` en compilaciones Debug) para generar capturas sintéticas de `overview`, `monitor`, `health`, `disk`, `panel-cpu`, `panel-power` y `menubar.png`, y `--export-mascot-gif FILE` para exportar la animación del slime.
+
+### Publicación
+
+1. Mueve las entradas bajo **Unreleased** en [CHANGELOG.md](CHANGELOG.md) a una nueva sección `## [x.y.z]` (usada para las notas de publicación en GitHub y en la ventana de actualización en inglés).
+2. Traduce esa sección a `docs/release-notes/x.y.z/<lang>.md` para `zh-Hant`, `zh-Hans`, `ja`, `ko` y `es`.
+3. `scripts/release.sh build x.y.z` — ensayo: pruebas, compilación Release limpia, DMG y zip.
+4. `SPARKLE_APPCAST=1 scripts/release.sh prepare x.y.z` — pruebas, compilación con Developer ID, notarización, commit de versión, etiqueta `vx.y.z` y generación de appcast de Sparkle.
+5. `scripts/release.sh publish x.y.z` — sube `main` y la etiqueta, crea la publicación en GitHub, actualiza el [tap de Homebrew](https://github.com/smile-minecraft/homebrew-tap) y publica el appcast en GitHub Pages.
+
+CI (`.github/workflows/ci.yml`) ejecuta las pruebas unitarias y una compilación firmada ad-hoc en cada push y pull request.
+
+### Traducción
+
+El inglés es el idioma fuente. Las traducciones residen en String Catalogs: `App/Resources/Localizable.xcstrings`, `Sources/CleanEngine/Localizable.xcstrings` y `Sources/CleanEngine/Rules.xcstrings` (`rule.<id>.title`). Añade un idioma en Xcode o mediante `scripts/l10n/add.py --lang <code>`, y luego ejecuta `scripts/l10n/check.py` tras compilar para verificar que esté completo. Los nuevos idiomas también se registran en `AppLanguage.all` (`App/Main/AppLanguage.swift`), `NOTE_LANGS` (`scripts/sparkle/appcast.sh`) y añaden un README localizado.
 
 </details>
 
