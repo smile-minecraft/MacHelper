@@ -3,7 +3,21 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README*.md'
+      - 'CHANGELOG.md'
+      - 'CITATION.cff'
+      - 'LICENSE'
+      - 'llms.txt'
+      - 'docs/**'
   pull_request:
+    paths-ignore:
+      - 'README*.md'
+      - 'CHANGELOG.md'
+      - 'CITATION.cff'
+      - 'LICENSE'
+      - 'llms.txt'
+      - 'docs/**'
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -12,25 +26,60 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  test:
+  package-tests:
+    name: Package Tests
     # macOS minutes are billed (10x) on private repositories; CI starts once the repository is public.
     if: ${{ !github.event.repository.private }}
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-      - name: Use the newest Xcode on the runner
+      - name: Select newest stable Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Cache SwiftPM build artifacts
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+      - name: Run Swift package tests
+        run: scripts/ci/run-tests.sh --package-only
+
+  app-tests:
+    name: App & Animation Tests
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Select newest stable Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Cache XcodeGen
+        uses: actions/cache@v4
+        with:
+          path: build/Vendor/XcodeGen
+          key: xcodegen-${{ hashFiles('scripts/ci/fetch-xcodegen.sh') }}
+      - name: Cache Sparkle
+        uses: actions/cache@v4
+        with:
+          path: build/Vendor/Sparkle
+          key: sparkle-${{ hashFiles('scripts/sparkle/fetch.sh') }}
+      - name: Cache Xcode SwiftPM checkouts
+        uses: actions/cache@v4
+        with:
+          path: build/SourcePackages
+          key: xcode-spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'project.yml') }}
+          restore-keys: |
+            xcode-spm-${{ runner.os }}-
+      - name: Install pinned XcodeGen
         run: |
-          xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
-          sudo xcode-select -s "$xcode"
-          xcodebuild -version
-      # The same make targets contributors run, so the documented setup is what CI checks.
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      # Package tests, then the app's MacHelperTests bundle. A failed test is rerun once: one that
-      # passes then is reported as flaky, and the job summary lists every failed or flaky test.
-      - name: Run the unit tests
-        run: make test
+          scripts/ci/fetch-xcodegen.sh
+          echo "$PWD/build/Vendor/XcodeGen/xcodegen.artifactbundle/xcodegen-2.49.0-macosx/bin" >> "$GITHUB_PATH"
+      - name: Run MacHelperTests (app & animation unit tests)
+        env:
+          MACHELPER_SOURCE_PACKAGES_DIR: build/SourcePackages
+        run: scripts/ci/run-tests.sh --app-only
       - name: Keep the app test results
         if: failure()
         uses: actions/upload-artifact@v4
@@ -38,10 +87,41 @@ jobs:
           name: app-test-results
           path: build/TestResults
           if-no-files-found: ignore
+
+  universal-build:
+    name: Universal Release Build
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Select newest stable Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Cache XcodeGen
+        uses: actions/cache@v4
+        with:
+          path: build/Vendor/XcodeGen
+          key: xcodegen-${{ hashFiles('scripts/ci/fetch-xcodegen.sh') }}
+      - name: Cache Sparkle
+        uses: actions/cache@v4
+        with:
+          path: build/Vendor/Sparkle
+          key: sparkle-${{ hashFiles('scripts/sparkle/fetch.sh') }}
+      - name: Cache Xcode SwiftPM checkouts
+        uses: actions/cache@v4
+        with:
+          path: build/SourcePackages
+          key: xcode-spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'project.yml') }}
+          restore-keys: |
+            xcode-spm-${{ runner.os }}-
+      - name: Install pinned XcodeGen
+        run: |
+          scripts/ci/fetch-xcodegen.sh
+          echo "$PWD/build/Vendor/XcodeGen/xcodegen.artifactbundle/xcodegen-2.49.0-macosx/bin" >> "$GITHUB_PATH"
       - name: Build the universal app (ad-hoc signed)
         run: |
           make build CONFIGURATION=Release \
-            XCODEBUILD_FLAGS="-destination 'generic/platform=macOS' ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
+            XCODEBUILD_FLAGS="-clonedSourcePackagesDirPath build/SourcePackages COMPILER_INDEX_STORE_ENABLE=NO -destination 'generic/platform=macOS' ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
       - name: Verify universal binaries
         run: |
           app="build/Build/Products/Release/MacHelper.app"
@@ -57,4 +137,4 @@ jobs:
           done
       - name: Show the build log
         if: failure()
-        run: tail -60 build/xcodebuild-Release.log || true
+        run: tail -80 build/xcodebuild-Release.log || true
