@@ -4,8 +4,8 @@ import DiskScan
 import SwiftUI
 
 /// Debug aid: `MacHelper --snapshot-demo DIR -AppleLanguages '(en)'` (or `make screenshots`)
-/// writes the README screenshots — overview.png, monitor.png, health.png, disk.png and
-/// menubar.png — from the synthetic Mac in `DemoData`, then quits.
+/// writes the README screenshots — overview.png, monitor.png, health.png, disk.png,
+/// panel-cpu.png, panel-power.png and menubar.png — from the synthetic Mac in `DemoData`, then quits.
 ///
 /// Nothing on them comes from the Mac it runs on: there is no sampler, process list, saved scan,
 /// history database, Helper call, fan driver or update check in this run (`DemoData.snapshot`
@@ -22,6 +22,19 @@ enum DemoSnapshotRenderer {
         (.health, "health", CGSize(width: 860, height: 960)),
         (.disk, "disk", CGSize(width: 860, height: 700)),
     ]
+
+    /// Menu bar panel pages that read only the synthetic store. The disk and network pages start
+    /// their own real samplers (per-process I/O and interface details), so they are not drawn here.
+    /// The full page is rendered: in the popover it scrolls, and the README shows the whole page.
+    private static let panelSnapshots: [(tab: PanelPage, file: String)] = [
+        (.cpu, "panel-cpu"),
+        (.power, "panel-power"),
+    ]
+
+    /// The panel's footer reads the Helper and update state; a snapshot run must not touch either.
+    private static let panelActions = PanelActions(
+        openSettings: {}, openDiagnostics: {}, openFanControl: {}, openDiskAnalysis: {},
+        openOptimize: {}, openUninstall: {}, openStartup: {}, openHistory: {}, quit: {})
 
     /// The same pages at another size, for checking a layout at one window width:
     /// `--snapshot-demo DIR --snapshot-size 520x428`. Without the argument the README sizes above
@@ -61,6 +74,7 @@ enum DemoSnapshotRenderer {
                 for page in pages {
                     try await capture(page.section, size: page.size, app: app, to: dir.appending(path: "\(page.file).png"))
                 }
+                try renderPanels(app: app, to: dir)
                 try renderMenuBar(app: app, to: dir.appending(path: "menubar.png"))
             } catch {
                 warn("\(error)")
@@ -78,8 +92,40 @@ enum DemoSnapshotRenderer {
         pinned["monitor.range"] = MonitorView.Range.live.rawValue
         pinned["monitor.fill"] = true
         pinned[HealthScoreMenuBar.key] = false
+        // The panel pages fall back to the short live range; a longer range has no stored minute
+        // history in a synthetic run and would draw an empty chart.
+        for key in ["panel.power.range", "panel.fan.range", "panel.network.range", "panel.disk.range"] {
+            pinned[key] = PanelRange.live.rawValue
+        }
         defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
         defaults.setVolatileDomain(pinned, forName: UserDefaults.argumentDomain)
+    }
+
+    /// Selects one panel page through the argument domain as well, so `make screenshots` does not
+    /// leave the person's own page selection changed.
+    private static func pinPanel(_ tab: PanelPage) {
+        let defaults = UserDefaults.standard
+        var pinned = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        pinned["panel.module"] = tab.rawValue
+        defaults.setVolatileDomain(pinned, forName: UserDefaults.argumentDomain)
+    }
+
+    /// Draws the menu bar panel from the synthetic store. `scrollable: false` makes ImageRenderer
+    /// lay out the whole page; the popover scrolls the same content in a 600 pt window.
+    private static func renderPanels(app: AppModel, to dir: URL) throws {
+        for snapshot in panelSnapshots {
+            pinPanel(snapshot.tab)
+            let panel = MonitorPanel(store: app.store, actions: panelActions, scrollable: false)
+                .environment(\.colorScheme, .dark)
+            let renderer = ImageRenderer(content: panel)
+            renderer.scale = 2
+            guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                  let rep = NSBitmapImageRep(data: tiff),
+                  let png = rep.representation(using: .png, properties: [:])
+            else { throw RenderError.bitmap("\(snapshot.file).png") }
+            try png.write(to: dir.appending(path: "\(snapshot.file).png"))
+            print("wrote \(snapshot.file).png")
+        }
     }
 
     @ViewBuilder private static func view(for section: AppSection, app: AppModel) -> some View {
