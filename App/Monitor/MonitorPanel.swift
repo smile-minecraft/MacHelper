@@ -40,9 +40,11 @@ struct MonitorPanel: View {
     /// false only for offscreen snapshots (ImageRenderer cannot draw ScrollView content).
     var scrollable = true
     @AppStorage("panel.module", store: TestHost.defaults) private var tab: PanelPage = .cpu
-    /// Kept above the tab switch so the selected disk survives moving between tabs while the
-    /// panel is open.
+    /// Kept above the tab switch so the selected disk and recent per-app I/O snapshots survive
+    /// moving between tabs while the panel is open (samplers still stop on leaving each tab).
     @State private var diskSelection = DiskCapacitySelectionModel()
+    @State private var diskActivity = DiskActivityModel()
+    @State private var networkModel = NetworkPanelModel()
 
     typealias Tab = PanelPage
 
@@ -94,8 +96,8 @@ struct MonitorPanel: View {
                         .padding(.bottom, 16)
                 }
             }
-            // Pages cross-fade as the pill slides, instead of the content cutting over.
-            .animation(Motion.fade, value: shownTab)
+            // The old tab leaves at once instead of cross-fading two heavy chart trees together.
+            .animation(Motion.pageSwitch, value: shownTab)
             QuickBar(actions: actions)
             footer
         }
@@ -145,13 +147,14 @@ struct MonitorPanel: View {
                 case .cpu: CPUTab(store: store)
                 case .gpu: GPUTab(store: store)
                 case .memory: MemoryTab(store: store)
-                case .disk: DiskTab(store: store, selection: diskSelection)
-                case .network: PanelNetworkTab(store: store)
+                case .disk: DiskTab(store: store, selection: diskSelection, appIO: diskActivity)
+                case .network: PanelNetworkTab(store: store, model: networkModel)
                 case .battery: BatteryTab(store: store)
                 case .power: PanelPowerTab(store: store, openFanControl: actions.openFanControl)
                 }
             }
-            .transition(.opacity)
+            .id(shownTab)
+            .transition(Motion.pageIn)
         } else {
             VStack(spacing: 8) {
                 PanelEmptyState(symbol: "rectangle.slash", title: "No panel pages",
@@ -498,11 +501,15 @@ private struct MemoryTab: View {
 private struct DiskTab: View {
     let store: MonitorStore
     let selection: DiskCapacitySelectionModel
+    let appIO: DiskActivityModel
+    @State private var activityHistory = PanelHistory()
+    @AppStorage("panel.disk.range", store: TestHost.defaults) private var range: PanelRange = .live
 
     var body: some View {
         // The content is a view of its own so the page can be drawn without running the
         // lifecycle below (offscreen snapshots and the unit tests render just the content).
-        DiskTabContent(store: store, selection: selection)
+        DiskTabContent(store: store, selection: selection, activityHistory: activityHistory,
+                       range: $range, appIO: appIO)
             .task {
                 // Every appearance refreshes immediately, so points written while another tab was
                 // visible are picked up when this page returns.
@@ -516,6 +523,7 @@ private struct DiskTab: View {
                     selection.refreshAll(forceHistory: false)
                 }
             }
+            .task(id: range) { await activityHistory.run(range, history: store.persistentHistory) }
             .onReceive(NotificationCenter.default.publisher(for: .monitoringHistoryCleared)) { _ in
                 // Settings posts this only after the delete succeeds. A failed clear keeps the
                 // old points on screen and shows its error instead.
@@ -527,12 +535,15 @@ private struct DiskTab: View {
 struct DiskTabContent: View {
     let store: MonitorStore
     let selection: DiskCapacitySelectionModel
+    var activityHistory: PanelHistory? = nil
+    var range: Binding<PanelRange> = .constant(.live)
+    var appIO: DiskActivityModel? = nil
     /// The history chart's mark color; the rendering tests pass one no other part of the page
     /// uses, so they can tell whether the chart was drawn.
-    var chartTint: Color?
+    var chartTint: Color? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 12) {
                 volumeSection
                 if selection.isMountedSelection {
@@ -540,11 +551,15 @@ struct DiskTabContent: View {
                 }
                 historySection
             }
-            .panelCard()
-            activitySection.panelCard()
-            // DiskIOSection owns its sampler and `.task`; it stops sampling when the page goes
-            // away.
-            DiskIOSection()
+            .padding(12)
+            .surface(Palette.base)
+            activitySection
+            // DiskIOSection owns its `.task`; it stops sampling when the page goes away.
+            if let appIO {
+                DiskIOSection(model: appIO)
+            } else {
+                DiskIOSection()
+            }
         }
     }
 
@@ -769,21 +784,55 @@ struct DiskTabContent: View {
     // MARK: Whole-machine throughput
 
     private var activitySection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            DiskSectionHeader(text: .activityAllDisks)
+        let activeRange = range.wrappedValue
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(verbatim: DiskVolumeSelectionText.activityAllDisks.localized())
+                    .font(.mh(size: 13.5, weight: .bold))
+                    .foregroundStyle(Palette.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 4)
+                ChipBar(items: PanelRange.chips, selection: range)
+            }
+            .accessibilityAddTraits(.isHeader)
             if let disk = store.disk {
-                MirroredHistory(up: Series.values(store, .diskRead), down: Series.values(store, .diskWrite),
-                                upColor: Theme.blue, downColor: Theme.rose).equatable().frame(height: 104)
-                VStack(spacing: 0) {
-                    KeyValueRow(label: String(localized: "Read"),
-                                value: "\(Fmt.rate(disk.readBytesPerSecond))/s", dot: Theme.blue)
-                    KeyValueRow(label: String(localized: "Write"),
-                                value: "\(Fmt.rate(disk.writeBytesPerSecond))/s", dot: Theme.rose)
+                HStack(spacing: 10) {
+                    LegendDot(color: Theme.blue, title: String(localized: "Read"))
+                    LegendDot(color: Theme.rose, title: String(localized: "Write"))
+                    Spacer(minLength: 4)
+                    HStack(spacing: 10) {
+                        Text(verbatim: Fmt.rateLong(disk.readBytesPerSecond))
+                            .foregroundStyle(Theme.blue)
+                        Text(verbatim: Fmt.rateLong(disk.writeBytesPerSecond))
+                            .foregroundStyle(Theme.rose)
+                    }
+                    .font(.display(11.5, weight: .semibold).monospacedDigit())
                 }
+                PanelTrendChart(series: activitySeries(for: activeRange), range: activeRange,
+                                format: { Fmt.rateLong($0) }, minimumMax: 64 * 1024)
             } else {
-                SkeletonRows(count: 5).padding(.top, 12)
+                SkeletonRows(count: 5).padding(.top, 4)
             }
         }
+        .padding(12)
+        .surface(Palette.base)
+    }
+
+    private func activitySeries(for activeRange: PanelRange) -> [TrendSeries] {
+        let read: [ChartPoint], write: [ChartPoint]
+        if activeRange == .live {
+            read = PanelSeries.live(store, .diskRead)
+            write = PanelSeries.live(store, .diskWrite)
+        } else {
+            let samples = activityHistory?.samples ?? []
+            read = PanelSeries.history(samples, \.diskRead)
+            write = PanelSeries.history(samples, \.diskWrite)
+        }
+        return [
+            TrendSeries(id: "read", name: String(localized: "Read"), color: Theme.blue, points: read),
+            TrendSeries(id: "write", name: String(localized: "Write"), color: Theme.rose, points: write),
+        ]
     }
 
     // MARK: Names

@@ -16,6 +16,9 @@ final class NetworkPanelModel {
     @ObservationIgnored private let detailsSampler = NetworkDetailsSampler()
     @ObservationIgnored private let trafficSampler = ProcessNetworkSampler()
 
+    private static let initialRateWarmup: Duration = .milliseconds(450)
+    private static let steadyTrafficInterval: Duration = .seconds(2)
+
     func start() {
         guard tasks.isEmpty else { return }
         let detailsSampler = detailsSampler
@@ -24,7 +27,8 @@ final class NetworkPanelModel {
         tasks = [
             Task { [weak self] in
                 while !Task.isCancelled {
-                    let reading = await Task.detached(priority: .utility) { WiFiSampler.sample() }.value
+                    let priority: TaskPriority = self?.wifi == nil ? .userInitiated : .utility
+                    let reading = await Task.detached(priority: priority) { WiFiSampler.sample() }.value
                     guard !Task.isCancelled else { return }
                     self?.wifi = reading
                     try? await Task.sleep(for: .seconds(3))
@@ -32,20 +36,24 @@ final class NetworkPanelModel {
             },
             Task { [weak self] in
                 while !Task.isCancelled {
-                    let snapshot = await Task.detached(priority: .utility) { detailsSampler.snapshot() }.value
+                    let priority: TaskPriority = self?.details == nil ? .userInitiated : .utility
+                    let snapshot = await Task.detached(priority: priority) { detailsSampler.snapshot() }.value
                     guard !Task.isCancelled else { return }
                     self?.details = snapshot
                     try? await Task.sleep(for: .seconds(30))
                 }
             },
-            // Each nettop snapshot takes about five seconds of wall time on its own, so the loop
-            // only pauses briefly between them.
+            // With `-n` (no reverse DNS), each nettop snapshot finishes in tens of milliseconds.
+            // Take the second sample after a brief warmup so rates appear quickly, then settle into
+            // a calm steady-state cadence.
             Task { [weak self] in
                 while !Task.isCancelled {
-                    let snapshot = await Task.detached(priority: .utility) { trafficSampler.sample() }.value
+                    let priority: TaskPriority = self?.traffic == nil ? .userInitiated : .utility
+                    let snapshot = await Task.detached(priority: priority) { trafficSampler.sample() }.value
                     guard !Task.isCancelled else { return }
                     if let snapshot { self?.traffic = snapshot }
-                    try? await Task.sleep(for: .seconds(1))
+                    let sleepDuration = (snapshot?.hasRates == false) ? Self.initialRateWarmup : Self.steadyTrafficInterval
+                    try? await Task.sleep(for: sleepDuration)
                 }
             },
         ]

@@ -30,7 +30,9 @@ struct PanelPowerTab: View {
     }
 
     private func trendCard(_ reading: PowerReading) -> some View {
-        let series = trendSeries(systemRail: reading.hasSystemRail == true)
+        let systemRail = reading.hasSystemRail == true
+        let series = trendSeries(systemRail: systemRail)
+        let isStacked = range == .live && series.count > 1
         return VStack(alignment: .leading, spacing: 10) {
             PanelCardHeader(title: "Power history") {
                 ChipBar(items: PanelRange.chips, selection: $range)
@@ -38,7 +40,9 @@ struct PanelPowerTab: View {
             HStack(spacing: 10) {
                 ForEach(series) { LegendDot(color: $0.color, title: $0.name) }
             }
-            PanelTrendChart(series: series, range: range, format: { Fmt.wattsLong($0) }, minimumMax: 5)
+            PanelTrendChart(series: series, range: range, format: { Fmt.wattsLong($0) }, minimumMax: 5,
+                            stacked: isStacked,
+                            stackedTotalTitle: isStacked ? (systemRail ? String(localized: "System") : String(localized: "Measured")) : nil)
         }
         .padding(12)
         .surface(Palette.base)
@@ -50,12 +54,29 @@ struct PanelPowerTab: View {
         guard range == .live else {
             return [TrendSeries(id: "power", name: mainName, color: Theme.violet, points: PanelSeries.history(history.samples, \.power))]
         }
-        var out = [TrendSeries(id: "power", name: mainName, color: Theme.violet, points: PanelSeries.live(store, .power))]
+        let system = PanelSeries.live(store, .power)
         let cpu = PanelSeries.live(store, .cpuPower)
-        if !cpu.isEmpty { out.append(TrendSeries(id: "cpu", name: String(localized: "CPU"), color: Theme.blue, points: cpu, filled: false)) }
+        let gpu = systemRail ? PanelSeries.live(store, .gpuPower) : system
+
+        var out: [TrendSeries] = []
+        if !cpu.isEmpty {
+            out.append(TrendSeries(id: "cpu", name: String(localized: "CPU"), color: Theme.blue, points: cpu))
+        }
+        if !gpu.isEmpty {
+            out.append(TrendSeries(id: "gpu", name: String(localized: "GPU"), color: Theme.amber, points: gpu))
+        }
         if systemRail {
-            let gpu = PanelSeries.live(store, .gpuPower)
-            if !gpu.isEmpty { out.append(TrendSeries(id: "gpu", name: String(localized: "GPU"), color: Theme.amber, points: gpu, filled: false)) }
+            if out.isEmpty {
+                out.append(TrendSeries(id: "power", name: mainName, color: Theme.violet, points: system))
+            } else if !system.isEmpty {
+                let cpuByTime = Dictionary(uniqueKeysWithValues: cpu.map { ($0.date, $0.value) })
+                let gpuByTime = Dictionary(uniqueKeysWithValues: gpu.map { ($0.date, $0.value) })
+                let rest = system.map { pt in
+                    let chip = (cpuByTime[pt.date] ?? 0) + (gpuByTime[pt.date] ?? 0)
+                    return ChartPoint(date: pt.date, value: max(pt.value - chip, 0))
+                }
+                out.append(TrendSeries(id: "rest", name: String(localized: "Rest of system"), color: Theme.violet, points: rest))
+            }
         }
         return out
     }

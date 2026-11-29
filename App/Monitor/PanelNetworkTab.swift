@@ -6,9 +6,14 @@ import SwiftUI
 /// and which apps use the network.
 struct PanelNetworkTab: View {
     let store: MonitorStore
-    @State private var model = NetworkPanelModel()
+    @State private var model: NetworkPanelModel
     @State private var history = PanelHistory()
     @AppStorage("panel.network.range", store: TestHost.defaults) private var range: PanelRange = .live
+
+    init(store: MonitorStore, model: NetworkPanelModel? = nil) {
+        self.store = store
+        _model = State(initialValue: model ?? NetworkPanelModel())
+    }
 
     var body: some View {
         // The content is a view of its own so the page can be drawn without starting the live
