@@ -272,6 +272,28 @@ struct MonitorPanelIntegrationTests {
         #expect(nonWhitePixelCount(image) > 0, "the battery gauge and accessory rows drew synthetic readings")
     }
 
+    @Test func chargingAccessoryDrawsAGreenBarAndBolt() throws {
+        func greenPixels(charging: Bool) throws -> Int {
+            let store = makeStore()
+            store.seed(.accessories([
+                AccessoryBatteryReading(id: "mouse-1", name: "Wireless Mouse", kind: .mouse,
+                                        charge: 0.62, isCharging: charging),
+            ]))
+            let image = try render(BatteryTab(store: store))
+            return pixelCount(image) { color in
+                let high = max(color.redComponent, color.greenComponent, color.blueComponent)
+                let low = min(color.redComponent, color.greenComponent, color.blueComponent)
+                return color.greenComponent > color.redComponent + 0.10
+                    && color.greenComponent > color.blueComponent + 0.03
+                    && high - low > 0.12
+            }
+        }
+        let charging = try greenPixels(charging: true)
+        let idle = try greenPixels(charging: false)
+        #expect(charging > idle + 10,
+                "the charging row paints its bar and bolt with the theme's green, the idle row does not")
+    }
+
     // MARK: - Panel layout
 
     @Test func panelLayoutShowsTheDefaultOrderWhenNothingIsHiddenOrUnavailable() {

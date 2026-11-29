@@ -35,10 +35,17 @@ public enum MonitorHistorySample {
 
     /// System watts on a Mac with the `PSTR` rail, GPU watts only on a Mac without it. A rail
     /// that drops out for one sample leaves the minute without a value instead of mixing GPU
-    /// watts into a column of system watts.
+    /// watts into a column of system watts. The CPU and GPU columns carry the split from the
+    /// same reading so the history charts can stack it; a Mac that measures neither (Intel)
+    /// keeps the single `power` value.
     public static func power(_ reading: PowerReading) -> [String: Double] {
-        let value = reading.hasSystemRail == true ? reading.systemWatts : (reading.systemWatts ?? reading.gpuWatts)
-        return value.map { ["power": $0] } ?? [:]
+        var values: [String: Double] = [:]
+        if let value = reading.hasSystemRail == true ? reading.systemWatts : (reading.systemWatts ?? reading.gpuWatts) {
+            values["power"] = value
+        }
+        if let cpu = reading.cpuWatts { values["cpuPower"] = cpu }
+        if let gpu = reading.gpuWatts { values["gpuPower"] = gpu }
+        return values
     }
 
     /// Hottest CPU-die sensor, the value stored in the `temperature` column by both writers.

@@ -54,6 +54,10 @@ public struct MetricSample: Codable, Sendable, Hashable, FetchableRecord, Persis
     public var temperature: Double?
     public var fan: Double?
     public var power: Double?
+    /// CPU watts from the same reading as `power`, when the Mac measures them separately.
+    public var cpuPower: Double?
+    /// GPU watts from the same reading as `power`, when the Mac measures them separately.
+    public var gpuPower: Double?
     public var networkIn: Double?
     public var networkOut: Double?
     public var diskRead: Double?
@@ -61,7 +65,8 @@ public struct MetricSample: Codable, Sendable, Hashable, FetchableRecord, Persis
     public var battery: Double?
 
     public init(time: Date, cpu: Double? = nil, gpu: Double? = nil, memory: Double? = nil, temperature: Double? = nil,
-                fan: Double? = nil, power: Double? = nil, networkIn: Double? = nil, networkOut: Double? = nil,
+                fan: Double? = nil, power: Double? = nil, cpuPower: Double? = nil, gpuPower: Double? = nil,
+                networkIn: Double? = nil, networkOut: Double? = nil,
                 diskRead: Double? = nil, diskWrite: Double? = nil, battery: Double? = nil) {
         self.time = time
         self.cpu = cpu
@@ -70,6 +75,8 @@ public struct MetricSample: Codable, Sendable, Hashable, FetchableRecord, Persis
         self.temperature = temperature
         self.fan = fan
         self.power = power
+        self.cpuPower = cpuPower
+        self.gpuPower = gpuPower
         self.networkIn = networkIn
         self.networkOut = networkOut
         self.diskRead = diskRead
@@ -77,8 +84,8 @@ public struct MetricSample: Codable, Sendable, Hashable, FetchableRecord, Persis
         self.battery = battery
     }
 
-    public static let metricColumns = ["cpu", "gpu", "memory", "temperature", "fan", "power", "networkIn", "networkOut",
-                                       "diskRead", "diskWrite", "battery"]
+    public static let metricColumns = ["cpu", "gpu", "memory", "temperature", "fan", "power", "cpuPower", "gpuPower",
+                                       "networkIn", "networkOut", "diskRead", "diskWrite", "battery"]
 }
 
 /// Per-minute metric history in SQLite (~/Library/Application Support/MacHelper/history.sqlite),
@@ -215,6 +222,17 @@ public final class MetricsHistory: Sendable {
             // Per-volume hourly capacity. The v6 disk_space rows stay untouched: they carry
             // no volume identity, so they are never reassigned to one of the new volumes.
             try VolumeCapacityHistory.createTable(db)
+        }
+        m.registerMigration("v8") { db in
+            // CPU and GPU watts next to the existing `power` column, so the 1 h and 24 h power
+            // charts can stack the same split as the live chart. A database created by this
+            // version already has both columns from v1; only add the missing ones.
+            let existing = Set(try db.columns(in: "sample").map(\.name))
+            for column in ["cpuPower", "gpuPower"] where !existing.contains(column) {
+                try db.alter(table: "sample") { t in
+                    t.add(column: column, .double)
+                }
+            }
         }
         return m
     }

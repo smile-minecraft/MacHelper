@@ -88,7 +88,7 @@ enum ModuleSample: Sendable {
 
 enum SeriesKey: String, CaseIterable, Sendable {
     case cpu, cpuP, cpuE, gpu, memory, diskRead, diskWrite, netIn, netOut, battery, accessory, temperature, fan, power
-    /// Live-only parts of the power reading, for the power page's chart.
+    /// Parts of the power reading, for the power page's chart.
     case cpuPower, gpuPower
 
     /// Column in the persistent minute history, if the series is kept there.
@@ -105,7 +105,9 @@ enum SeriesKey: String, CaseIterable, Sendable {
         case .temperature: "temperature"
         case .fan: "fan"
         case .power: "power"
-        case .cpuP, .cpuE, .cpuPower, .gpuPower, .accessory: nil
+        case .cpuPower: "cpuPower"
+        case .gpuPower: "gpuPower"
+        case .cpuP, .cpuE, .accessory: nil
         }
     }
 }
@@ -556,9 +558,9 @@ final class MonitorStore {
             recordHistory(MonitorHistorySample.fan(r), now)
         case .power(let r):
             power = r
+            // The shared mapping carries `power`, `cpuPower` and `gpuPower`; recording it here
+            // fills the live series and the minute history in one pass.
             recordHistory(MonitorHistorySample.power(r), now)
-            if let w = r.cpuWatts { record(.cpuPower, w, now) }
-            if let w = r.gpuWatts { record(.gpuPower, w, now) }
         }
         scheduleMenuBarCacheRefresh()
     }
