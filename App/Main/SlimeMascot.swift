@@ -634,14 +634,15 @@ struct SlimePose: Hashable {
             return p
         }
 
+        let animF = still ? 0 : f
         p.tint = mood.level
         switch mood.level {
         case .critical:
             // Bad: red, > < eyes, sweating, breathing hard.
             p.eyes = .squint
-            p.halfWidth = 10 + (f % 8 < 4 ? 1 : 0)
-            p.height = 11 - (f % 8 < 4 ? 1 : 0)
-            p.sweat = (f / 2) % 6
+            p.halfWidth = 10 + (!still && animF % 8 < 4 ? 1 : 0)
+            p.height = 11 - (!still && animF % 8 < 4 ? 1 : 0)
+            p.sweat = still ? 0 : (animF / 2) % 6
             p.left = .out(1)
             if !mood.holdsSign { p.right = .out(1) }
         case .attention:
@@ -650,15 +651,15 @@ struct SlimePose: Hashable {
         case .good:
             if mood.sleepy {
                 p.eyes = .closed
-                p.halfWidth = 10 + (f % 32 < 16 ? 1 : 0)
-                p.height = 11 - (f % 32 < 16 ? 1 : 0)
-                p.snore = (f / 2) % 8
+                p.halfWidth = 10 + (!still && animF % 32 < 16 ? 1 : 0)
+                p.height = 11 - (!still && animF % 32 < 16 ? 1 : 0)
+                p.snore = still ? 0 : (animF / 2) % 8
             } else {
                 p.eyes = blinking ? .closed : .open
                 // Idle wave, spaced by the selected frequency.
                 let interval = frequency.idleWaveInterval
-                let cycle = f % interval
-                if cycle >= interval - 24, !mood.holdsSign {
+                let cycle = animF % interval
+                if !still, cycle >= interval - 24, !mood.holdsSign {
                     let k = cycle - (interval - 24)
                     p.right = .up(min(2, k + 1, interval - cycle), lift: (k / 2) % 2)
                     p.eyes = .happy
@@ -668,8 +669,8 @@ struct SlimePose: Hashable {
         if mood.holdsSign {
             // The sign is held up in the right mitt; every 4 s it pokes to the right twice.
             p.right = .up(2, lift: 0)
-            let k = f % 32
-            p.sign = (k < 2 || (k >= 4 && k < 6)) ? 1 : 0
+            let k = animF % 32
+            p.sign = (!still && (k < 2 || (k >= 4 && k < 6))) ? 1 : 0
         }
         return p
     }

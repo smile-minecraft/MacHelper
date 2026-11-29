@@ -13,10 +13,35 @@
 # Every failed or flaky test is listed in the job summary. Locally nothing is rerun.
 #
 # Environment:
-#   MACHELPER_TEST_DERIVED_DATA  where xcodebuild builds (default: build/, or a folder on the
-#                                startup disk when the checkout is on another volume; see
-#                                scripts/lib/app-tests.sh)
+#   MACHELPER_TEST_DERIVED_DATA    where xcodebuild builds (default: build/, or a folder on the
+#                                  startup disk when the checkout is on another volume; see
+#                                  scripts/lib/app-tests.sh)
+#   MACHELPER_SOURCE_PACKAGES_DIR  optional path for xcodebuild -clonedSourcePackagesDirPath
+#
+# Arguments:
+#   --package-only  run only `swift test`
+#   --app-only      run only `xcodebuild test` (MacHelperTests) and the preferences guard
 set -uo pipefail
+
+RUN_PACKAGE_TESTS=true
+RUN_APP_TESTS=true
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --package-only)
+            RUN_PACKAGE_TESTS=true
+            RUN_APP_TESTS=false
+            ;;
+        --app-only)
+            RUN_PACKAGE_TESTS=false
+            RUN_APP_TESTS=true
+            ;;
+        *)
+            echo "usage: $0 [--package-only | --app-only]" >&2
+            exit 64
+            ;;
+    esac
+    shift
+done
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
@@ -67,12 +92,16 @@ foreign_app_running() {
     return 1
 }
 
-compare_defaults=true
-if ! $ON_CI && foreign_app_running; then
-    echo "warning: 使用者的 App 正在執行，它會自行寫入設定，跳過比對 (MacHelper is running and writes its own settings; skipping the $DOMAIN comparison)"
-    compare_defaults=false
+compare_defaults=false
+defaults_before=""
+if $RUN_APP_TESTS; then
+    compare_defaults=true
+    if ! $ON_CI && foreign_app_running; then
+        echo "warning: 使用者的 App 正在執行，它會自行寫入設定，跳過比對 (MacHelper is running and writes its own settings; skipping the $DOMAIN comparison)"
+        compare_defaults=false
+    fi
+    defaults_before="$(export_domain)"
 fi
-defaults_before="$(export_domain)"
 
 # MARK: - Reporting
 
@@ -171,6 +200,7 @@ report_local_failures() {
 
 # MARK: - Swift packages
 
+if $RUN_PACKAGE_TESTS; then
 echo "==> swift test"
 swift_log="$LOGS/swift-test.log"
 swift test 2>&1 | tee "$swift_log"
@@ -204,9 +234,11 @@ if [ "$swift_status" -ne 0 ]; then
         [ "${#failed_rows[@]}" -gt "$before" ] && failed=1
     fi
 fi
+fi
 
 # MARK: - App tests
 
+if $RUN_APP_TESTS; then
 echo "==> xcodebuild test (MacHelperTests)"
 # The test bundle and any new test file reach the project only through a regenerated project.
 scripts/sparkle/fetch.sh >/dev/null || { echo "error: could not fetch Sparkle" >&2; exit 1; }
@@ -260,9 +292,11 @@ if [ "$app_status" -eq 0 ]; then
         failed=1
     fi
 fi
+fi
 
 # MARK: - Preferences guard
 
+if $RUN_APP_TESTS; then
 defaults_after="$(export_domain)"
 if $compare_defaults && ! $ON_CI && foreign_app_running; then
     echo "warning: 使用者的 App 正在執行，它會自行寫入設定，跳過比對 (MacHelper started during the run; skipping the $DOMAIN comparison)"
@@ -280,6 +314,7 @@ if [ -e "$TEST_DOMAIN_PLIST" ]; then
     echo "::error title=Preferences left behind::The test host left $(escape_data "$TEST_DOMAIN_PLIST") behind."
     error_lines+=("**Preferences:** the test host left \`$TEST_DOMAIN_PLIST\` behind.")
     failed=1
+fi
 fi
 
 # MARK: - Summary

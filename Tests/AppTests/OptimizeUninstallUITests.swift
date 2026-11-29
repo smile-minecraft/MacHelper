@@ -27,12 +27,12 @@ struct OptimizeUninstallUITests {
             }
         }
 
-        let tallHost = layoutInOffscreenWindow(content, width: 960, height: 780)
-        #expect(!containsView(NSScrollView.self, in: tallHost),
+        let tallHost = OffscreenWindowHost(rootView: content, width: 960, height: 780)
+        #expect(!tallHost.containsView(NSScrollView.self),
                 "tall windows must center without creating an NSScrollView that toggles its scroller during page-in transitions")
 
-        let shortHost = layoutInOffscreenWindow(content, width: 720, height: 300)
-        #expect(containsView(NSScrollView.self, in: shortHost),
+        let shortHost = OffscreenWindowHost(rootView: content, width: 720, height: 300)
+        #expect(shortHost.containsView(NSScrollView.self),
                 "short windows must fall back to ScrollView so the empty state's buttons stay reachable")
     }
 
@@ -152,14 +152,14 @@ struct OptimizeUninstallUITests {
         )
         await model.loadApps()
 
-        let host = layoutInOffscreenWindow(UninstallView(model: model), width: 960, height: 680)
-        #expect(!containsView(NSSplitView.self, in: host),
+        let host = OffscreenWindowHost(rootView: UninstallView(model: model), width: 960, height: 680)
+        #expect(!host.containsView(NSSplitView.self),
                 "UninstallView must not embed an NSSplitView (HSplitView) inside a transitioning tab container")
 
         model.selectedAppID = appA.id
         #expect(await eventually { !model.loadingPlan && model.plan?.app.id == appA.id })
-        host.layoutSubtreeIfNeeded()
-        #expect(!containsView(NSSplitView.self, in: host))
+        host.layout()
+        #expect(!host.containsView(NSSplitView.self))
     }
 
     // MARK: - Helpers
@@ -177,36 +177,6 @@ struct OptimizeUninstallUITests {
             teamID: nil,
             protectedReason: nil
         )
-    }
-
-    private func layoutInOffscreenWindow<V: View>(_ view: V, width: CGFloat, height: CGFloat) -> NSView {
-        let window = NSWindow(
-            contentRect: NSRect(x: -4000, y: -4000, width: width, height: height),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
-        let host = NSHostingView(rootView: view.frame(width: width, height: height))
-        window.contentView = host
-        window.layoutIfNeeded()
-        host.layoutSubtreeIfNeeded()
-        return host
-    }
-
-    private func containsView<T: NSView>(_ type: T.Type, in view: NSView) -> Bool {
-        if view is T { return true }
-        return view.subviews.contains { containsView(type, in: $0) }
-    }
-
-    private func eventually(_ condition: @escaping @MainActor () -> Bool,
-                            timeout: Duration = .seconds(5)) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: timeout)
-        while clock.now < deadline {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return condition()
     }
 }
 
