@@ -63,10 +63,11 @@ enum NettopParser {
 
 /// Per-process network traffic without root, read from `nettop`.
 ///
-/// Each `sample()` runs one `nettop -L 1` snapshot (cumulative bytes per process, about 5 s of
-/// wall time but well under 0.1 s of CPU) and compares it with the previous snapshot. Streaming
-/// `nettop` in delta mode was measured at over 100 % CPU, so it is never used. The call blocks:
-/// run it off the main actor, and only while someone is looking at the numbers.
+/// Each `sample()` runs one `nettop -P -L 1 -n` snapshot (cumulative bytes per process; `-n`
+/// skips reverse DNS lookups so a snapshot finishes in tens of milliseconds instead of ~5 s)
+/// and compares it with the previous snapshot. Streaming `nettop` in delta mode was measured at
+/// over 100 % CPU, so it is never used. The call blocks: run it off the main actor, and only
+/// while someone is looking at the numbers.
 public final class ProcessNetworkSampler: @unchecked Sendable {
     private let lock = NSLock()
     private var previous: (rows: [Int32: NettopRow], time: Date)?
@@ -167,7 +168,7 @@ public final class ProcessNetworkSampler: @unchecked Sendable {
     private static func runNettop() -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/nettop")
-        process.arguments = ["-P", "-L", "1", "-x", "-J", "bytes_in,bytes_out"]
+        process.arguments = ["-P", "-L", "1", "-n", "-x", "-J", "bytes_in,bytes_out"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice

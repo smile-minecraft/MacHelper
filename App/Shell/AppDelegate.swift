@@ -1041,7 +1041,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             popover.performClose(sender)
         } else {
             NSApp.activate()
-            if popover.contentViewController == nil { popover.contentViewController = makePanel() }
+            popover.animates = !Motion.reduced
+            if popover.contentViewController == nil, let panel = makePanel() {
+                popover.contentViewController = panel
+                // Pre-layout the SwiftUI hierarchy before showing so AppKit opens the popover
+                // at its final frame instead of resizing mid-animation.
+                panel.view.layoutSubtreeIfNeeded()
+                let fit = panel.view.fittingSize
+                if fit.width > 0, fit.height > 0 {
+                    popover.contentSize = NSSize(width: max(fit.width, 460), height: fit.height)
+                }
+            }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             // Let the panel join whichever Space the person is on, including another app's full
             // screen. Without this its window was placed only on the Space of MacHelper's main

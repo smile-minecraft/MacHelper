@@ -55,6 +55,88 @@ struct SecondaryAxis {
     let format: (Double) -> String
 }
 
+/// One stacked point for a single series: its own value plus the cumulative vertical band
+/// (`yStart...yEnd`) it occupies on the chart.
+struct StackedChartPoint: Equatable, Sendable {
+    let date: Date
+    let yStart: Double
+    let yEnd: Double
+    let value: Double
+}
+
+/// One series in a stacked area chart, split into continuous runs so gaps stay empty.
+struct StackedTrendBand: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let color: Color
+    let runs: [[StackedChartPoint]]
+    /// Flat chronological points for nearest-timestamp lookup during hover.
+    let points: [StackedChartPoint]
+}
+
+/// Builds cumulative stacked bands from aligned (or partially overlapping) series while
+/// preserving gaps longer than `gap`.
+enum StackedTrendLayout {
+    static func build(series: [TrendSeries], gap: TimeInterval) -> (bands: [StackedTrendBand], maxY: Double) {
+        guard !series.isEmpty else { return ([], 0) }
+        var dateSet: Set<TimeInterval> = []
+        let maps: [[TimeInterval: Double]] = series.map { s in
+            var map: [TimeInterval: Double] = [:]
+            map.reserveCapacity(s.points.count)
+            for p in s.points {
+                let t = p.date.timeIntervalSince1970
+                dateSet.insert(t)
+                map[t] = max(p.value, 0)
+            }
+            return map
+        }
+        let sortedTimes = dateSet.sorted()
+        guard !sortedTimes.isEmpty else {
+            return (series.map { StackedTrendBand(id: $0.id, name: $0.name, color: $0.color, runs: [], points: []) }, 0)
+        }
+
+        // Split the shared timeline on gaps so missing intervals are never bridged.
+        var timeRuns: [[TimeInterval]] = []
+        for t in sortedTimes {
+            if let last = timeRuns.last?.last, t - last <= gap {
+                timeRuns[timeRuns.count - 1].append(t)
+            } else {
+                timeRuns.append([t])
+            }
+        }
+
+        var bandRuns = Array(repeating: [[StackedChartPoint]](), count: series.count)
+        var flatPoints = Array(repeating: [StackedChartPoint](), count: series.count)
+        var maxY = 0.0
+
+        for run in timeRuns {
+            var currentRuns = Array(repeating: [StackedChartPoint](), count: series.count)
+            for t in run {
+                let date = Date(timeIntervalSince1970: t)
+                var base = 0.0
+                for idx in series.indices {
+                    let v = maps[idx][t] ?? 0
+                    let end = base + v
+                    let pt = StackedChartPoint(date: date, yStart: base, yEnd: end, value: v)
+                    currentRuns[idx].append(pt)
+                    flatPoints[idx].append(pt)
+                    base = end
+                }
+                if base > maxY { maxY = base }
+            }
+            for idx in series.indices {
+                bandRuns[idx].append(currentRuns[idx])
+            }
+        }
+
+        let bands = series.indices.map { idx in
+            StackedTrendBand(id: series[idx].id, name: series[idx].name, color: series[idx].color,
+                             runs: bandRuns[idx], points: flatPoints[idx])
+        }
+        return (bands, maxY)
+    }
+}
+
 /// Area/line chart with axis labels and a hover readout (time plus every series' value at the
 /// pointer), shared by the panel pages so they read the same way.
 struct PanelTrendChart: View {
@@ -66,12 +148,23 @@ struct PanelTrendChart: View {
     var primaryDomain: ClosedRange<Double>?
     var minimumMax: Double = 1
     var height: CGFloat = 150
+    /// When true, primary series are stacked cumulatively from bottom to top as a stacked area chart.
+    var stacked = false
+    /// Optional total row label shown at the top of the hover tooltip when `stacked` is true.
+    var stackedTotalTitle: String? = nil
 
     @State private var hover: Date?
 
-    private var domain: ClosedRange<Double> {
+    private var stackedLayout: (bands: [StackedTrendBand], maxY: Double) {
+        guard stacked else { return ([], 0) }
+        return StackedTrendLayout.build(series: series.filter { !$0.secondary }, gap: range.gap)
+    }
+
+    private func domain(stackedMax: Double) -> ClosedRange<Double> {
         if let primaryDomain { return primaryDomain }
-        let peak = series.filter { !$0.secondary }.flatMap(\.points).map(\.value).max() ?? 0
+        let peak = stacked
+            ? stackedMax
+            : (series.filter { !$0.secondary }.flatMap(\.points).map(\.value).max() ?? 0)
         return 0...max(peak * 1.18, minimumMax)
     }
 
@@ -81,44 +174,66 @@ struct PanelTrendChart: View {
     }
 
     /// Maps a secondary value onto the primary scale.
-    private func scaled(_ v: Double) -> Double {
+    private func scaled(_ v: Double, in d: ClosedRange<Double>) -> Double {
         guard let s = secondary else { return v }
-        let d = domain
         let f = (v - s.domain.lowerBound) / max(s.domain.upperBound - s.domain.lowerBound, .ulpOfOne)
         return d.lowerBound + min(max(f, 0), 1) * (d.upperBound - d.lowerBound)
     }
 
-    private func unscaled(_ v: Double) -> Double {
+    private func unscaled(_ v: Double, in d: ClosedRange<Double>) -> Double {
         guard let s = secondary else { return v }
-        let d = domain
         let f = (v - d.lowerBound) / max(d.upperBound - d.lowerBound, .ulpOfOne)
         return s.domain.lowerBound + f * (s.domain.upperBound - s.domain.lowerBound)
     }
 
-    private var ticks: [Double] {
-        let d = domain
-        return (0...4).map { d.lowerBound + Double($0) / 4 * (d.upperBound - d.lowerBound) }
+    private func ticks(in d: ClosedRange<Double>) -> [Double] {
+        (0...4).map { d.lowerBound + Double($0) / 4 * (d.upperBound - d.lowerBound) }
     }
 
     var body: some View {
-        let d = domain
+        let layout = stackedLayout
+        let d = domain(stackedMax: layout.maxY)
+        let yTicks = ticks(in: d)
         Chart {
-            ForEach(series) { s in
-                ForEach(Array(segments(s.points).enumerated()), id: \.offset) { index, run in
-                    let key = "\(s.id)·\(index)"
-                    ForEach(run, id: \.date) { p in
-                        let y = s.secondary ? scaled(p.value) : p.value
-                        if s.filled {
-                            AreaMark(x: .value("Time", p.date), yStart: .value("Base", d.lowerBound), yEnd: .value("Value", y),
+            if stacked {
+                ForEach(layout.bands) { band in
+                    ForEach(Array(band.runs.enumerated()), id: \.offset) { index, run in
+                        let key = "\(band.id)·\(index)"
+                        ForEach(run, id: \.date) { p in
+                            AreaMark(x: .value("Time", p.date),
+                                     yStart: .value("Base", p.yStart),
+                                     yEnd: .value("Value", p.yEnd),
                                      series: .value("Run", key))
-                                .foregroundStyle(LinearGradient(colors: [s.color.opacity(0.42), s.color.opacity(0.03)],
+                                .foregroundStyle(LinearGradient(colors: [band.color.opacity(0.62), band.color.opacity(0.28)],
                                                                 startPoint: .top, endPoint: .bottom))
                                 .interpolationMethod(.monotone)
+                            LineMark(x: .value("Time", p.date),
+                                     y: .value("Value", p.yEnd),
+                                     series: .value("Run", key))
+                                .foregroundStyle(band.color.opacity(0.95))
+                                .interpolationMethod(.monotone)
+                                .lineStyle(StrokeStyle(lineWidth: 1.25))
                         }
-                        LineMark(x: .value("Time", p.date), y: .value("Value", y), series: .value("Run", key))
-                            .foregroundStyle(s.color)
-                            .interpolationMethod(.monotone)
-                            .lineStyle(StrokeStyle(lineWidth: 1.6))
+                    }
+                }
+            } else {
+                ForEach(series) { s in
+                    ForEach(Array(segments(s.points).enumerated()), id: \.offset) { index, run in
+                        let key = "\(s.id)·\(index)"
+                        ForEach(run, id: \.date) { p in
+                            let y = s.secondary ? scaled(p.value, in: d) : p.value
+                            if s.filled {
+                                AreaMark(x: .value("Time", p.date), yStart: .value("Base", d.lowerBound), yEnd: .value("Value", y),
+                                         series: .value("Run", key))
+                                    .foregroundStyle(LinearGradient(colors: [s.color.opacity(0.42), s.color.opacity(0.03)],
+                                                                    startPoint: .top, endPoint: .bottom))
+                                    .interpolationMethod(.monotone)
+                            }
+                            LineMark(x: .value("Time", p.date), y: .value("Value", y), series: .value("Run", key))
+                                .foregroundStyle(s.color)
+                                .interpolationMethod(.monotone)
+                                .lineStyle(StrokeStyle(lineWidth: 1.6))
+                        }
                     }
                 }
             }
@@ -128,13 +243,23 @@ struct PanelTrendChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     .annotation(position: .top, spacing: 0,
                                 overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        tooltip(at: hover)
+                        tooltip(at: hover, stackedBands: layout.bands)
                     }
-                ForEach(series) { s in
-                    if let p = nearest(s.points, to: hover) {
-                        PointMark(x: .value("Time", p.date), y: .value("Value", s.secondary ? scaled(p.value) : p.value))
-                            .foregroundStyle(s.color)
-                            .symbolSize(36)
+                if stacked {
+                    ForEach(layout.bands) { band in
+                        if let p = nearestStacked(band.points, to: hover) {
+                            PointMark(x: .value("Time", p.date), y: .value("Value", p.yEnd))
+                                .foregroundStyle(band.color)
+                                .symbolSize(32)
+                        }
+                    }
+                } else {
+                    ForEach(series) { s in
+                        if let p = nearest(s.points, to: hover) {
+                            PointMark(x: .value("Time", p.date), y: .value("Value", s.secondary ? scaled(p.value, in: d) : p.value))
+                                .foregroundStyle(s.color)
+                                .symbolSize(36)
+                        }
                     }
                 }
             }
@@ -143,7 +268,7 @@ struct PanelTrendChart: View {
         .chartYScale(domain: d)
         .chartLegend(.hidden)
         .chartYAxis {
-            AxisMarks(position: .leading, values: ticks) { value in
+            AxisMarks(position: .leading, values: yTicks) { value in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Palette.chartGridLine)
                 AxisValueLabel {
                     if let v = value.as(Double.self) {
@@ -152,10 +277,10 @@ struct PanelTrendChart: View {
                 }
             }
             if let secondary {
-                AxisMarks(position: .trailing, values: ticks) { value in
+                AxisMarks(position: .trailing, values: yTicks) { value in
                     AxisValueLabel {
                         if let v = value.as(Double.self) {
-                            Text(secondary.format(unscaled(v))).font(.mh(size: 9.5).monospacedDigit()).foregroundStyle(Palette.chartAxisText)
+                            Text(secondary.format(unscaled(v, in: d))).font(.mh(size: 9.5).monospacedDigit()).foregroundStyle(Palette.chartAxisText)
                         }
                     }
                 }
@@ -175,12 +300,21 @@ struct PanelTrendChart: View {
                     .onContinuousHover { phase in
                         switch phase {
                         case .active(let location):
-                            guard let frame = proxy.plotFrame else { hover = nil; return }
+                            guard let frame = proxy.plotFrame else {
+                                if hover != nil { hover = nil }
+                                return
+                            }
                             let x = location.x - geo[frame].origin.x
-                            guard x >= 0, x <= geo[frame].width, let date: Date = proxy.value(atX: x) else { hover = nil; return }
-                            hover = date
+                            guard x >= 0, x <= geo[frame].width, let rawDate: Date = proxy.value(atX: x) else {
+                                if hover != nil { hover = nil }
+                                return
+                            }
+                            // Snap to the nearest sample timestamp so Swift Charts only re-renders
+                            // when the pointer crosses to another sample, not on every mouse pixel.
+                            let snapped = snappedHoverDate(for: rawDate, stackedBands: layout.bands) ?? rawDate
+                            if hover != snapped { hover = snapped }
                         case .ended:
-                            hover = nil
+                            if hover != nil { hover = nil }
                         }
                     }
             }
@@ -189,19 +323,61 @@ struct PanelTrendChart: View {
         .transaction { $0.animation = nil }
     }
 
-    private func tooltip(at date: Date) -> some View {
+    private func snappedHoverDate(for rawDate: Date, stackedBands: [StackedTrendBand]) -> Date? {
+        if stacked {
+            return stackedBands.first.flatMap { nearestStacked($0.points, to: rawDate)?.date }
+        }
+        var bestDate: Date?
+        var bestDistance = TimeInterval.greatestFiniteMagnitude
+        for s in series {
+            if let p = nearest(s.points, to: rawDate) {
+                let dist = abs(p.date.timeIntervalSince(rawDate))
+                if dist < bestDistance {
+                    bestDistance = dist
+                    bestDate = p.date
+                }
+            }
+        }
+        return bestDate
+    }
+
+    private func tooltip(at date: Date, stackedBands: [StackedTrendBand]) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(date, format: range == .live ? .dateTime.hour().minute().second() : .dateTime.hour().minute())
                 .font(.mh(size: 10.5, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Palette.text)
-            ForEach(series) { s in
-                HStack(spacing: 5) {
-                    Circle().fill(s.color).frame(width: 6, height: 6)
-                    Text(s.name).font(.mh(size: 10.5)).foregroundStyle(Palette.textMuted)
-                    Spacer(minLength: 8)
-                    Text(nearest(s.points, to: date).map { s.secondary ? secondary?.format($0.value) ?? format($0.value) : format($0.value) } ?? "–")
-                        .font(.display(10.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Palette.text)
+            if stacked {
+                if let totalTitle = stackedTotalTitle,
+                   let top = stackedBands.last.flatMap({ nearestStacked($0.points, to: date) }) {
+                    HStack(spacing: 5) {
+                        Text(totalTitle).font(.mh(size: 10.5, weight: .semibold)).foregroundStyle(Palette.text)
+                        Spacer(minLength: 8)
+                        Text(format(top.yEnd))
+                            .font(.display(10.5, weight: .bold).monospacedDigit())
+                            .foregroundStyle(Palette.text)
+                    }
+                    Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 1)
+                }
+                ForEach(stackedBands.reversed()) { band in
+                    HStack(spacing: 5) {
+                        Circle().fill(band.color).frame(width: 6, height: 6)
+                        Text(band.name).font(.mh(size: 10.5)).foregroundStyle(Palette.textMuted)
+                        Spacer(minLength: 8)
+                        Text(nearestStacked(band.points, to: date).map { format($0.value) } ?? "–")
+                            .font(.display(10.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Palette.text)
+                    }
+                }
+            } else {
+                ForEach(series) { s in
+                    HStack(spacing: 5) {
+                        Circle().fill(s.color).frame(width: 6, height: 6)
+                        Text(s.name).font(.mh(size: 10.5)).foregroundStyle(Palette.textMuted)
+                        Spacer(minLength: 8)
+                        Text(nearest(s.points, to: date).map { s.secondary ? secondary?.format($0.value) ?? format($0.value) : format($0.value) } ?? "–")
+                            .font(.display(10.5, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Palette.text)
+                    }
                 }
             }
         }
@@ -210,6 +386,19 @@ struct PanelTrendChart: View {
         .background(Palette.raised, in: SurfaceShape(cornerRadius: 7, style: .continuous))
         .overlay(SurfaceShape(cornerRadius: 7, style: .continuous).strokeBorder(Palette.stroke, lineWidth: 1))
         .shadow(color: Palette.glassShadow, radius: 4, y: 2)
+    }
+
+    private func nearestStacked(_ points: [StackedChartPoint], to date: Date) -> StackedChartPoint? {
+        guard !points.isEmpty else { return nil }
+        var lo = 0, hi = points.count - 1
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if points[mid].date < date { lo = mid + 1 } else { hi = mid }
+        }
+        let candidates = [points[lo], points[max(lo - 1, 0)]]
+        guard let best = candidates.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }),
+              abs(best.date.timeIntervalSince(date)) <= range.gap else { return nil }
+        return best
     }
 
     /// The point closest to `date`, if it lies within one gap of it (no readout across a gap).
@@ -287,18 +476,22 @@ enum PanelSeries {
     }
 
     static func average(_ points: [ChartPoint], bucket: TimeInterval) -> [ChartPoint] {
-        guard bucket > 0, points.count > 1 else { return points }
+        guard bucket > 0, !points.isEmpty else { return points }
         var out: [ChartPoint] = []
-        var start = points[0].date, sum = 0.0, count = 0
+        var bucketIndex = floor(points[0].date.timeIntervalSince1970 / bucket)
+        var sum = 0.0, count = 0
         for p in points {
-            if p.date.timeIntervalSince(start) >= bucket, count > 0 {
-                out.append(ChartPoint(date: start, value: sum / Double(count)))
-                start = p.date; sum = 0; count = 0
+            let idx = floor(p.date.timeIntervalSince1970 / bucket)
+            if idx != bucketIndex, count > 0 {
+                out.append(ChartPoint(date: Date(timeIntervalSince1970: bucketIndex * bucket), value: sum / Double(count)))
+                bucketIndex = idx; sum = 0; count = 0
             }
             sum += p.value
             count += 1
         }
-        if count > 0 { out.append(ChartPoint(date: start, value: sum / Double(count))) }
+        if count > 0 {
+            out.append(ChartPoint(date: Date(timeIntervalSince1970: bucketIndex * bucket), value: sum / Double(count)))
+        }
         return out
     }
 

@@ -44184,8 +44184,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "Puertos USB-C y Thunderbolt, especificaciones de cables, diagnóstico de carga, dispositivos y pantallas." } },
         "ja": { "stringUnit": { "state": "translated", "value": "USB-C / Thunderbolt ポート、ケーブル仕様、充電診断、接続デバイスとディスプレイを確認します。" } },
         "ko": { "stringUnit": { "state": "translated", "value": "USB-C 및 Thunderbolt 포트, 케이블 사양, 충전 진단, 연결된 기기 및 디스플레이를 확인합니다." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "查看 USB-C 与 Thunderbolt 端口、线材规格、充电诊断、连接设备与显示器。" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "檢視 USB-C 與 Thunderbolt 埠、線材規格、充電診斷、外接裝置與螢幕。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "查看 USB-C 与 Thunderbolt 接口、线材规格、充电诊断、连接设备与显示器。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "檢視 USB-C 與 Thunderbolt 接口、線材規格、充電診斷、外接裝置與螢幕。" } }
       }
     },
     "Inspect USB-C ports, cable ratings, charging diagnostics, devices and displays.": {
@@ -44193,8 +44193,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "Inspecciona puertos USB-C, especificaciones de cables, diagnóstico de carga, dispositivos y pantallas." } },
         "ja": { "stringUnit": { "state": "translated", "value": "USB-C ポート、ケーブル仕様、充電診断、デバイス、ディスプレイを検査します。" } },
         "ko": { "stringUnit": { "state": "translated", "value": "USB-C 포트, 케이블 사양, 충전 진단, 기기 및 디스플레이를 검사합니다." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "检查 USB-C 端口、线材规格、充电诊断、设备与显示器。" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "檢查 USB-C 埠、線材規格、充電診斷、裝置與螢幕。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "检查 USB-C 接口、线材规格、充电诊断、设备与显示器。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "檢查 USB-C 接口、線材規格、充電診斷、裝置與螢幕。" } }
       }
     },
     "USB-C Ports": {
@@ -44202,8 +44202,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "Puertos USB-C" } },
         "ja": { "stringUnit": { "state": "translated", "value": "USB-C ポート" } },
         "ko": { "stringUnit": { "state": "translated", "value": "USB-C 포트" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "USB-C 端口" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "USB-C 埠" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "USB-C 接口" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "USB-C 接口" } }
       }
     },
     "Top Cable Rating": {
@@ -44238,8 +44238,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "Puertos USB-C y Thunderbolt" } },
         "ja": { "stringUnit": { "state": "translated", "value": "USB-C / Thunderbolt ポート" } },
         "ko": { "stringUnit": { "state": "translated", "value": "USB-C 및 Thunderbolt 포트" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "USB-C 与 Thunderbolt 端口" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "USB-C 與 Thunderbolt 埠" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "USB-C 与 Thunderbolt 接口" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "USB-C 與 Thunderbolt 接口" } }
       }
     },
     "Unused Ports": {
@@ -44247,8 +44247,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "Puertos sin usar" } },
         "ja": { "stringUnit": { "state": "translated", "value": "未使用のポート" } },
         "ko": { "stringUnit": { "state": "translated", "value": "사용하지 않는 포트" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未连接端口" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "未連接的埠" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未连接接口" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "未連接的接口" } }
       }
     },
     "No USB-C or Thunderbolt ports reported on this Mac.": {
@@ -44256,8 +44256,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "No se detectaron puertos USB-C ni Thunderbolt en este Mac." } },
         "ja": { "stringUnit": { "state": "translated", "value": "この Mac では USB-C または Thunderbolt ポートが報告されませんでした。" } },
         "ko": { "stringUnit": { "state": "translated", "value": "이 Mac에서 보고된 USB-C 또는 Thunderbolt 포트가 없습니다." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "此 Mac 未报告任何 USB-C 或 Thunderbolt 端口。" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這台 Mac 沒有回報任何 USB-C 或 Thunderbolt 埠。" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "此 Mac 未报告任何 USB-C 或 Thunderbolt 接口。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這台 Mac 沒有回報任何 USB-C 或 Thunderbolt 接口。" } }
       }
     },
     "%lld connected": {
@@ -44319,8 +44319,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "Puerto %lld" } },
         "ja": { "stringUnit": { "state": "translated", "value": "ポート %lld" } },
         "ko": { "stringUnit": { "state": "translated", "value": "포트 %lld" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "端口 %lld" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "埠 %lld" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%lld 号接口" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%lld 號接口" } }
       }
     },
     "Connected device": {
@@ -44742,8 +44742,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "Puerto desconocido" } },
         "ja": { "stringUnit": { "state": "translated", "value": "ポート不明" } },
         "ko": { "stringUnit": { "state": "translated", "value": "포트 알 수 없음" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "端口未知" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "埠不明" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "接口未知" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "接口不明" } }
       }
     },
     "Speed below capability": {
@@ -44823,8 +44823,8 @@
         "es": { "stringUnit": { "state": "translated", "value": "%@ · Puerto %lld" } },
         "ja": { "stringUnit": { "state": "translated", "value": "%@ · ポート %lld" } },
         "ko": { "stringUnit": { "state": "translated", "value": "%@ · 포트 %lld" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ · 端口 %lld" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ · 埠 %lld" } }
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ · %lld 号接口" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ · %lld 號接口" } }
       }
     },
     "Backing pixels %lld × %lld": {

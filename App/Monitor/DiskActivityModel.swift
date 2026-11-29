@@ -43,16 +43,23 @@ final class DiskActivityModel {
         await loop(interval: interval)
     }
 
+    private static let initialRateWarmup: Duration = .milliseconds(400)
+
     private func loop(interval: Duration) async {
         let override = sampleOverride
         let sampler = sampler
         while !Task.isCancelled {
-            let next = await Task.detached(priority: .utility) {
+            let priority: TaskPriority = snapshot == nil ? .userInitiated : .utility
+            let next = await Task.detached(priority: priority) {
                 override?() ?? sampler.sample()
             }.value
             guard !Task.isCancelled else { return }
             if let next { snapshot = next }
-            try? await Task.sleep(for: interval)
+            // The first sample only establishes a baseline (`hasRates == false`); take the second
+            // sample after a short warmup so per-app rates appear quickly instead of waiting a
+            // full steady-state interval.
+            let sleepDuration = (next?.hasRates == false) ? min(interval, Self.initialRateWarmup) : interval
+            try? await Task.sleep(for: sleepDuration)
         }
     }
 }

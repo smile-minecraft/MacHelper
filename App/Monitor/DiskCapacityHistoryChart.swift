@@ -197,7 +197,7 @@ struct DiskCapacityHistoryChart: View {
     private func header(_ series: DiskCapacityHistorySeries) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(DiskCapacityHistoryText.title.localized())
-                .font(.mh(size: 12.5, weight: .semibold))
+                .font(.mh(size: 13.5, weight: .bold))
                 .foregroundStyle(Palette.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -225,21 +225,20 @@ struct DiskCapacityHistoryChart: View {
                         .foregroundStyle(markColor)
                 } else {
                     ForEach(segment.points, id: \.time) { point in
+                        AreaMark(x: .value("Time", point.time),
+                                 yStart: .value("Base", series.freeDomain?.lowerBound ?? 0),
+                                 yEnd: .value("Free space", point.free),
+                                 series: .value("Segment", segment.id))
+                            .foregroundStyle(LinearGradient(
+                                colors: [markColor.opacity(0.36), markColor.opacity(0.03)],
+                                startPoint: .top, endPoint: .bottom))
+                            .interpolationMethod(.monotone)
                         LineMark(x: .value("Time", point.time),
                                  y: .value("Free space", point.free),
                                  series: .value("Segment", segment.id))
                             .foregroundStyle(markColor)
-                            .interpolationMethod(.linear)
+                            .interpolationMethod(.monotone)
                             .lineStyle(StrokeStyle(lineWidth: 1.6))
-                    }
-                    ForEach(segment.points, id: \.time) { point in
-                        AreaMark(x: .value("Time", point.time),
-                                 y: .value("Free space", point.free),
-                                 series: .value("Segment", segment.id))
-                            .foregroundStyle(LinearGradient(
-                                colors: [markColor.opacity(0.22), markColor.opacity(0.02)],
-                                startPoint: .top, endPoint: .bottom))
-                            .interpolationMethod(.linear)
                     }
                 }
             }
@@ -252,19 +251,20 @@ struct DiskCapacityHistoryChart: View {
         .chartYScale(domain: series.freeDomain ?? 0...1)
         .chartXAxis {
             AxisMarks(values: .stride(by: .day, count: 2)) { _ in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Palette.chartGridLine)
                 AxisValueLabel(format: .dateTime.month(.defaultDigits).day())
-                    .foregroundStyle(Palette.textMuted)
+                    .font(.mh(size: 9.5))
+                    .foregroundStyle(Palette.chartAxisText)
             }
         }
         .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Palette.chartGridLine)
                 AxisValueLabel {
                     if let bytes = value.as(Double.self) {
                         Text(DiskCapacityHistoryFormat.bytes(bytes))
-                            .font(.mh(size: 9.5))
-                            .foregroundStyle(Palette.textMuted)
+                            .font(.mh(size: 9.5).monospacedDigit())
+                            .foregroundStyle(Palette.chartAxisText)
                     }
                 }
             }

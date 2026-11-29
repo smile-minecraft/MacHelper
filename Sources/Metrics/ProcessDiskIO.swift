@@ -186,7 +186,9 @@ public final class ProcessDiskIOSampler: @unchecked Sendable {
             p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
         }
         guard ok == 0 else { return nil }
-        return (info.ri_diskio_bytesread, info.ri_diskio_byteswritten,
-                info.ri_proc_start_abstime, ProcessSampler.name(pid))
+        let readBytes = info.ri_diskio_bytesread
+        let writeBytes = info.ri_diskio_byteswritten
+        let name = (readBytes > 0 || writeBytes > 0) ? ProcessSampler.name(pid) : ""
+        return (readBytes, writeBytes, info.ri_proc_start_abstime, name)
     }
 }
