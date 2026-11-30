@@ -44764,15 +44764,6 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "支援 ≥ %@" } }
       }
     },
-    "Negotiated %@ on a device capable of ≥ %@": {
-      "localizations": {
-        "es": { "stringUnit": { "state": "translated", "value": "Negociado a %@ en un dispositivo compatible con ≥ %@" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "%2$@ 以上に対応したデバイスが %1$@ でリンク中" } },
-        "ko": { "stringUnit": { "state": "translated", "value": "%2$@ 이상 지원 기기가 %1$@ 속도로 협상됨" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "设备支持 ≥ %2$@，当前协商为 %1$@" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "裝置支援 ≥ %2$@，目前協商速度為 %1$@" } }
-      }
-    },
     "No displays detected.": {
       "localizations": {
         "es": { "stringUnit": { "state": "translated", "value": "No se detectaron pantallas." } },

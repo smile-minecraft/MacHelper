@@ -201,7 +201,7 @@ struct ChargingDiagnosticsSection: View {
 // MARK: - External Devices (Thunderbolt + USB Tree)
 
 struct DevicesSection: View {
-    let usbDevices: [USBDeviceNode]
+    let portGroups: [USBPortGroup]
     let thunderboltDevices: [ThunderboltDevice]
 
     var body: some View {
@@ -220,15 +220,16 @@ struct DevicesSection: View {
     }
 
     private var summaryTrailing: String {
-        let usbCount = countDevices(usbDevices)
         if thunderboltDevices.isEmpty {
-            return String(localized: "\(usbCount) USB")
+            return String(localized: "\(usbDeviceCount) USB")
         }
-        return String(localized: "\(thunderboltDevices.count) Thunderbolt · \(usbCount) USB")
+        return String(localized: "\(thunderboltDevices.count) Thunderbolt · \(usbDeviceCount) USB")
     }
 
-    private func countDevices(_ nodes: [USBDeviceNode]) -> Int {
-        nodes.reduce(0) { $0 + 1 + countDevices($1.children) }
+    /// Devices in the tree as drawn. The Mac's root hubs stop being rows of their own once
+    /// each port shows the device plugged into it, so the count matches what is on screen.
+    private var usbDeviceCount: Int {
+        portGroups.reduce(0) { $0 + $1.deviceCount }
     }
 
     private var thunderboltCard: some View {
@@ -277,20 +278,17 @@ struct DevicesSection: View {
     private var usbTreeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(text: "USB Device Tree")
-            if usbDevices.isEmpty {
+            if portGroups.isEmpty {
                 Text("No USB devices detected.")
                     .font(.mhCallout)
                     .foregroundStyle(Palette.textMuted)
             } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(usbDevices.enumerated()), id: \.offset) { index, root in
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(portGroups.enumerated()), id: \.element.id) { index, group in
                         if index > 0 {
-                            Rectangle()
-                                .fill(Palette.hairline)
-                                .frame(height: 1)
-                                .padding(.vertical, 6)
+                            Rectangle().fill(Palette.hairline).frame(height: 1)
                         }
-                        USBDeviceTreeNodeView(node: root, depth: 0)
+                        USBPortGroupView(group: group)
                     }
                 }
             }
@@ -299,93 +297,110 @@ struct DevicesSection: View {
     }
 }
 
-private struct USBDeviceTreeNodeView: View {
+/// One port's branch of the tree: the device plugged into that port, then what hangs behind
+/// it. Devices belonging to another port are never drawn here, so a keyboard on port 6 cannot
+/// read as part of the port-5 dock.
+private struct USBPortGroupView: View {
+    let group: USBPortGroup
+
+    private var tint: Color { group.portNumber == nil ? Palette.textMuted : Theme.blue }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(group.roots.enumerated()), id: \.offset) { index, root in
+                USBDeviceTreeRow(node: root, depth: 0, tint: tint, showsPortTag: index == 0)
+                ForEach(Array(root.children.enumerated()), id: \.offset) { _, child in
+                    USBDeviceTreeBranch(node: child, depth: 1, tint: tint)
+                }
+            }
+        }
+        .padding(.leading, 10)
+        .overlay(alignment: .leading) {
+            // The rail ties a port's rows together and ends with the branch.
+            Capsule()
+                .fill(tint.opacity(group.portNumber == nil ? 0.22 : 0.45))
+                .frame(width: 2)
+                .padding(.vertical, 3)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct USBDeviceTreeBranch: View {
     let node: USBDeviceNode
     let depth: Int
+    let tint: Color
+
+    var body: some View {
+        USBDeviceTreeRow(node: node, depth: depth, tint: tint, showsPortTag: false)
+        ForEach(Array(node.children.enumerated()), id: \.offset) { _, child in
+            USBDeviceTreeBranch(node: child, depth: depth + 1, tint: tint)
+        }
+    }
+}
+
+private struct USBDeviceTreeRow: View {
+    let node: USBDeviceNode
+    let depth: Int
+    let tint: Color
+    /// The device plugged into the port names that port; everything behind it inherits it and
+    /// repeats no tag of its own.
+    let showsPortTag: Bool
 
     var body: some View {
         let bottleneck = CableFormatting.isSpeedBelowCapability(node)
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .center, spacing: 8) {
-                if depth > 0 {
-                    HStack(spacing: 0) {
-                        ForEach(0..<depth, id: \.self) { level in
-                            HStack(spacing: 0) {
-                                Rectangle()
-                                    .fill(Palette.hairline)
-                                    .frame(width: 1, height: 22)
-                                    .padding(.leading, 8)
-                                if level == depth - 1 {
-                                    Rectangle()
-                                        .fill(Palette.hairline)
-                                        .frame(width: 10, height: 1)
-                                } else {
-                                    Spacer().frame(width: 10)
-                                }
-                            }
-                        }
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: nodeIcon)
+                .font(.mh(size: 11.5, weight: .medium))
+                .foregroundStyle(nodeIconColor(bottleneck: bottleneck))
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(node.name)
+                        .font(.mh(size: depth == 0 ? 13 : 12.5, weight: depth == 0 || node.isHub ? .semibold : .medium))
+                        .foregroundStyle(Palette.text)
+                        .lineLimit(1)
+                    // A hub that doesn't say so in its name gets the tag; "USB2.0 Hub" needs no
+                    // second reminder. The port rides on the device plugged into it, so a row's
+                    // indent is the whole hierarchy: nothing sits left of a parent any more.
+                    if node.isHub, !node.name.localizedCaseInsensitiveContains("Hub") {
+                        Pill(text: String(localized: "Hub"), color: Palette.textMuted)
                     }
-                    .accessibilityHidden(true)
-                }
-
-                Image(systemName: nodeIcon)
-                    .font(.mh(size: 11.5, weight: .medium))
-                    .foregroundStyle(nodeIconColor)
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(node.name)
-                            .font(.mh(size: 12.5, weight: node.isHub ? .semibold : .medium))
-                            .foregroundStyle(Palette.text)
-                            .lineLimit(1)
-                        if node.isHub {
-                            Pill(text: String(localized: "Hub"), color: Palette.textMuted)
-                        }
-                        portTag
-                        if bottleneck {
-                            Pill(text: String(localized: "Speed below capability"), color: Theme.amber)
-                        }
+                    if showsPortTag {
+                        Pill(text: portTagText, color: tint)
                     }
-                    if let subtitle = deviceSubtitle(bottleneck: bottleneck) {
-                        Text(subtitle)
-                            .font(.mhCaption2)
-                            .foregroundStyle(bottleneck ? Theme.amber : Palette.textFaint)
-                            .lineLimit(1)
+                    if bottleneck {
+                        Pill(text: String(localized: "Speed below capability"), color: Theme.amber)
                     }
                 }
-
-                Spacer(minLength: 8)
-
-                VStack(alignment: .trailing, spacing: 1) {
-                    Text(CableFormatting.usbSpeed(node.negotiatedSpeedMbps))
-                        .font(.mh(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(bottleneck ? Theme.amber : Palette.text)
-                    if let maxMbps = node.maxSpeedMbps, maxMbps != node.negotiatedSpeedMbps {
-                        Text(String(localized: "Capable ≥ \(CableFormatting.usbSpeed(maxMbps))"))
-                            .font(.mhCaption2.monospacedDigit())
-                            .foregroundStyle(Palette.textFaint)
-                    }
+                if let subtitle = deviceSubtitle(bottleneck: bottleneck) {
+                    Text(subtitle)
+                        .font(.mhCaption2)
+                        .foregroundStyle(bottleneck ? Theme.amber : Palette.textFaint)
+                        .lineLimit(1)
                 }
             }
-            .padding(.vertical, 4)
-
-            ForEach(Array(node.children.enumerated()), id: \.offset) { _, child in
-                USBDeviceTreeNodeView(node: child, depth: depth + 1)
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(CableFormatting.usbSpeed(node.negotiatedSpeedMbps))
+                    .font(.mh(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(bottleneck ? Theme.amber : Palette.text)
+                if let maxMbps = node.maxSpeedMbps, maxMbps != node.negotiatedSpeedMbps {
+                    Text(String(localized: "Capable ≥ \(CableFormatting.usbSpeed(maxMbps))"))
+                        .font(.mhCaption2.monospacedDigit())
+                        .foregroundStyle(Palette.textFaint)
+                }
             }
         }
+        // One step per level: the device on the port names it, and everything behind it steps in.
+        .padding(.leading, CGFloat(depth) * 16)
+        .padding(.vertical, 4)
     }
 
-    @ViewBuilder
-    private var portTag: some View {
-        if let port = node.portNumber {
-            Pill(text: String(localized: "Port \(port)"), color: Theme.blue)
-        } else if node.isBuiltIn {
-            Pill(text: String(localized: "Mac Built-in"), color: Palette.textMuted)
-        } else {
-            Pill(text: String(localized: "Port unknown"), color: Palette.textFaint)
-        }
+    private var portTagText: String {
+        guard let port = node.portNumber else { return String(localized: "Mac Built-in") }
+        return String(localized: "Port \(port)")
     }
 
     private var nodeIcon: String {
@@ -394,22 +409,19 @@ private struct USBDeviceTreeNodeView: View {
         return "cable.connector.horizontal"
     }
 
-    private var nodeIconColor: Color {
-        if CableFormatting.isSpeedBelowCapability(node) { return Theme.amber }
+    private func nodeIconColor(bottleneck: Bool) -> Color {
+        if bottleneck { return Theme.amber }
         if node.isBuiltIn { return Palette.textMuted }
         if node.isHub { return Theme.cyan }
         return Theme.blue
     }
 
     private func deviceSubtitle(bottleneck: Bool) -> String? {
-        var parts: [String] = []
-        if let vendor = node.vendorName, !vendor.isEmpty, !node.name.localizedCaseInsensitiveContains(vendor) {
-            parts.append(vendor)
-        }
-        if bottleneck, let maxMbps = node.maxSpeedMbps, let negMbps = node.negotiatedSpeedMbps {
-            parts.append(String(localized: "Negotiated \(CableFormatting.usbSpeed(negMbps)) on a device capable of ≥ \(CableFormatting.usbSpeed(maxMbps))"))
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        // The trailing column already names the negotiated and capable speeds; repeating them in
+        // a sentence under the name only made the row taller.
+        guard let vendor = node.vendorName, !vendor.isEmpty, !node.name.localizedCaseInsensitiveContains(vendor)
+        else { return nil }
+        return vendor
     }
 }
 
