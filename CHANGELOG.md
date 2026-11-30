@@ -3,6 +3,29 @@
 Each release's notes on GitHub come from its section here (`scripts/release.sh`). Add changes under
 **Unreleased** as they land, then rename it to the version before releasing.
 
+## [Unreleased]
+
+### Cable
+- Split the **USB device tree** by physical port. A device plugged into one USB-C port was drawn
+  inside its neighbour's branch, because macOS nests every device under the Mac's own root hub: a
+  keyboard on port 6 showed up underneath the port-5 dock. Each port now owns a group with its
+  device, its hub chain and its rail, and internal root hubs that carry nothing drop out of the
+  tree.
+- Reworked the connected-port cards into full-width rows: link, power, partner and the devices
+  behind the port sit side by side instead of stretching three sparse cards, and the decoded
+  e-marker line no longer truncates its labels at the window's width.
+- The **No e-marker** notice only warns when the link actually needs an e-marked cable (USB 3/USB4,
+  DisplayPort, PCIe, more than 3 A or 60 W). A USB 2 hub or keyboard without one is normal and now
+  reads as a quiet note.
+- Connected device counts follow the tree as drawn instead of counting the Mac's internal hubs.
+
+### Docs
+- Rebuilt the README screenshots on the light **Pixel Day** theme instead of the neutral dark
+  graphite look, so the interface tour shows the app's color coding at GitHub's width. The menu bar
+  panel pages are drawn through an opaque window: their translucent backdrop used to be saved as a
+  16-bit premultiplied bitmap, which read as a black smear once GitHub composited it.
+- Added the Cable page to the interface tour in all six READMEs.
+
 ## [0.8.2]
 
 MacHelper unifies the **Disk** activity and capacity charts, turns live **Power** history into a

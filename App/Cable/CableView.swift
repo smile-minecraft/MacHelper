@@ -16,7 +16,7 @@ struct CableView: View {
                     summaryStrip(content)
                     portsSection(content)
                     ChargingDiagnosticsSection(power: content.power, findings: content.findings)
-                    DevicesSection(usbDevices: content.usbDevices, thunderboltDevices: content.thunderboltDevices)
+                    DevicesSection(portGroups: content.portGroups, thunderboltDevices: content.thunderboltDevices)
                     DisplaysSection(displays: content.displays)
                 } else {
                     loadingPlaceholder
@@ -108,12 +108,12 @@ struct CableView: View {
             return parts.isEmpty ? CableFormatting.cableKindLabel(peakCable.kind) : parts.joined(separator: " · ")
         }()
 
-        let totalDevices = content.usbDeviceCount + content.thunderboltDevices.count
+        let totalDevices = content.visibleUSBDeviceCount + content.thunderboltDevices.count
         let deviceDetail: String = {
             if content.thunderboltDevices.isEmpty {
-                return String(localized: "\(content.usbDeviceCount) USB")
+                return String(localized: "\(content.visibleUSBDeviceCount) USB")
             }
-            return String(localized: "\(content.thunderboltDevices.count) Thunderbolt · \(content.usbDeviceCount) USB")
+            return String(localized: "\(content.thunderboltDevices.count) Thunderbolt · \(content.visibleUSBDeviceCount) USB")
         }()
 
         let displayDetail: String = {
@@ -201,15 +201,10 @@ struct CableView: View {
                     .card()
             } else {
                 if !content.connectedPorts.isEmpty {
-                    let gap: CGFloat = ThemeStore.shared.isSoft ? 14 : 12
-                    let count = content.connectedPorts.count
-                    // Half a screen fits one port card: two of them squeeze the "Connected" pill
-                    // into the port name. A full window keeps the wide pairs.
-                    let columnCount = compact ? 1 : count == 4 ? 2 : min(max(count, 1), 3)
-                    let columns = Array(repeating: GridItem(.flexible(), spacing: gap, alignment: .top), count: columnCount)
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: gap) {
+                    VStack(spacing: ThemeStore.shared.isSoft ? 12 : 10) {
                         ForEach(content.connectedPorts, id: \.id) { port in
-                            ConnectedPortCard(port: port)
+                            ConnectedPortRow(port: port,
+                                             attachedDevices: port.number.map(content.attachedDeviceNames(port:)) ?? [])
                         }
                     }
                 }

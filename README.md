@@ -121,6 +121,12 @@ In the full window, **Monitor**, **Health Check**, and **Disk Analysis** dig dee
   </tr>
 </table>
 
+**Cable diagnostics** read every USB-C and Thunderbolt port, the cable's own e-marker ratings, and what is plugged into each port, grouped by port so a device on one port never shows up under another:
+
+<p align="center">
+  <img src="docs/images/cable.png" alt="Cable view showing port 2 with a USB4 dock and its 240 W e-marked cable, port 5 with the dock's USB 2 hub and three devices, the port-6 keyboard on its own branch of the USB device tree, a Thunderbolt device, and a 5K display">
+</p>
+
 ### What Else Is Inside
 
 | Area | Details |
@@ -262,7 +268,7 @@ CODE_SIGN_IDENTITY = Apple Development
 
 ### Regenerating README Images
 
-Run `make screenshots` (or `MacHelper --snapshot-demo DIR` in Debug builds) to render synthetic screenshots for `overview`, `monitor`, `health`, `disk`, `panel-cpu`, `panel-power`, and `menubar.png`, and `--export-mascot-gif FILE` to export the slime animation.
+Run `make screenshots` (or `MacHelper --snapshot-demo DIR` in Debug builds) to render synthetic screenshots for `overview`, `monitor`, `health`, `disk`, `cable`, `panel-cpu`, `panel-power`, and `menubar.png`, and `--export-mascot-gif FILE` to export the slime animation.
 
 ### Releasing
 

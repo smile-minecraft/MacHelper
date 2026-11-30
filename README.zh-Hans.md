@@ -121,6 +121,12 @@ brew install --cask smile-minecraft/tap/machelper
   </tr>
 </table>
 
+**线材诊断**读取每个 USB-C 与 Thunderbolt 接口、线材本身的 e-marker 规格，以及每个接口实际插着什么；设备按接口分组，某个接口的设备不会出现在另一个接口底下：
+
+<p align="center">
+  <img src="docs/images/cable.png" alt="线材页面：2 号接口接上 USB4 扩展底座与其 240 W e-marker 线材、5 号接口是底座的 USB 2 集线器与三个设备、6 号接口的键盘独立显示在 USB 设备树的另一个分支，另有 Thunderbolt 设备与一台 5K 显示器">
+</p>
+
 ### 其他内置功能
 
 | 功能领域 | 详情说明 |
@@ -262,7 +268,7 @@ CODE_SIGN_IDENTITY = Apple Development
 
 ### 重新生成 README 图像
 
-运行 `make screenshots`（或在 Debug 构建中运行 `MacHelper --snapshot-demo DIR`）可为 `overview`、`monitor`、`health`、`disk`、`panel-cpu`、`panel-power` 和 `menubar.png` 渲染合成截图；运行 `--export-mascot-gif FILE` 则可导出史莱姆动画。
+运行 `make screenshots`（或在 Debug 构建中运行 `MacHelper --snapshot-demo DIR`）可为 `overview`、`monitor`、`health`、`disk`、`cable`、`panel-cpu`、`panel-power` 和 `menubar.png` 渲染合成截图；运行 `--export-mascot-gif FILE` 则可导出史莱姆动画。
 
 ### 发布流程
 

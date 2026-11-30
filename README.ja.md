@@ -121,6 +121,12 @@ brew install --cask smile-minecraft/tap/machelper
   </tr>
 </table>
 
+**ケーブル診断**はすべての USB-C / Thunderbolt ポート、ケーブル自身の e-marker 定格、各ポートに実際に接続されている機器を読み取ります。機器はポートごとにまとまり、あるポートの機器が別のポートの下に現れることはありません：
+
+<p align="center">
+  <img src="docs/images/cable.png" alt="ケーブル画面：ポート 2 には USB4 ドックと 240 W の e-marker 対応ケーブル、ポート 5 にはドックの USB 2 ハブと 3 台の機器、ポート 6 のキーボードは USB デバイスツリーの別の枝に表示され、ほかに Thunderbolt 機器と 5K ディスプレイがある">
+</p>
+
 ### その他の機能
 
 | カテゴリ | 詳細 |
@@ -262,7 +268,7 @@ CODE_SIGN_IDENTITY = Apple Development
 
 ### README 画像の再生成
 
-`make screenshots`（または Debug ビルドで `MacHelper --snapshot-demo DIR`）を実行すると、`overview`、`monitor`、`health`、`disk`、`panel-cpu`、`panel-power`、`menubar.png` の合成スクリーンショットが描画され、`--export-mascot-gif FILE` でスライムのアニメーションを書き出せます。
+`make screenshots`（または Debug ビルドで `MacHelper --snapshot-demo DIR`）を実行すると、`overview`、`monitor`、`health`、`disk`、`cable`、`panel-cpu`、`panel-power`、`menubar.png` の合成スクリーンショットが描画され、`--export-mascot-gif FILE` でスライムのアニメーションを書き出せます。
 
 ### リリース手順
 

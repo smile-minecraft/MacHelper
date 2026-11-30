@@ -72,12 +72,20 @@ struct CableSnapshotContent: Equatable, Sendable {
         ports.filter { $0.connected != true }
     }
 
-    var usbDeviceCount: Int {
-        Self.countDevices(usbDevices)
+    /// The USB tree split by physical port, so a device on one port never renders inside
+    /// another port's branch. Empty internal hub groups stay out of the list.
+    var portGroups: [USBPortGroup] {
+        USBDeviceGrouping.portGroups(usbDevices).filter(\.isWorthShowing)
     }
 
-    private static func countDevices(_ nodes: [USBDeviceNode]) -> Int {
-        nodes.reduce(0) { $0 + 1 + countDevices($1.children) }
+    /// Devices a person plugged in behind one port, without the hubs that only carry them.
+    func attachedDeviceNames(port: Int) -> [String] {
+        portGroups.first { $0.portNumber == port }?.attachedDeviceNames ?? []
+    }
+
+    /// Devices in the tree as drawn, so the header count matches the rows below it.
+    var visibleUSBDeviceCount: Int {
+        portGroups.reduce(0) { $0 + $1.deviceCount }
     }
 
     /// Highest rated connected e-marked cable for the summary header.

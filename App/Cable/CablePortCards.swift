@@ -1,52 +1,161 @@
 import Cable
 import SwiftUI
 
-/// Detailed card for a connected USB-C / Thunderbolt port showing link state, transports,
-/// negotiated speed, power contract, and decoded cable specification.
-struct ConnectedPortCard: View {
+/// One connected USB-C / Thunderbolt port as a full-width row: which port, which device, the
+/// negotiated link, and what the cable reports about itself. A row keeps every label on one
+/// line at the window's real width, where a grid of cards squeezed long values and left the
+/// ports with little to say half empty.
+struct ConnectedPortRow: View {
     let port: PortStatus
+    /// Devices a person plugged in behind this port, in tree order. The hubs that only carry
+    /// them are left out, and the device on the port itself is already the row's title.
+    var attachedDevices: [String] = []
+
+    @Environment(\.isCompactPage) private var compact
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            portHeader
-            linkDetails
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 9) {
+            header
+            metrics
             if let cable = port.cable {
-                CableSpecBox(cable: cable)
+                CableSpecStrip(cable: cable, needsEMarker: needsEMarker)
             }
         }
-        .modifier(CardStyle(padding: 14, fillHeight: true))
+        .card()
     }
 
-    private var portHeader: some View {
-        HStack(alignment: .top, spacing: 9) {
-            portIconBadge
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(CableFormatting.portDisplayTitle(port))
-                        .font(.mh(size: 13.5, weight: .semibold))
-                        .foregroundStyle(Palette.text)
-                    Text(port.id)
-                        .font(.mh(size: 10, design: .monospaced))
-                        .foregroundStyle(Palette.textFaint)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+    /// An e-marked cable is only required for links faster than USB 2 or for more than 3 A, so a
+    /// hub or a keyboard on a USB 2 port without one is normal and not worth an amber warning.
+    private var needsEMarker: Bool {
+        let highSpeed: Set<Transport> = [.cio, .usb3, .displayPort, .pcie]
+        if port.activeTransports.contains(where: highSpeed.contains) { return true }
+        guard let contract = port.powerContract else { return false }
+        if let amps = contract.amps, amps > 3 { return true }
+        return (contract.watts ?? 0) > 60
+    }
+
+    @ViewBuilder private var header: some View {
+        if compact {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    portIconBadge
+                    identity
+                    Spacer(minLength: 4)
+                    Pill(text: String(localized: "Connected"), color: Theme.mint)
                 }
+                transportBadges
+            }
+        } else {
+            HStack(alignment: .center, spacing: 10) {
+                portIconBadge
+                identity
+                Spacer(minLength: 8)
+                transportBadges
+                Pill(text: String(localized: "Connected"), color: Theme.mint)
+            }
+        }
+    }
+
+    private var identity: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                Text(CableFormatting.portDisplayTitle(port))
+                    .font(.mh(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Palette.text)
                 Text(port.deviceName ?? String(localized: "Connected device"))
                     .font(.mh(size: 12.5, weight: .medium))
-                    .foregroundStyle(port.deviceName != nil ? Palette.text : Palette.textMuted)
-                    .lineLimit(2)
+                    .foregroundStyle(port.deviceName != nil ? Palette.textMuted : Palette.textFaint)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 3) {
-                Pill(text: String(localized: "Connected"), color: Theme.mint)
-                if let orientation = CableFormatting.orientationLabel(port.orientation) {
+            HStack(spacing: 6) {
+                Text(port.id)
+                    .font(.mh(size: 10, design: .monospaced))
+                    .foregroundStyle(Palette.textFaint)
+                // A flipped plug is worth knowing about (it changes the SuperSpeed lanes); a
+                // normal one is what everyone assumes.
+                if port.orientation == .flipped,
+                   let orientation = CableFormatting.orientationLabel(port.orientation) {
+                    Text("·").foregroundStyle(Palette.textFaint)
                     Text(orientation)
                         .font(.mhCaption2)
                         .foregroundStyle(Palette.textFaint)
                 }
             }
         }
+    }
+
+    @ViewBuilder private var transportBadges: some View {
+        if !displayTransports.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(displayTransports, id: \.self) { transport in
+                    TransportBadge(transport: transport)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var metrics: some View {
+        let items = metricItems
+        if !items.isEmpty {
+            if compact {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(items) { item in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(item.label)
+                                .font(.mhCaption)
+                                .foregroundStyle(Palette.textMuted)
+                                .frame(width: 92, alignment: .leading)
+                            Text(item.value)
+                                .font(item.monospaced ? .mh(size: 12, weight: .medium, design: .monospaced)
+                                                      : .mh(size: 12, weight: .medium))
+                                .foregroundStyle(item.tint ?? Palette.text)
+                        }
+                    }
+                }
+            } else {
+                HStack(alignment: .top, spacing: 26) {
+                    ForEach(items) { item in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.label)
+                                .font(.mhCaption)
+                                .foregroundStyle(Palette.textMuted)
+                            Text(item.value)
+                                .font(item.monospaced ? .mh(size: 12, weight: .medium, design: .monospaced)
+                                                      : .mh(size: 12, weight: .medium))
+                                .foregroundStyle(item.tint ?? Palette.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+    }
+
+    private struct Metric: Identifiable {
+        let id: String
+        let label: LocalizedStringKey
+        let value: String
+        var tint: Color?
+        var monospaced = false
+    }
+
+    private var metricItems: [Metric] {
+        var items: [Metric] = []
+        if let speed = port.negotiatedSpeed {
+            items.append(Metric(id: "link", label: "Link", value: speed))
+        }
+        if let contractText = powerContractSummary {
+            items.append(Metric(id: "power", label: "Power", value: contractText, tint: Theme.amber, monospaced: true))
+        }
+        if let partner = partnerSummary {
+            items.append(Metric(id: "partner", label: "Partner", value: partner, monospaced: true))
+        }
+        if !attachedDevices.isEmpty {
+            items.append(Metric(id: "devices", label: "Connected Devices",
+                                value: attachedDevices.joined(separator: " · ")))
+        }
+        return items
     }
 
     private var portIconBadge: some View {
@@ -70,47 +179,6 @@ struct ConnectedPortCard: View {
             .accessibilityHidden(true)
     }
 
-    private var linkDetails: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !port.activeTransports.isEmpty {
-                HStack(spacing: 6) {
-                    ForEach(displayTransports, id: \.self) { transport in
-                        TransportBadge(transport: transport)
-                    }
-                }
-            }
-
-            if let speed = port.negotiatedSpeed {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Link")
-                        .font(.mhCaption)
-                        .foregroundStyle(Palette.textMuted)
-                    Text(speed)
-                        .font(.mh(size: 12, weight: .medium))
-                        .foregroundStyle(Palette.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if let contractText = powerContractSummary {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Power")
-                        .font(.mhCaption)
-                        .foregroundStyle(Palette.textMuted)
-                    Text(contractText)
-                        .font(.mh(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Theme.amber)
-                }
-            }
-
-            if let partner = partnerSummary {
-                Text(partner)
-                    .font(.mh(size: 10.5, design: .monospaced))
-                    .foregroundStyle(Palette.textFaint)
-            }
-        }
-    }
-
     private var displayTransports: [Transport] {
         // Put data/video transports before CC so the primary link stands out first.
         let order: [Transport] = [.cio, .displayPort, .pcie, .usb3, .usb2, .cc, .other]
@@ -126,6 +194,8 @@ struct ConnectedPortCard: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// The device on the other end of the cable. The row's label already reads "Partner", so this
+    /// is only its name and IDs.
     private var partnerSummary: String? {
         guard let partner = port.partner else { return nil }
         var parts: [String] = []
@@ -133,20 +203,23 @@ struct ConnectedPortCard: View {
             parts.append(name)
         }
         if let vid = partner.vendorID {
+            let vidText = CableFormatting.hexID(vid)
             if let pid = partner.productID {
-                parts.append(String(localized: "Partner \(CableFormatting.hexID(vid)):\(CableFormatting.hexID(pid))"))
+                parts.append("\(vidText):\(CableFormatting.hexID(pid))")
             } else {
-                parts.append(String(localized: "Partner \(CableFormatting.hexID(vid))"))
+                parts.append(vidText)
             }
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
-/// Inset panel inside a port card displaying either the decoded e-marker cable ratings
-/// or the explicit no-e-marker notice.
-struct CableSpecBox: View {
+/// What the cable itself reports: the decoded e-marker ratings on one line, or the explicit
+/// notice that the cable has none.
+struct CableSpecStrip: View {
     let cable: CableSpec
+    /// Whether this link needs a cable with an e-marker at all.
+    var needsEMarker = true
 
     var body: some View {
         let shape = SurfaceShape(cornerRadius: ThemeStore.shared.isSoft ? 12 : 8)
@@ -159,7 +232,8 @@ struct CableSpecBox: View {
                 decodedCableContent
             }
         }
-        .padding(11)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             if ThemeStore.shared.isSoft {
@@ -172,20 +246,16 @@ struct CableSpecBox: View {
     }
 
     private var noEmarkerContent: some View {
-        HStack(alignment: .top, spacing: 9) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.mh(size: 13))
-                .foregroundStyle(Theme.amber)
+        let tone = needsEMarker ? Theme.amber : Palette.textMuted
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: needsEMarker ? "exclamationmark.triangle.fill" : "info.circle")
+                .font(.mh(size: 12))
+                .foregroundStyle(tone)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("No e-marker")
-                    .font(.mh(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.amber)
-                Text("No e-marker: up to 3 A / 60 W, data rate unknown.")
-                    .font(.mhCaption)
-                    .foregroundStyle(Palette.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("No e-marker: up to 3 A / 60 W, data rate unknown.")
+                .font(.mhCaption)
+                .foregroundStyle(needsEMarker ? Palette.textMuted : Palette.textFaint)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -202,7 +272,7 @@ struct CableSpecBox: View {
     }
 
     private var decodedCableContent: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Image(systemName: "cpu")
                     .font(.mh(size: 11, weight: .semibold))
@@ -226,44 +296,21 @@ struct CableSpecBox: View {
                         .foregroundStyle(Palette.textMuted)
                 }
             }
-
-            VStack(alignment: .leading, spacing: 6) {
-                specColumn(label: "Data Rate", value: CableFormatting.cableSpeedLabel(cable.speed))
-                HStack(alignment: .top, spacing: 14) {
-                    if let current = CableFormatting.cableCurrentLabel(cable.current) {
-                        specColumn(label: "Max Current", value: current)
-                    }
-                    if let maxWatts = cable.maxWatts {
-                        let wattsText = "\(maxWatts) W"
-                        let detail = CableFormatting.cableVoltageLabel(cable.voltage)
-                        specColumn(label: "Max Power", value: detail.map { "\(wattsText) (\($0))" } ?? wattsText, accent: Theme.amber)
-                    }
-                }
-            }
-
-            if let metadataLine = secondaryMetadataLine {
-                Text(metadataLine)
-                    .font(.mhCaption2)
-                    .foregroundStyle(Palette.textFaint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func specColumn(label: LocalizedStringKey, value: String, accent: Color? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.mhCaption2)
-                .foregroundStyle(Palette.textFaint)
-            Text(value)
-                .font(.mh(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(accent ?? Palette.text)
+            Text(specLine)
+                .font(.mhCaption)
+                .foregroundStyle(Palette.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private var secondaryMetadataLine: String? {
-        var parts: [String] = []
+    /// One line: the rated data rate first, then current, power, latency and the rest.
+    private var specLine: String {
+        var parts: [String] = ["\(String(localized: "Data Rate")) \(CableFormatting.cableSpeedLabel(cable.speed))"]
+        if let current = CableFormatting.cableCurrentLabel(cable.current) { parts.append(current) }
+        if let maxWatts = cable.maxWatts {
+            let wattsText = "\(maxWatts) W"
+            parts.append(CableFormatting.cableVoltageLabel(cable.voltage).map { "\(wattsText) (\($0))" } ?? wattsText)
+        }
         if let latency = CableFormatting.cableLatencyLabel(cable.latency) {
             parts.append(String(localized: "Latency \(latency)"))
         }
@@ -271,17 +318,11 @@ struct CableSpecBox: View {
             parts.append(String(localized: "Product \(CableFormatting.hexID(pid))"))
         }
         if let active = cable.active {
-            if let copper = active.copper {
-                parts.append(copper ? String(localized: "Copper") : String(localized: "Optical"))
-            }
-            if let retimer = active.retimer {
-                parts.append(retimer ? String(localized: "Retimer") : String(localized: "Redriver"))
-            }
-            if let maxTemp = active.maximumOperatingCelsius {
-                parts.append(String(localized: "Max \(maxTemp) °C"))
-            }
+            if let copper = active.copper { parts.append(copper ? String(localized: "Copper") : String(localized: "Optical")) }
+            if let retimer = active.retimer { parts.append(retimer ? String(localized: "Retimer") : String(localized: "Redriver")) }
+            if let maxTemp = active.maximumOperatingCelsius { parts.append(String(localized: "Max \(maxTemp) °C")) }
         }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.joined(separator: " · ")
     }
 }
 

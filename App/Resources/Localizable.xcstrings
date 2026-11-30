@@ -44341,22 +44341,13 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "連線" } }
       }
     },
-    "Partner %@": {
+    "Partner": {
       "localizations": {
-        "es": { "stringUnit": { "state": "translated", "value": "Dispositivo par %@" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "パートナー %@" } },
-        "ko": { "stringUnit": { "state": "translated", "value": "파트너 %@" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "对端设备 %@" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "對端裝置 %@" } }
-      }
-    },
-    "Partner %@:%@": {
-      "localizations": {
-        "es": { "stringUnit": { "state": "translated", "value": "Dispositivo par %@:%@" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "パートナー %@:%@" } },
-        "ko": { "stringUnit": { "state": "translated", "value": "파트너 %@:%@" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "对端设备 %@:%@" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "對端裝置 %@:%@" } }
+        "es": { "stringUnit": { "state": "translated", "value": "Dispositivo par" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "パートナー" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "파트너" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "对端设备" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "對端裝置" } }
       }
     },
     "No e-marker": {
@@ -44762,15 +44753,6 @@
         "ko": { "stringUnit": { "state": "translated", "value": "지원 ≥ %@" } },
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "支持 ≥ %@" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "支援 ≥ %@" } }
-      }
-    },
-    "Negotiated %@ on a device capable of ≥ %@": {
-      "localizations": {
-        "es": { "stringUnit": { "state": "translated", "value": "Negociado a %@ en un dispositivo compatible con ≥ %@" } },
-        "ja": { "stringUnit": { "state": "translated", "value": "%2$@ 以上に対応したデバイスが %1$@ でリンク中" } },
-        "ko": { "stringUnit": { "state": "translated", "value": "%2$@ 이상 지원 기기가 %1$@ 속도로 협상됨" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "设备支持 ≥ %2$@，当前协商为 %1$@" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "裝置支援 ≥ %2$@，目前協商速度為 %1$@" } }
       }
     },
     "No displays detected.": {

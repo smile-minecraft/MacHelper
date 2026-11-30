@@ -4,7 +4,7 @@ import DiskScan
 import SwiftUI
 
 /// Debug aid: `MacHelper --snapshot-demo DIR -AppleLanguages '(en)'` (or `make screenshots`)
-/// writes the README screenshots — overview.png, monitor.png, health.png, disk.png,
+/// writes the README screenshots — overview.png, monitor.png, health.png, disk.png, cable.png,
 /// panel-cpu.png, panel-power.png and menubar.png — from the synthetic Mac in `DemoData`, then quits.
 ///
 /// Nothing on them comes from the Mac it runs on: there is no sampler, process list, saved scan,
@@ -21,6 +21,7 @@ enum DemoSnapshotRenderer {
         (.monitor, "monitor", CGSize(width: 860, height: 960)),
         (.health, "health", CGSize(width: 860, height: 960)),
         (.disk, "disk", CGSize(width: 860, height: 700)),
+        (.cable, "cable", CGSize(width: 860, height: 1570)),
     ]
 
     /// Menu bar panel pages that read only the synthetic store. The disk and network pages start
@@ -58,7 +59,8 @@ enum DemoSnapshotRenderer {
         Task { @MainActor in
             let pages = requestedSize.map { size in Self.pages.map { (section: $0.section, file: $0.file, size: size) } } ?? Self.pages
             pinDisplayChoices()
-            NSApp.appearance = NSAppearance(named: .darkAqua)
+            // The README look decides light or dark; a single-variant theme carries its own polarity.
+            NSApp.appearance = NSAppearance(named: (ThemeStore.shared.forcedDark ?? true) ? .darkAqua : .aqua)
             for window in NSApp.windows { window.orderOut(nil) }
             if Bundle.main.preferredLocalizations.first != "en" {
                 warn("the app is not running in English; pass -AppleLanguages '(en)'.")
@@ -74,7 +76,7 @@ enum DemoSnapshotRenderer {
                 for page in pages {
                     try await capture(page.section, size: page.size, app: app, to: dir.appending(path: "\(page.file).png"))
                 }
-                try renderPanels(app: app, to: dir)
+                try await renderPanels(app: app, to: dir)
                 try renderMenuBar(app: app, to: dir.appending(path: "menubar.png"))
             } catch {
                 warn("\(error)")
@@ -110,22 +112,29 @@ enum DemoSnapshotRenderer {
         defaults.setVolatileDomain(pinned, forName: UserDefaults.argumentDomain)
     }
 
-    /// Draws the menu bar panel from the synthetic store. `scrollable: false` makes ImageRenderer
-    /// lay out the whole page; the popover scrolls the same content in a 600 pt window.
-    private static func renderPanels(app: AppModel, to dir: URL) throws {
+    /// Draws the menu bar panel from the synthetic store. `scrollable: false` makes the panel lay
+    /// out its whole page; the popover scrolls the same content in a 600 pt window. The panel is
+    /// drawn the same way as the pages: ImageRenderer turned its surfaces into a translucent
+    /// 16-bit bitmap that read as a dark smear once GitHub composited it.
+    private static func renderPanels(app: AppModel, to dir: URL) async throws {
         for snapshot in panelSnapshots {
             pinPanel(snapshot.tab)
             let panel = MonitorPanel(store: app.store, actions: panelActions, scrollable: false)
-                .environment(\.colorScheme, .dark)
-            let renderer = ImageRenderer(content: panel)
-            renderer.scale = 2
-            guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
-                  let rep = NSBitmapImageRep(data: tiff),
-                  let png = rep.representation(using: .png, properties: [:])
-            else { throw RenderError.bitmap("\(snapshot.file).png") }
-            try png.write(to: dir.appending(path: "\(snapshot.file).png"))
-            print("wrote \(snapshot.file).png")
+                .environment(\.colorScheme, ThemeStore.shared.forcedColorScheme ?? .dark)
+            let size = try panelSize(for: panel)
+            try await draw(panel, size: size, settle: .seconds(2), to: dir.appending(path: "\(snapshot.file).png"))
         }
+    }
+
+    /// The panel's own height: it has a fixed width and grows with the page it shows.
+    private static func panelSize<Content: View>(for view: Content) throws -> CGSize {
+        let width: CGFloat = 460
+        let host = NSHostingView(rootView: view)
+        host.frame = CGRect(x: 0, y: 0, width: width, height: 600)
+        host.layoutSubtreeIfNeeded()
+        let height = host.fittingSize.height
+        guard height > 0 else { throw RenderError.bitmap("the panel has no height") }
+        return CGSize(width: width, height: ceil(height))
     }
 
     @ViewBuilder private static func view(for section: AppSection, app: AppModel) -> some View {
@@ -134,6 +143,7 @@ enum DemoSnapshotRenderer {
         case .monitor: MonitorView(store: app.store, app: app)
         case .health: HealthView(app: app, model: app.healthModel)
         case .disk: DiskAnalysisView(model: app.diskModel)
+        case .cable: CableView(app: app, model: app.cableModel)
         default: EmptyView()
         }
     }
@@ -141,17 +151,26 @@ enum DemoSnapshotRenderer {
     /// Hosts the page in a borderless window far off screen, lets it settle, and draws it into a
     /// 2× bitmap whatever the screen's scale.
     private static func capture(_ section: AppSection, size pageSize: CGSize, app: AppModel, to url: URL) async throws {
-        let host = NSHostingView(rootView: DemoPageFrame(title: section.title, size: pageSize) { view(for: section, app: app) }
-            .environment(\.colorScheme, .dark))
+        // The README look decides light or dark: system controls (.primary, checkboxes) follow the
+        // theme's scheme, so a light page never draws white labels on cream.
+        // Not named `view`: a local of that name shadows `view(for:app:)` inside its own
+        // initializer, and the CI compiler then refuses to resolve the call below.
+        let page = DemoPageFrame(title: section.title, size: pageSize) { view(for: section, app: app) }
+            .environment(\.colorScheme, ThemeStore.shared.forcedColorScheme ?? .dark)
+        // Charts and lists lay out over a few runloop turns; the monitor draws eight charts.
+        try await draw(page, size: pageSize, settle: .seconds(section == .monitor ? 3 : 2), to: url)
+    }
+
+    private static func draw<Content: View>(_ view: Content, size pageSize: CGSize, settle: Duration, to url: URL) async throws {
+        let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: pageSize),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = NSApp.appearance
         window.contentView = host
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
-        // Charts and lists lay out over a few runloop turns; the monitor draws eight charts.
-        try await Task.sleep(for: .seconds(section == .monitor ? 3 : 2))
+        try await Task.sleep(for: settle)
         host.layoutSubtreeIfNeeded()
 
         let scale = 2
