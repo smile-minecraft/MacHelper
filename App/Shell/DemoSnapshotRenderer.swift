@@ -153,10 +153,12 @@ enum DemoSnapshotRenderer {
     private static func capture(_ section: AppSection, size pageSize: CGSize, app: AppModel, to url: URL) async throws {
         // The README look decides light or dark: system controls (.primary, checkboxes) follow the
         // theme's scheme, so a light page never draws white labels on cream.
-        let view = DemoPageFrame(title: section.title, size: pageSize) { view(for: section, app: app) }
+        // Not named `view`: a local of that name shadows `view(for:app:)` inside its own
+        // initializer, and the CI compiler then refuses to resolve the call below.
+        let page = DemoPageFrame(title: section.title, size: pageSize) { view(for: section, app: app) }
             .environment(\.colorScheme, ThemeStore.shared.forcedColorScheme ?? .dark)
         // Charts and lists lay out over a few runloop turns; the monitor draws eight charts.
-        try await draw(view, size: pageSize, settle: .seconds(section == .monitor ? 3 : 2), to: url)
+        try await draw(page, size: pageSize, settle: .seconds(section == .monitor ? 3 : 2), to: url)
     }
 
     private static func draw<Content: View>(_ view: Content, size pageSize: CGSize, settle: Duration, to url: URL) async throws {
