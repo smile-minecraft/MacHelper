@@ -335,7 +335,7 @@ extension DemoData {
 
     // MARK: Cable
 
-    /// A synthetic Mac Studio with a USB4 dock on port 2, the dock's USB 2 hub on port 5 and a
+    /// A synthetic Mac mini with a USB4 dock on port 2, the dock's USB 2 hub on port 5 and a
     /// keyboard on port 6: the two ports share an internal root hub, which is exactly the case
     /// the USB tree has to keep apart.
     static func cableSnapshot() -> CableSnapshot {

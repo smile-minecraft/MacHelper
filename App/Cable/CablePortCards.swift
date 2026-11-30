@@ -194,6 +194,8 @@ struct ConnectedPortRow: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// The device on the other end of the cable. The row's label already reads "Partner", so this
+    /// is only its name and IDs.
     private var partnerSummary: String? {
         guard let partner = port.partner else { return nil }
         var parts: [String] = []
@@ -201,10 +203,11 @@ struct ConnectedPortRow: View {
             parts.append(name)
         }
         if let vid = partner.vendorID {
+            let vidText = CableFormatting.hexID(vid)
             if let pid = partner.productID {
-                parts.append(String(localized: "Partner \(CableFormatting.hexID(vid)):\(CableFormatting.hexID(pid))"))
+                parts.append("\(vidText):\(CableFormatting.hexID(pid))")
             } else {
-                parts.append(String(localized: "Partner \(CableFormatting.hexID(vid))"))
+                parts.append(vidText)
             }
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

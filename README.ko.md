@@ -268,7 +268,7 @@ CODE_SIGN_IDENTITY = Apple Development
 
 ### README 이미지 다시 생성하기
 
-`make screenshots`(또는 Debug 빌드에서 `MacHelper --snapshot-demo DIR`)를 실행하면 `overview`, `monitor`, `health`, `disk`, `panel-cpu`, `panel-power`, `menubar.png`의 합성 스크린샷을 렌더링하며, `--export-mascot-gif FILE`로 슬라임 애니메이션을 내보냅니다.
+`make screenshots`(또는 Debug 빌드에서 `MacHelper --snapshot-demo DIR`)를 실행하면 `overview`, `monitor`, `health`, `disk`, `cable`, `panel-cpu`, `panel-power`, `menubar.png`의 합성 스크린샷을 렌더링하며, `--export-mascot-gif FILE`로 슬라임 애니메이션을 내보냅니다.
 
 ### 릴리스
 

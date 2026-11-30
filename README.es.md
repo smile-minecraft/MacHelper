@@ -268,7 +268,7 @@ CODE_SIGN_IDENTITY = Apple Development
 
 ### Regenerar las imágenes del README
 
-Ejecuta `make screenshots` (o `MacHelper --snapshot-demo DIR` en compilaciones Debug) para generar capturas sintéticas de `overview`, `monitor`, `health`, `disk`, `panel-cpu`, `panel-power` y `menubar.png`, y `--export-mascot-gif FILE` para exportar la animación del slime.
+Ejecuta `make screenshots` (o `MacHelper --snapshot-demo DIR` en compilaciones Debug) para generar capturas sintéticas de `overview`, `monitor`, `health`, `disk`, `cable`, `panel-cpu`, `panel-power` y `menubar.png`, y `--export-mascot-gif FILE` para exportar la animación del slime.
 
 ### Publicación
 

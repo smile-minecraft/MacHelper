@@ -268,7 +268,7 @@ CODE_SIGN_IDENTITY = Apple Development
 
 ### README 画像の再生成
 
-`make screenshots`（または Debug ビルドで `MacHelper --snapshot-demo DIR`）を実行すると、`overview`、`monitor`、`health`、`disk`、`panel-cpu`、`panel-power`、`menubar.png` の合成スクリーンショットが描画され、`--export-mascot-gif FILE` でスライムのアニメーションを書き出せます。
+`make screenshots`（または Debug ビルドで `MacHelper --snapshot-demo DIR`）を実行すると、`overview`、`monitor`、`health`、`disk`、`cable`、`panel-cpu`、`panel-power`、`menubar.png` の合成スクリーンショットが描画され、`--export-mascot-gif FILE` でスライムのアニメーションを書き出せます。
 
 ### リリース手順
 

@@ -268,7 +268,7 @@ CODE_SIGN_IDENTITY = Apple Development
 
 ### 重新生成 README 图像
 
-运行 `make screenshots`（或在 Debug 构建中运行 `MacHelper --snapshot-demo DIR`）可为 `overview`、`monitor`、`health`、`disk`、`panel-cpu`、`panel-power` 和 `menubar.png` 渲染合成截图；运行 `--export-mascot-gif FILE` 则可导出史莱姆动画。
+运行 `make screenshots`（或在 Debug 构建中运行 `MacHelper --snapshot-demo DIR`）可为 `overview`、`monitor`、`health`、`disk`、`cable`、`panel-cpu`、`panel-power` 和 `menubar.png` 渲染合成截图；运行 `--export-mascot-gif FILE` 则可导出史莱姆动画。
 
 ### 发布流程
 
