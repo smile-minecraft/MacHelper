@@ -221,7 +221,7 @@ make test       # 先跑套件測試，再跑 App 的 MacHelperTests
 make install    # Release 建置 -> /Applications/MacHelper.app 並重新啟動
 ```
 
-`make test` 會執行與 CI 相同的 `scripts/ci/run-tests.sh`：先針對 Swift 套件執行 `swift test`，再於不開啟視窗且不動到偏好設定的隔離 App 複本中執行 `MacHelperTests`（`Tests/AppTests`）的 `xcodebuild test`。若執行期間 `com.machelper.MacHelper` 偏好設定發生變動，指令稿會失敗；當你自己的 MacHelper 正在開啟時則會發出警告並略過該檢查。若檢出目錄位於開機磁碟之外，App 測試會建置於 `~/Library/Developer/MacHelper/TestDerivedData`。
+`make test` 會執行與 CI 相同的 `scripts/ci/run-tests.sh`：先針對 Swift 套件執行 `swift test`，再於不開啟視窗且不動到偏好設定的隔離 App 複本中執行 `MacHelperTests`（`Tests/AppTests`）的 `xcodebuild test`。若執行期間 `com.machelper.MacHelper` 偏好設定發生變動，指令稿會失敗；當你自己的 MacHelper 正在開啟時則會發出警告並略過該檢查。App 測試建置於 `build/`。若檢出目錄位於開機磁碟之外，只有建置產物（實際啟動的 App）會放到 `~/Library/Developer/MacHelper/TestProducts`；檢出目錄已不存在的資料夾，會在下次執行測試時移除。
 
 日常建置會輸出至 `build/` 而不修改 `/Applications`。從 `build/` 執行前請先結束任何已安裝的 MacHelper，因為兩者共用設定與資料。測試 root Helper 變更（風扇控制、系統清理）以 `make install` 最為方便。增減原始碼檔案後請執行 `make project`，或使用 `make run ARGS=--demo-battery` 在桌上型 Mac 上模擬電池讀數。
 

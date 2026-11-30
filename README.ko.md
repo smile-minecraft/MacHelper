@@ -221,7 +221,7 @@ make test       # 패키지 테스트 실행 후 앱의 MacHelperTests 번들 �
 make install    # Release 빌드 -> /Applications/MacHelper.app 후 재실행
 ```
 
-`make test`는 CI와 동일한 스크립트인 `scripts/ci/run-tests.sh`를 실행합니다. Swift 패키지용 `swift test`를 먼저 실행한 뒤, 창을 열지 않고 기본 설정도 건드리지 않는 비활성 앱 복사본 안에서 `MacHelperTests`(`Tests/AppTests`)용 `xcodebuild test`를 실행합니다. 실행 중 `com.machelper.MacHelper` 기본 설정이 바뀌면 스크립트는 실패하며, 사용자 본인의 MacHelper가 열려 있는 동안에는 경고를 띄우고 해당 검사를 건너뜁니다. 시동 디스크 외부의 체크아웃에서는 앱 테스트가 `~/Library/Developer/MacHelper/TestDerivedData` 아래에 빌드됩니다.
+`make test`는 CI와 동일한 스크립트인 `scripts/ci/run-tests.sh`를 실행합니다. Swift 패키지용 `swift test`를 먼저 실행한 뒤, 창을 열지 않고 기본 설정도 건드리지 않는 비활성 앱 복사본 안에서 `MacHelperTests`(`Tests/AppTests`)용 `xcodebuild test`를 실행합니다. 실행 중 `com.machelper.MacHelper` 기본 설정이 바뀌면 스크립트는 실패하며, 사용자 본인의 MacHelper가 열려 있는 동안에는 경고를 띄우고 해당 검사를 건너뜁니다. 앱 테스트는 `build/`에 빌드됩니다. 시동 디스크 외부의 체크아웃에서는 빌드 산출물(실제로 실행되는 앱)만 `~/Library/Developer/MacHelper/TestProducts`에 저장되며, 더 이상 존재하지 않는 체크아웃의 폴더는 다음 테스트 실행 때 삭제됩니다.
 
 일상적인 빌드는 `/Applications`를 수정하지 않고 `build/`를 대상으로 합니다. 두 복사본이 설정과 데이터를 공유하므로 `build/`에서 실행하기 전에는 설치된 MacHelper를 먼저 종료하세요. root Helper 변경 사항(팬 제어, 시스템 정리)을 테스트할 때는 `make install`이 가장 간편합니다. 소스 파일을 추가하거나 삭제한 뒤에는 `make project`를 실행하고, 데스크톱 Mac에서 배터리 수치를 시뮬레이션하려면 `make run ARGS=--demo-battery`를 실행하세요.
 

@@ -15,5 +15,6 @@ cd "$ROOT"
 
 scripts/sparkle/fetch.sh >/dev/null
 xcodegen generate --quiet
+prepare_app_test_products
 xcodebuild test "${APP_TEST_FLAGS[@]}" -quiet \
     -only-testing:MacHelperTests/SeriesHistoryChartVisibilityTests

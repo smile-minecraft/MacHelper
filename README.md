@@ -221,7 +221,7 @@ make test       # run the package tests, then the app's MacHelperTests bundle
 make install    # Release build -> /Applications/MacHelper.app, then relaunch
 ```
 
-`make test` runs `scripts/ci/run-tests.sh` (the same script CI runs): `swift test` for Swift packages, then `xcodebuild test` for `MacHelperTests` (`Tests/AppTests`) inside an inert copy of the app that opens no window and leaves your preferences alone. The script fails if `com.machelper.MacHelper` preferences change during the run, and skips that check with a warning while your own MacHelper is open. On a checkout outside the startup disk, app tests build under `~/Library/Developer/MacHelper/TestDerivedData`.
+`make test` runs `scripts/ci/run-tests.sh` (the same script CI runs): `swift test` for Swift packages, then `xcodebuild test` for `MacHelperTests` (`Tests/AppTests`) inside an inert copy of the app that opens no window and leaves your preferences alone. The script fails if `com.machelper.MacHelper` preferences change during the run, and skips that check with a warning while your own MacHelper is open. App tests build in `build/`. On a checkout outside the startup disk, only the build products (the app that gets launched) go to `~/Library/Developer/MacHelper/TestProducts`; the next test run removes the folders of checkouts that no longer exist.
 
 Day-to-day builds target `build/` without modifying `/Applications`. Quit any installed copy of MacHelper before running from `build/`, because both share settings and data. Testing root Helper changes (fan control, system cleanup) is easiest with `make install`. Run `make project` after adding or removing source files, or `make run ARGS=--demo-battery` to simulate battery readings on desktop Macs.
 
