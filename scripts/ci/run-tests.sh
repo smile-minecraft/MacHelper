@@ -13,9 +13,9 @@
 # Every failed or flaky test is listed in the job summary. Locally nothing is rerun.
 #
 # Environment:
-#   MACHELPER_TEST_DERIVED_DATA    where xcodebuild builds (default: build/, or a folder on the
-#                                  startup disk when the checkout is on another volume; see
-#                                  scripts/lib/app-tests.sh)
+#   MACHELPER_TEST_DERIVED_DATA    where xcodebuild builds (default: build/; when the checkout
+#                                  is on another volume, only the products go to the startup
+#                                  disk; see scripts/lib/app-tests.sh)
 #   MACHELPER_SOURCE_PACKAGES_DIR  optional path for xcodebuild -clonedSourcePackagesDirPath
 #
 # Arguments:
@@ -61,7 +61,10 @@ PARSER="scripts/ci/test_failures.py"
 # shellcheck source=../lib/app-tests.sh
 . scripts/lib/app-tests.sh
 DERIVED="$APP_TEST_DERIVED_DATA"
-[ "$DERIVED" = "build" ] || echo "note: the checkout is not on the startup disk; the app tests build in $DERIVED"
+PRODUCTS="${APP_TEST_PRODUCTS:-$DERIVED}"
+[ "$DERIVED" = "build" ] || echo "note: the app tests build in $DERIVED"
+[ -z "$APP_TEST_PRODUCTS" ] ||
+    echo "note: the checkout is not on the startup disk; the app test products go to $APP_TEST_PRODUCTS"
 
 mkdir -p "$RESULTS"
 LOGS="$(mktemp -d "${TMPDIR:-/tmp}/machelper-tests.XXXXXX")"
@@ -85,7 +88,7 @@ foreign_app_running() {
         path="$(ps -o comm= -p "$pid" 2>/dev/null)"
         [ -n "$path" ] || continue
         case "$path" in
-            "$ROOT"/build/*|"$DERIVED"/*|build/*|./build/*) ;;
+            "$ROOT"/build/*|"$DERIVED"/*|"$PRODUCTS"/*|build/*|./build/*) ;;
             *) return 0 ;;
         esac
     done
@@ -240,6 +243,7 @@ fi
 
 if $RUN_APP_TESTS; then
 echo "==> xcodebuild test (MacHelperTests)"
+prepare_app_test_products || echo "warning: could not prepare $APP_TEST_PRODUCTS"
 # The test bundle and any new test file reach the project only through a regenerated project.
 scripts/sparkle/fetch.sh >/dev/null || { echo "error: could not fetch Sparkle" >&2; exit 1; }
 xcodegen generate --quiet || { echo "error: xcodegen failed" >&2; exit 1; }

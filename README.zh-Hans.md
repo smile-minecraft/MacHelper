@@ -221,7 +221,7 @@ make test       # 先运行包测试，再运行 App 的 MacHelperTests
 make install    # Release 构建 -> /Applications/MacHelper.app 并重启
 ```
 
-`make test` 会运行与 CI 相同的 `scripts/ci/run-tests.sh`：先为 Swift 包运行 `swift test`，再在不会打开窗口且不改动偏好设置的静默 App 副本中运行 `MacHelperTests`（`Tests/AppTests`）的 `xcodebuild test`。如果运行期间 `com.machelper.MacHelper` 偏好设置发生变化，脚本会失败；当你自己的 MacHelper 正在打开时则会发出警告并跳过该检查。若检出目录位于启动磁盘之外，App 测试会构建在 `~/Library/Developer/MacHelper/TestDerivedData` 下。
+`make test` 会运行与 CI 相同的 `scripts/ci/run-tests.sh`：先为 Swift 包运行 `swift test`，再在不会打开窗口且不改动偏好设置的静默 App 副本中运行 `MacHelperTests`（`Tests/AppTests`）的 `xcodebuild test`。如果运行期间 `com.machelper.MacHelper` 偏好设置发生变化，脚本会失败；当你自己的 MacHelper 正在打开时则会发出警告并跳过该检查。App 测试构建在 `build/` 下。若检出目录位于启动磁盘之外，只有构建产物（实际启动的 App）会放到 `~/Library/Developer/MacHelper/TestProducts`；检出目录已不存在的文件夹，会在下次运行测试时移除。
 
 日常构建输出在 `build/` 下，不会修改 `/Applications`。从 `build/` 运行前请先退出已安装的 MacHelper，因为两者共用设置与数据。调试 root Helper 改动（风扇控制、系统清理）使用 `make install` 最方便。增删源文件后请运行 `make project`，或通过 `make run ARGS=--demo-battery` 在桌面 Mac 上模拟电池读数。
 

@@ -221,7 +221,7 @@ make test       # パッケージのテストに続き、アプリの MacHelperT
 make install    # Release ビルド -> /Applications/MacHelper.app へ配置して再起動
 ```
 
-`make test` は CI と同じ `scripts/ci/run-tests.sh` を実行します：まず Swift パッケージの `swift test` を走らせ、続いてウィンドウを開かず設定にも触れない不活性なアプリコピー内で `MacHelperTests`（`Tests/AppTests`）の `xcodebuild test` を実行します。実行中に `com.machelper.MacHelper` の環境設定が変化すると失敗し、手元の MacHelper が起動中の場合は警告を出してそのチェックをスキップします。起動ディスク外にチェックアウトしている場合、アプリテストは `~/Library/Developer/MacHelper/TestDerivedData` 配下にビルドされます。
+`make test` は CI と同じ `scripts/ci/run-tests.sh` を実行します：まず Swift パッケージの `swift test` を走らせ、続いてウィンドウを開かず設定にも触れない不活性なアプリコピー内で `MacHelperTests`（`Tests/AppTests`）の `xcodebuild test` を実行します。実行中に `com.machelper.MacHelper` の環境設定が変化すると失敗し、手元の MacHelper が起動中の場合は警告を出してそのチェックをスキップします。アプリテストは `build/` にビルドされます。起動ディスク外にチェックアウトしている場合は、ビルド成果物（実際に起動するアプリ）だけが `~/Library/Developer/MacHelper/TestProducts` に置かれ、存在しなくなったチェックアウトのフォルダは次のテスト実行時に削除されます。
 
 日々のビルドは `/Applications` を変更せず `build/` を対象にします。設定とデータを共有するため、`build/` から実行する前にインストール済みの MacHelper を終了してください。root Helper の変更（ファン制御やシステムクリーン）を試すには `make install` が最も手軽です。ソースファイルの追加・削除後は `make project` を実行し、デスクトップ Mac でバッテリー残量をシミュレートするには `make run ARGS=--demo-battery` を使用します。
 

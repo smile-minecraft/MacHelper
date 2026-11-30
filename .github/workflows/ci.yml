@@ -76,6 +76,8 @@ jobs:
         run: |
           scripts/ci/fetch-xcodegen.sh
           echo "$PWD/build/Vendor/XcodeGen/xcodegen.artifactbundle/xcodegen-2.49.0-macosx/bin" >> "$GITHUB_PATH"
+      - name: Check where the app tests build
+        run: Tests/Scripts/AppTestProductsTests.sh
       - name: Run MacHelperTests (app & animation unit tests)
         env:
           MACHELPER_SOURCE_PACKAGES_DIR: build/SourcePackages
