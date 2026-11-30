@@ -19,6 +19,13 @@ Each release's notes on GitHub come from its section here (`scripts/release.sh`)
   reads as a quiet note.
 - Connected device counts follow the tree as drawn instead of counting the Mac's internal hubs.
 
+### Docs
+- Rebuilt the README screenshots on the light **Pixel Day** theme instead of the neutral dark
+  graphite look, so the interface tour shows the app's color coding at GitHub's width. The menu bar
+  panel pages are drawn through an opaque window: their translucent backdrop used to be saved as a
+  16-bit premultiplied bitmap, which read as a black smear once GitHub composited it.
+- Added the Cable page to the interface tour in all six READMEs.
+
 ## [0.8.2]
 
 MacHelper unifies the **Disk** activity and capacity charts, turns live **Power** history into a

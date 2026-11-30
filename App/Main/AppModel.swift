@@ -108,7 +108,17 @@ final class AppModel {
     let startupModel = StartupModel()
     let healthModel = HealthModel()
     let tweaks = TweakSettingsModel()
-    let cableModel = CableModel()
+    /// The README snapshot run draws the cable page from the synthetic Mac too, so the screenshot
+    /// never shows this machine's ports, serial-adjacent vendor IDs or attached hardware.
+    let cableModel: CableModel = {
+        #if DEBUG
+        if DemoData.snapshot {
+            return CableModel(pollInterval: .seconds(3_600), useIOKitNotifications: false,
+                              reader: DemoData.cableSnapshot)
+        }
+        #endif
+        return CableModel()
+    }()
 
     /// Opt-in telemetry. Creating the client never reads anything or sends anything; only an
     /// explicit opt-in queues events, and only a configured endpoint can transmit them.

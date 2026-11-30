@@ -60,7 +60,16 @@ final class ThemeStore: @unchecked Sendable {
         if DemoData.snapshot {
             var fresh = AppearanceSettings()
             fresh.mode = .advanced
+            // The README is the shop window, so it wears a bright theme whose data colors stay
+            // apart at GitHub's width instead of the neutral graphite the app defaults to.
+            fresh.themeID = BuiltInThemes.pixelDay.id
+            fresh.surfaceMaterial = .solid
             settings = fresh
+        }
+        // Debug aid for comparing README looks: `--snapshot-theme builtin.pixel-day|builtin.soft|…`.
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot-theme"), i + 1 < CommandLine.arguments.count,
+           BuiltInThemes.all.contains(where: { $0.id == CommandLine.arguments[i + 1] }) {
+            settings.themeID = CommandLine.arguments[i + 1]
         }
         if CommandLine.arguments.contains("--snapshot-symbols") { settings.iconSet = .symbols }
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot-preset"), i + 1 < CommandLine.arguments.count {

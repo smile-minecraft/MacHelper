@@ -121,6 +121,12 @@ brew install --cask smile-minecraft/tap/machelper
   </tr>
 </table>
 
+**線材診斷**讀取每個 USB-C 與 Thunderbolt 接口、線材本身的 e-marker 規格，以及每個接口實際插著什麼；裝置依接口分組，某個接口的裝置不會出現在另一個接口底下：
+
+<p align="center">
+  <img src="docs/images/cable.png" alt="線材頁面：2 號接口接上 USB4 擴充底座與其 240 W e-marker 線材、5 號接口是底座的 USB 2 集線器與三個裝置、6 號接口的鍵盤獨立顯示在 USB 裝置樹的另一個分支，另有 Thunderbolt 裝置與一台 5K 螢幕">
+</p>
+
 ### 其他內建功能
 
 | 功能領域 | 特色說明 |

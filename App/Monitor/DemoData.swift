@@ -1,4 +1,5 @@
 import AppKit
+import Cable
 import Diagnostics
 import DiskScan
 import Foundation
@@ -330,6 +331,78 @@ extension DemoData {
             dir("Music", 0.1, [dir("Music", 0.2, [dir("Media", 3.3)])]),
             dir("Desktop", 1.1),
         ])
+    }
+
+    // MARK: Cable
+
+    /// A synthetic Mac Studio with a USB4 dock on port 2, the dock's USB 2 hub on port 5 and a
+    /// keyboard on port 6: the two ports share an internal root hub, which is exactly the case
+    /// the USB tree has to keep apart.
+    static func cableSnapshot() -> CableSnapshot {
+        let cable = CableSpec(
+            kind: .passive, vendorID: 0x2B10, productID: 0x0002,
+            speed: .usb4Gen3, current: .amps5, voltage: .volts50, eprCapable: true,
+            latency: .under10ns, termination: .vconnRequired, plug: .typeC,
+            maxWatts: 240, summary: "USB4 Gen3 cable")
+        func port(_ number: Int, connected: Bool, device: String? = nil, transports: [Transport] = [],
+                  speed: String? = nil, power: PowerContract? = nil, cable spec: CableSpec? = nil,
+                  partner: PartnerIdentity? = nil) -> PortStatus {
+            PortStatus(id: "Port-USB-C0\(number)", number: number, portType: "USB-C", connected: connected,
+                       orientation: connected ? .normal : .unknown, activeTransports: transports,
+                       negotiatedSpeed: speed, partner: partner, powerContract: power, cable: spec,
+                       deviceName: device)
+        }
+        let dockPartner = PartnerIdentity(vendorID: 0x2B10, productID: 0x1010, productName: "USB4 Dock")
+        func device(_ location: UInt64, _ name: String, vendor: String?, port: Int?, hub: Bool = false,
+                    speed: Int?, maxSpeed: Int? = nil, _ children: [USBDeviceNode] = []) -> USBDeviceNode {
+            USBDeviceNode(locationID: location, parentLocationID: nil, name: name, vendorName: vendor,
+                          vendorID: nil, productID: nil, deviceClass: hub ? 9 : nil, isHub: hub,
+                          portNumber: port, isBuiltIn: port == nil, negotiatedSpeedMbps: speed,
+                          maxSpeedMbps: maxSpeed, children: children)
+        }
+        let dockUSBSpeeds = device(0x02111100, "USB Storage", vendor: "Generic", port: 5, speed: 480)
+        let dockHub = device(0x02110000, "USB2.0 Hub", vendor: "Dockworks", port: 5, hub: true, speed: 480, [
+            device(0x02111000, "USB2.0 Hub", vendor: "Dockworks", port: 5, hub: true, speed: 480, [dockUSBSpeeds]),
+            device(0x02112000, "USB Receiver", vendor: "Northkey", port: 5, speed: 12),
+            // A 3.x reader that fell back to High Speed: the one row that earns a warning.
+            device(0x02113000, "Card Reader", vendor: "Generic", port: 5, speed: 480, maxSpeed: 5_000),
+        ])
+        let rootUSBDock = device(0x02100000, "USB2 Hub", vendor: "Apple", port: nil, hub: true, speed: 480, [
+            dockHub,
+            device(0x02120000, "USB Keyboard", vendor: "Northkey", port: 6, speed: 12),
+        ])
+        let rootUSB3 = device(0x02200000, "USB3 Gen2 Hub", vendor: "Apple", port: nil, hub: true, speed: 10_000)
+        let power = PowerState(batteryInstalled: false, externalConnected: true, systemPowerInWatts: 11.2)
+        return CableSnapshot(
+            machineModel: demoModelName,
+            ports: [
+                port(1, connected: false),
+                port(2, connected: true, device: "USB4 Dock", transports: [.cio, .usb3, .cc],
+                     speed: "40 Gbps (USB4 Gen3)", power: PowerContract(volts: 5, amps: 0.9, watts: 4.5),
+                     cable: cable, partner: dockPartner),
+                port(3, connected: false),
+                port(4, connected: false),
+                port(5, connected: true, device: "USB2.0 Hub", transports: [.usb2, .cc],
+                     speed: "480 Mbps (High Speed)", power: PowerContract(volts: 5, amps: 0.5, watts: 2.5),
+                     cable: CableSpec(kind: .absent, summary: "No e-marker")),
+                port(6, connected: true, device: "USB Keyboard", transports: [.usb2, .cc],
+                     speed: "12 Mbps (Full Speed)", power: PowerContract(volts: 5, amps: 0.25, watts: 1.25),
+                     cable: CableSpec(kind: .absent, summary: "No e-marker")),
+            ],
+            cables: [cable],
+            usbDevices: [rootUSBDock, rootUSB3],
+            thunderboltDevices: [
+                ThunderboltDevice(name: "USB4 Dock", vendorID: 0x2B10, deviceID: 0x1010, generation: 2,
+                                  cableSpeed: 3, cableGeneration: 1, portNumber: 2),
+            ],
+            displays: [
+                DisplayInfo(id: "display-2-37001", name: "Studio 5K", manufacturer: "Vendor",
+                            width: 5120, height: 2880, refreshHz: 60, pixelWidth: 5120, pixelHeight: 2880,
+                            connectionType: "USB-C", portNumber: 2, tunneled: true,
+                            linkRate: "HBR3 (8.1 Gbps × 4)"),
+            ],
+            power: power
+        )
     }
 }
 #endif

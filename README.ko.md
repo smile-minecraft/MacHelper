@@ -121,6 +121,12 @@ brew install --cask smile-minecraft/tap/machelper
   </tr>
 </table>
 
+**케이블 진단**은 모든 USB-C 및 Thunderbolt 포트, 케이블 자체의 e-marker 사양, 각 포트에 실제로 연결된 기기를 읽습니다. 기기는 포트별로 묶여 표시되며, 한 포트의 기기가 다른 포트 아래에 나타나지 않습니다:
+
+<p align="center">
+  <img src="docs/images/cable.png" alt="케이블 화면: 포트 2에는 USB4 독과 240 W e-marker 케이블, 포트 5에는 독의 USB 2 허브와 세 가지 기기, 포트 6의 키보드는 USB 장치 트리의 다른 가지에 표시되며, 그 밖에 Thunderbolt 기기와 5K 디스플레이가 있다">
+</p>
+
 ### 그 밖의 기능
 
 | 영역 | 세부 내용 |

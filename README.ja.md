@@ -121,6 +121,12 @@ brew install --cask smile-minecraft/tap/machelper
   </tr>
 </table>
 
+**ケーブル診断**はすべての USB-C / Thunderbolt ポート、ケーブル自身の e-marker 定格、各ポートに実際に接続されている機器を読み取ります。機器はポートごとにまとまり、あるポートの機器が別のポートの下に現れることはありません：
+
+<p align="center">
+  <img src="docs/images/cable.png" alt="ケーブル画面：ポート 2 には USB4 ドックと 240 W の e-marker 対応ケーブル、ポート 5 にはドックの USB 2 ハブと 3 台の機器、ポート 6 のキーボードは USB デバイスツリーの別の枝に表示され、ほかに Thunderbolt 機器と 5K ディスプレイがある">
+</p>
+
 ### その他の機能
 
 | カテゴリ | 詳細 |

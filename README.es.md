@@ -121,6 +121,12 @@ En la ventana completa, **Monitor**, **Revisión de estado** y **Análisis del d
   </tr>
 </table>
 
+**Diagnóstico de cables** lee cada puerto USB-C y Thunderbolt, los valores e-marker del propio cable y lo que hay conectado en cada puerto; los dispositivos se agrupan por puerto, así que un dispositivo de un puerto nunca aparece bajo otro:
+
+<p align="center">
+  <img src="docs/images/cable.png" alt="Vista Cable: el puerto 2 con una base USB4 y su cable e-marker de 240 W, el puerto 5 con el concentrador USB 2 de la base y tres dispositivos, el teclado del puerto 6 en su propia rama del árbol de dispositivos USB, además de un dispositivo Thunderbolt y una pantalla 5K">
+</p>
+
 ### Qué más incluye
 
 | Área | Detalles |
