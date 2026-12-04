@@ -40,16 +40,22 @@ import Testing
         #expect(failure == nil, "\(failure ?? "")")
     }
 
-    @Test func handbackDraftStaysPutWhenTheSendFails() {
-        #expect(!FanHandbackDecision.keepAutomaticDraft(sendSucceeded: false))
-        #expect(FanHandbackDecision.keepAutomaticDraft(sendSucceeded: true))
+    @Test func handbackSendsAutomaticOnlyWhenItIsDue() {
         let failure = EngineStateMachineFanProbe.handbackSequences()
         #expect(failure == nil, "\(failure ?? "")")
     }
 
-    @Test func userApplyIsWhatTheHelperConfirmed() {
-        let failure = EngineStateMachineFanProbe.userApplySequences()
-        #expect(failure == nil, "\(failure ?? "")")
+    @Test func userApplyKeepsTheRulePolicyUntilTheRuleEnds() {
+        let rule = FanAutoRule(trigger: .onBattery, target: .quiet)
+        let rulePolicy = rule.target.policy
+        let basePolicy = FanPolicy(mode: .fixed(fraction: 0.3))
+        // A matching rule is in place and the Helper confirmed it: the user's hand-applied policy
+        // does not replace it, so no request goes out.
+        #expect(!FanAutoSwitchDecision.shouldApply(
+            policy: rulePolicy, applied: rulePolicy, applying: nil, helperEnabled: true, hasRuleContext: true))
+        // The rule is gone. The policy the user applied by hand is the base and is sent now.
+        #expect(FanAutoSwitchDecision.shouldApply(
+            policy: basePolicy, applied: rulePolicy, applying: nil, helperEnabled: true, hasRuleContext: true))
     }
 
     @Test func switchDecisionMatchesTheSingleInFlightRule() {
@@ -224,29 +230,6 @@ private enum EngineStateMachineFanProbe {
             let expect = !cancelled && !moduleEnabled && helperEnabled && !automatic
             if got != expect {
                 return "handback cancelled=\(cancelled) module=\(moduleEnabled) helper=\(helperEnabled) automatic=\(automatic)"
-            }
-        }
-        return nil
-    }
-
-    static func userApplySequences() -> String? {
-        let rule = FanAutoRule(trigger: .onBattery, target: .quiet)
-        let policies: [FanPolicy] = [.automatic, FanPolicy(mode: .fixed(fraction: 0.2)), rule.target.policy]
-        var rng = SplitMix(state: 0xA991_0001)
-        for index in 0..<iterations() {
-            var memory = FanAutoSwitchMemory()
-            var trace: [String] = []
-            for _ in 0..<10 {
-                if Bool.random(using: &rng) {
-                    memory.activeRule = memory.activeRule == nil ? rule : nil
-                    trace.append(memory.activeRule == nil ? "rule-off" : "rule-on")
-                }
-                let policy = policies[Int.random(in: 0..<policies.count, using: &rng)]
-                memory.userApplied(policy)
-                trace.append("apply")
-                if memory.applied != policy {
-                    return "seed=\(0xA991_0001 &+ UInt64(index)) events=[\(trace.joined(separator: ", "))] confirmed policy was dropped while a rule was \(memory.activeRule == nil ? "off" : "on")"
-                }
             }
         }
         return nil

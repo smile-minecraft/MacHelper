@@ -138,9 +138,4 @@ public enum FanHandbackDecision {
     public static func shouldSendAutomatic(cancelled: Bool, moduleEnabled: Bool, helperEnabled: Bool, policyIsAutomatic: Bool) -> Bool {
         !cancelled && !moduleEnabled && helperEnabled && !policyIsAutomatic
     }
-
-    /// The draft shows system control only after the Helper has accepted the hand-back.
-    public static func keepAutomaticDraft(sendSucceeded: Bool) -> Bool {
-        sendSucceeded
-    }
 }

@@ -104,9 +104,7 @@ final class FanControlModel {
             ) else { return }
             // Leave the draft alone until the Helper accepts. A failed send must not claim the
             // fans are back on system control while the previous policy is still running.
-            if FanHandbackDecision.keepAutomaticDraft(sendSucceeded: await send(.automatic, recordsUserChoice: false)) {
-                mode = .automatic
-            }
+            if await send(.automatic, recordsUserChoice: false) { mode = .automatic }
         } catch {
             message = "\(error)"
         }
