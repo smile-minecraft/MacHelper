@@ -134,6 +134,10 @@ final class LiveSeries {
         let cutoff = date.addingTimeInterval(-window)
         while let first = ring.first, first.date < cutoff { ring.removeFirst() }
     }
+
+    func suffix(_ maxCount: Int) -> [ChartPoint] { ring.suffix(maxCount) }
+
+    func maxValue() -> Double? { ring.maxValue() }
 }
 
 /// Fixed-capacity ring of chart points. Appending is O(1) and never shifts or copies
@@ -167,6 +171,26 @@ private struct ChartRingBuffer {
 
     var first: ChartPoint? { count > 0 ? storage[head] : nil }
 
+    /// The newest `maxCount` points in chronological order, read directly from the ring.
+    func suffix(_ maxCount: Int) -> [ChartPoint] {
+        guard count > 0, maxCount > 0 else { return [] }
+        let taken = min(maxCount, count)
+        return (0..<taken).compactMap { offset in
+            storage[(head + count - taken + offset) % storage.count]
+        }
+    }
+
+    /// The largest value in the ring, without materialising the ordered array.
+    func maxValue() -> Double? {
+        guard count > 0 else { return nil }
+        var maximum: Double?
+        for offset in 0..<count {
+            guard let point = storage[(head + offset) % storage.count] else { continue }
+            if maximum == nil || point.value > maximum! { maximum = point.value }
+        }
+        return maximum
+    }
+
     var ordered: [ChartPoint] {
         (0..<count).compactMap { storage[(head + $0) % storage.count] }
     }
@@ -179,6 +203,17 @@ struct LiveHistory {
     subscript(key: SeriesKey) -> [ChartPoint]? {
         guard let points = series[key]?.points, !points.isEmpty else { return nil }
         return points
+    }
+
+    /// The newest points without copying the whole ring through `subscript`.
+    func suffix(_ key: SeriesKey, maxCount: Int) -> [ChartPoint] {
+        guard maxCount > 0 else { return [] }
+        return series[key]?.suffix(maxCount) ?? []
+    }
+
+    /// The largest value in the series without materialising every point.
+    func maxValue(_ key: SeriesKey) -> Double? {
+        series[key]?.maxValue()
     }
 }
 
