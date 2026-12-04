@@ -45357,6 +45357,60 @@
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "允许控制 Finder" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "允許控制 Finder" } }
       }
+    },
+    "Will be removed with Homebrew (%@)": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Se eliminará con Homebrew (%@)" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Homebrew で削除します (%@)" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Homebrew로 제거합니다 (%@)" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "将通过 Homebrew 移除 (%@)" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "將透過 Homebrew 移除 (%@)" } }
+      }
+    },
+    "Remove with Homebrew": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Eliminar con Homebrew" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Homebrew で削除" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Homebrew로 제거" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "通过 Homebrew 移除" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "透過 Homebrew 移除" } }
+      }
+    },
+    "Homebrew removal failed: %@": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "La eliminación con Homebrew falló: %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Homebrew での削除に失敗しました: %@" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Homebrew 제거 실패: %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Homebrew 移除失败：%@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Homebrew 移除失敗：%@" } }
+      }
+    },
+    "Remove without Homebrew": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Eliminar sin Homebrew" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Homebrew を使わずに削除" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Homebrew 없이 제거" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不使用 Homebrew 移除" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不使用 Homebrew 移除" } }
+      }
+    },
+    "Homebrew will uninstall cask %@.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Homebrew desinstalará el cask %@." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Homebrew が cask %@ をアンインストールします。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Homebrew가 cask %@을(를) 제거합니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Homebrew 将卸载 cask %@。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Homebrew 將解除安裝 cask %@。" } }
+      }
+    },
+    "Homebrew will also remove the leftovers listed by the cask (--zap).": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Homebrew también eliminará los restos que enumera el cask (--zap)." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Homebrew は cask が列挙する残り物も削除します（--zap）。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Homebrew가 cask에 나열된 잔여 항목도 제거합니다(--zap)." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Homebrew 也会移除 cask 列出的残留项目（--zap）。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Homebrew 也會移除 cask 列出的殘留項目（--zap）。" } }
+      }
     }
   },
   "version": "1.0"

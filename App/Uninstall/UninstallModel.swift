@@ -40,6 +40,8 @@ final class UninstallModel {
             planGeneration += 1
             let generation = planGeneration
             message = nil
+            homebrewCask = nil
+            homebrewFailure = nil
             plan = nil
             guard let app = selectedApp else {
                 loadingPlan = false
@@ -51,6 +53,10 @@ final class UninstallModel {
     }
     private(set) var plan: UninstallPlan?
     private(set) var loadingPlan = false
+    /// The cask that installed the selected app, when Homebrew manages it.
+    private(set) var homebrewCask: HomebrewCask?
+    /// The last Homebrew removal error, kept so the page can offer a normal removal instead.
+    private(set) var homebrewFailure: String?
     var includeUserData = false { didSet { applyUserDataChoice() } }
     private(set) var message: String?
     /// System-level leftovers to move with the Helper. Starts with the ones named after the bundle ID.
@@ -59,17 +65,36 @@ final class UninstallModel {
 
     private(set) var orphans: [UninstallItem]?
     private(set) var loadingOrphans = false
+    @ObservationIgnored private let homebrew: HomebrewCaskClient
+    @ObservationIgnored private let executor: @Sendable (UninstallPlan, HomebrewCaskClient?, Bool) throws -> CleanReport
 
     init(
         installedAppsLoader: @escaping @Sendable () -> [InstalledApp] = { AppUninstaller.installedApps() },
         planLoader: @escaping @Sendable (InstalledApp, Bool, [InstalledApp]) -> UninstallPlan = { app, includeUserData, others in
             AppUninstaller.plan(for: app, includeUserData: includeUserData, otherApps: others)
         },
-        helperStatusProvider: @escaping @MainActor () -> Bool = { HelperClient.shared.status == .enabled }
+        helperStatusProvider: @escaping @MainActor () -> Bool = { HelperClient.shared.status == .enabled },
+        homebrew: HomebrewCaskClient = .system,
+        executor: @escaping @Sendable (UninstallPlan, HomebrewCaskClient?, Bool) throws -> CleanReport = { plan, homebrew, zap in
+            // NSWorkspace.recycle moves the bundle like Finder does, asking for an administrator
+            // password when the app is owned by root (App Store apps).
+            try AppUninstaller.execute(plan, dryRun: false, removeBundle: { url in
+                let sem = DispatchSemaphore(value: 0)
+                let box = ErrorBox()
+                NSWorkspace.shared.recycle([url]) { _, error in
+                    box.error = error
+                    sem.signal()
+                }
+                sem.wait()
+                if let error = box.error { throw error }
+            }, homebrew: homebrew, zap: zap)
+        }
     ) {
         self.installedAppsLoader = installedAppsLoader
         self.planLoader = planLoader
         self.helperStatusProvider = helperStatusProvider
+        self.homebrew = homebrew
+        self.executor = executor
     }
 
     var selectedApp: InstalledApp? { apps.first { $0.id == selectedAppID } }
@@ -162,6 +187,7 @@ final class UninstallModel {
 
     private func loadPlan() async {
         message = nil
+        homebrewFailure = nil
         planGeneration += 1
         let generation = planGeneration
         guard let app = selectedApp else {
@@ -177,13 +203,15 @@ final class UninstallModel {
         let others = apps
         let withData = includeUserData
         let loader = planLoader
-        let p = await Task.detached(priority: .userInitiated) {
-            loader(app, withData, others)
+        let homebrew = self.homebrew
+        let (p, cask) = await Task.detached(priority: .userInitiated) {
+            (loader(app, withData, others), homebrew.managedCask(forAppAt: app.path))
         }.value
         // Only the newest request owns the plan and the spinner: an older one finishing late would
         // otherwise leave the page spinning for good (or show another app's leftovers).
         guard planGeneration == generation, selectedAppID == app.id else { return }
         plan = p
+        homebrewCask = cask
         helperEnabled = helperStatusProvider()
         systemSelection = helperEnabled ? Set(p.systemItems.filter { Self.isStrongSystemMatch($0, bundleID: app.bundleID) }) : []
         loadingPlan = false
@@ -240,26 +268,24 @@ final class UninstallModel {
         await loadPlan()
     }
 
-    func uninstall() async {
+    func uninstall(useHomebrew: Bool = true) async {
         guard let plan else { return }
+        let client = useHomebrew ? homebrew : nil
+        homebrewFailure = nil
         let report: CleanReport
         do {
-            report = try await Task.detached(priority: .userInitiated) {
-                // NSWorkspace.recycle moves the bundle like Finder does, asking for an administrator
-                // password when the app is owned by root (App Store apps).
-                try AppUninstaller.execute(plan, dryRun: false, removeBundle: { url in
-                    let sem = DispatchSemaphore(value: 0)
-                    let box = ErrorBox()
-                    NSWorkspace.shared.recycle([url]) { _, error in
-                        box.error = error
-                        sem.signal()
-                    }
-                    sem.wait()
-                    if let error = box.error { throw error }
-                })
+            report = try await Task.detached(priority: .userInitiated) { [executor, includeUserData] in
+                try executor(plan, client, includeUserData)
             }.value
         } catch {
-            message = "\(error)"
+            let text = "\(error)"
+            // A cask that failed leaves the app and its leftovers untouched. Keep the plan so the
+            // page can offer the normal removal the user already had.
+            if useHomebrew, homebrewCask != nil {
+                homebrewFailure = String(localized: "Homebrew removal failed: \(text)")
+            } else {
+                message = text
+            }
             return
         }
         var failed = report.items.filter { $0.result == .failed || $0.result == .skipped }.map { $0.message ?? $0.path }
@@ -289,6 +315,11 @@ final class UninstallModel {
             self.plan = nil
             await loadApps(forceRefresh: true)
         }
+    }
+
+    /// The fallback offered after a Homebrew failure: the same plan, without asking Homebrew again.
+    func removeWithoutHomebrew() async {
+        await uninstall(useHomebrew: false)
     }
 
     func removeSelectedOrphans() async {
