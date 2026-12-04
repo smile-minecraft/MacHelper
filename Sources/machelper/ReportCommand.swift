@@ -71,9 +71,24 @@ struct Report: ParsableCommand {
         let netSampler = NetworkSampler()
         let powerSampler = PowerSampler(smc: smc)
 
-        // Rates need two readings; one short gap is enough and keeps the whole report fast.
+        // Rates need two readings. SMC key discovery and the purgeable-space lookup do not
+        // depend on that second reading, so they run during the gap instead of after it.
         _ = cpuSampler.sample(); _ = diskSampler.sample(); _ = netSampler.sample(); _ = powerSampler?.sample()
+        let keyBox = ResultBox<[FourCC]>()
+        let purgeBox = ResultBox<Double>()
+        let overlap = DispatchGroup()
+        overlap.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            keyBox.value = smc.map { SMCTemperatures.discoverKeys($0) } ?? []
+            overlap.leave()
+        }
+        overlap.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            if let bytes = Self.purgeableBytes() { purgeBox.value = bytes }
+            overlap.leave()
+        }
         Thread.sleep(forTimeInterval: 0.25)
+        overlap.wait()
 
         let memory = MemorySampler.sample()
         let cores = cpuSampler.coreKinds
@@ -103,13 +118,13 @@ struct Report: ParsableCommand {
             input.diskReadBytesPerSecond = disk.readBytesPerSecond
             input.diskWriteBytesPerSecond = disk.writeBytesPerSecond
         }
-        input.diskPurgeableBytes = Self.purgeableBytes()
+        input.diskPurgeableBytes = purgeBox.value
         let net = netSampler.sample()
         input.networkInBytesPerSecond = net?.inBytesPerSecond
         input.networkOutBytesPerSecond = net?.outBytesPerSecond
         // Same merge rule as the app and the background recorder: HID first, and the SMC keys
         // (the only source on Intel Macs) fill in what HID does not report.
-        let temperatureKeys = smc.map { SMCTemperatures.discoverKeys($0) } ?? []
+        let temperatureKeys = keyBox.value ?? []
         let temperatures = TemperatureSources.readings(hid: HIDTemperatureSensors(), smc: smc,
                                                        smcKeys: temperatureKeys) ?? []
         input.hottestCelsius = temperatures.map(\.celsius).max()
