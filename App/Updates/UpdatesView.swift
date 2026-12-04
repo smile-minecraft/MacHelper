@@ -19,7 +19,14 @@ struct UpdatesView: View {
             .padding(.horizontal, 28).padding(.vertical, 22)
             .frame(maxWidth: 1000).frame(maxWidth: .infinity)
             // The list, notices and results fade in as Homebrew answers instead of popping in.
-            .animatesStates(model.phase)
+            // One animation on the container that is always there; the transitions live on the
+            // blocks that come and go.
+            .animatesStateChanges(UpdatesStateChanges(
+                phase: model.phase,
+                failure: model.failure,
+                detailNotice: model.detailNotice,
+                caskCount: model.casks.count,
+                doneTokens: doneTokens))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !model.casks.isEmpty {
@@ -38,6 +45,14 @@ struct UpdatesView: View {
         } message: {
             Text(confirmMessage)
         }
+    }
+
+    /// Apps this session updated that are no longer listed as outdated.
+    private var doneTokens: [String] {
+        model.results.values
+            .filter { r in r.ok && !model.casks.contains { $0.token == r.token } }
+            .map(\.token)
+            .sorted()
     }
 
     /// Checking again and updating the selection, with the same enablement as the page's buttons.
@@ -86,7 +101,6 @@ struct UpdatesView: View {
                 }
             }
             .transition(Motion.stateSwap)
-            .animatesStateChanges(model.failure == nil)
             if model.lastChecked != nil || model.failure == nil {
                 summary
             } else if model.showsFreshnessWithoutSummary {
@@ -112,7 +126,6 @@ struct UpdatesView: View {
                 }
             }
             .transition(Motion.stateSwap)
-            .animatesStateChanges(model.detailNotice == nil)
             Group {
                 if !model.casks.isEmpty {
                     VStack(spacing: 0) {
@@ -125,16 +138,13 @@ struct UpdatesView: View {
                 }
             }
             .transition(Motion.stateSwap)
-            .animatesStateChanges(model.casks.isEmpty)
-            let done = model.results.values.filter { r in r.ok && !model.casks.contains { $0.token == r.token } }.map(\.token).sorted()
             Group {
-                if !done.isEmpty {
-                    Label("Updated: \(done.joined(separator: ", "))", systemImage: "checkmark.circle")
+                if !doneTokens.isEmpty {
+                    Label("Updated: \(doneTokens.joined(separator: ", "))", systemImage: "checkmark.circle")
                         .font(.mhCallout).foregroundStyle(Palette.textMuted)
                 }
             }
             .transition(Motion.stateSwap)
-            .animatesStateChanges(done.isEmpty)
             Text("Updates run brew upgrade --cask for each app, one at a time, and are recorded in the operation history. Apps that are open are quit first and reopened afterwards.")
                 .font(.mhCaption).foregroundStyle(Palette.textFaint).fixedSize(horizontal: false, vertical: true)
         }
@@ -328,7 +338,6 @@ private struct CaskRow: View {
                 }
             }
             .transition(Motion.stateSwap)
-            .animatesStateChanges(cask.needsAdmin || result?.neededPassword == true)
             Group {
                 if let r = result, !r.ok, !r.output.isEmpty {
                     DisclosureGroup("What Homebrew said", isExpanded: $showOutput) {
@@ -339,11 +348,14 @@ private struct CaskRow: View {
                 }
             }
             .transition(Motion.stateSwap)
-            .animatesStateChanges(result.map { !$0.ok && !$0.output.isEmpty } ?? false)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .opacity(model.canUpdate(cask) ? 1 : 0.75)
         .animation(Motion.hover, value: model.canUpdate(cask))
+        // The row's own block that is always there owns the animation for the two rows below it.
+        .animatesStateChanges(CaskRowStateChanges(
+            needsPassword: cask.needsAdmin || result?.neededPassword == true,
+            hasOutput: result.map { !$0.ok && !$0.output.isEmpty } ?? false))
     }
 
     @ViewBuilder private func status(_ result: HomebrewUpdates.UpgradeOutcome?) -> some View {
@@ -359,4 +371,19 @@ private struct CaskRow: View {
             .padding(.horizontal, 5).padding(.vertical, 1)
             .overlay(SurfaceShape.capsule.stroke(Palette.hairline))
     }
+}
+
+/// Everything on this page that makes a conditional block appear or disappear.
+private struct UpdatesStateChanges: Equatable {
+    var phase: UpdatesModel.Phase
+    var failure: String?
+    var detailNotice: UpdatesModel.DetailNotice?
+    var caskCount: Int
+    var doneTokens: [String]
+}
+
+/// The two conditional rows under an app in the update list.
+private struct CaskRowStateChanges: Equatable {
+    var needsPassword: Bool
+    var hasOutput: Bool
 }

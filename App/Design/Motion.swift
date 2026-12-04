@@ -75,10 +75,12 @@ enum Motion {
     }
 
     /// The main window's page replacement: the old page leaves at once, the new one slides in
-    /// already opaque, so no frame shows an empty detail column.
-    static var pageSwitch: Animation { pageSwitch(reduced: reduced) }
-    static func pageSwitch(reduced: Bool) -> Animation {
-        reduced ? .easeOut(duration: 0.15) : .smooth(duration: 0.32)
+    /// already opaque, so no frame shows an empty detail column. With Reduce Motion the switch is a
+    /// hard cut: a short fade here would still read as movement across two whole pages, and the
+    /// page is already fully opaque on its first frame.
+    static var pageSwitch: Animation? { pageSwitch(reduced: reduced) }
+    static func pageSwitch(reduced: Bool) -> Animation? {
+        reduced ? nil : .smooth(duration: 0.32)
     }
 
     /// A repeating placeholder shimmer. Callers pass Reduce Motion through so it stops when the

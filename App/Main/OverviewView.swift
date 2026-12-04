@@ -599,6 +599,12 @@ struct PixelButtonStyle: ButtonStyle {
         let configuration: Configuration
         let color: Color
         @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        /// The 3 pt block: the shadow peeks out below at rest, and the label drops into it when
+        /// pressed. With Reduce Motion neither moves — the press is then a colour-only state.
+        private var shadowOffset: CGFloat { reduceMotion || configuration.isPressed ? 0 : 3 }
+        private var labelOffset: CGFloat { reduceMotion ? 0 : (configuration.isPressed ? 3 : 0) }
 
         var body: some View {
             let shape = SurfaceShape(cornerRadius: 6)
@@ -606,8 +612,8 @@ struct PixelButtonStyle: ButtonStyle {
                 .foregroundStyle(color.isDarkForeground(in: colorScheme) ? Color.white : Color.black)
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(shape.fill(color))
-                .background(shape.fill(Color.black.opacity(0.35)).offset(y: configuration.isPressed ? 0 : 3))
-                .offset(y: configuration.isPressed ? 3 : 0)
+                .background(shape.fill(Color.black.opacity(0.35)).offset(y: shadowOffset))
+                .offset(y: labelOffset)
                 .animation(Motion.pixelPress, value: configuration.isPressed)
         }
     }

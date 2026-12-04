@@ -43,7 +43,6 @@ struct AutoCleanView: View {
                     }
                 }
                 .transition(Motion.stateSwap)
-                .animatesStateChanges(model.scheduleMigrationError)
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Toggle("Clean expired temporary files", isOn: Binding(get: { model.tempClean },
@@ -108,14 +107,12 @@ struct AutoCleanView: View {
                 }
             }
             .transition(Motion.stateSwap)
-            .animatesStateChanges(model.enabled && model.agentStatus == .requiresApproval)
             Group {
                 if let m = model.message {
                     Text(m).font(.mhCaption).foregroundStyle(Palette.textMuted)
                 }
             }
             .transition(Motion.stateSwap)
-            .animatesStateChanges(model.message)
 
             HStack {
                 Text("You can also run it from the command line: machelper autoclean --now").font(.mhCaption).foregroundStyle(Palette.textFaint).textSelection(.enabled)
@@ -127,6 +124,19 @@ struct AutoCleanView: View {
         }
         .padding(20)
         .frame(width: 520)
+        // One animation on the container that is always there: the transitions above are on the
+        // blocks that come and go, so they run even though those blocks are rebuilt from scratch.
+        .animatesStateChanges(AutoCleanStateChanges(
+            scheduleError: model.scheduleMigrationError,
+            needsLoginItemsApproval: model.enabled && model.agentStatus == .requiresApproval,
+            message: model.message))
         .onAppear { model.refresh() }
     }
+}
+
+/// Everything on this page that makes a conditional block appear or disappear.
+private struct AutoCleanStateChanges: Equatable {
+    var scheduleError: String?
+    var needsLoginItemsApproval: Bool
+    var message: String?
 }
