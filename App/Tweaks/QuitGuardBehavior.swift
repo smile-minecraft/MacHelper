@@ -79,12 +79,23 @@ final class QuitGuardBehavior: @unchecked Sendable {
     private var machine = QuitGuardMachine()
     private let ownBundleID = Bundle.main.bundleIdentifier ?? "com.machelper.MacHelper"
     private let timerQueue = DispatchQueue(label: "MacHelper.quit-guard", qos: .userInteractive)
+    /// The copy of the key-down a new hold has to repost. Injected so a test can make the copy fail:
+    /// the tap's event is only valid during the callback, so there is no other moment to take it.
+    private let copyEvent: (CGEvent) -> CGEvent?
+
+    init(copyEvent: @escaping (CGEvent) -> CGEvent? = { $0.copy() }) {
+        self.copyEvent = copyEvent
+    }
 
     func configure(enabled: Bool, settings: TweakSettings, frontmostBundleID: String?) {
         let config = QuitGuardMachine.Config(enabled: enabled, settings: settings,
                                              frontmostBundleID: frontmostBundleID,
                                              ownBundleID: ownBundleID)
-        lock.withLock { machine.configure(config) }
+        lock.withLock {
+            machine.configure(config)
+            // A press the new configuration drops will never be reposted, so its copy goes with it.
+            if machine.holding == nil { postedEvents.removeAll() }
+        }
     }
 
     /// A pending press belongs to the app that was in front when ⌘Q went down; switching apps
@@ -98,7 +109,11 @@ final class QuitGuardBehavior: @unchecked Sendable {
     }
 
     func reset() {
-        lock.withLock { _ = machine.handle(.reset, at: Date()) }
+        lock.withLock {
+            _ = machine.handle(.reset, at: Date())
+            // Reset drops every pending press, and none of them will be reposted.
+            if machine.holding == nil { postedEvents.removeAll() }
+        }
     }
 
     /// Nil: not a guarded event, let the next behaviour look at it.
@@ -118,6 +133,7 @@ final class QuitGuardBehavior: @unchecked Sendable {
         }
         let (output, startedHold) = lock.withLock { () -> (QuitGuardMachine.Output, UInt64?) in
             let wasHolding = machine.holding != nil
+            let beforePress = machine
             let output = machine.handle(input, at: Date())
             guard let holding = machine.holding else {
                 // A press the machine dropped (let go too early, another app came in front, the
@@ -128,9 +144,16 @@ final class QuitGuardBehavior: @unchecked Sendable {
             // A hold that just started needs its timer and a copy of the down it must repost; a
             // second down while the first is still held keeps the first copy. The tap's event is
             // only valid during the callback, so the copy happens here, and the token makes a late
-            // timer harmless.
+            // timer harmless. Without a copy there is nothing to repost when the hold completes, so
+            // the press is not held at all: the machine goes back to how it was and the app gets the
+            // shortcut, instead of the tap swallowing a quit that could never happen.
             guard !wasHolding, case .keyDown = input else { return (output, nil) }
-            if let copy = event.copy() { postedEvents[holding.token] = copy }
+            guard let copy = copyEvent(event) else {
+                machine = beforePress
+                postedEvents.removeAll()
+                return (.pass, nil)
+            }
+            postedEvents[holding.token] = copy
             return (output, holding.token)
         }
         if let token = startedHold {
@@ -164,6 +187,10 @@ final class QuitGuardBehavior: @unchecked Sendable {
     /// one exists: a hold that ends without a repost takes its copy with it.
     /// Guarded by `lock`.
     private var postedEvents: [UInt64: CGEvent] = [:]
+
+    /// How many swallowed presses are waiting to be reposted. Exposed so the invariant "a pending
+    /// press always has its copy" can be tested without posting a real ⌘Q.
+    var pendingHoldCount: Int { lock.withLock { postedEvents.count } }
 
     private func report(_ output: QuitGuardMachine.Output) {
         switch output {
