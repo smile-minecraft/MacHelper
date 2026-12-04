@@ -90,6 +90,19 @@
       ]
     },
     {
+      "id": "browser.zen",
+      "title": "Zen cache",
+      "description": "Zen’s web and startup caches. Profiles, tabs, bookmarks and extensions are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/zen/*"
+      ],
+      "skipIfRunning": [
+        "app.zen-browser.zen"
+      ]
+    },
+    {
       "id": "browser.arc-service-worker",
       "title": "Arc service worker caches",
       "description": "Offline caches that websites store through service workers. Sites download them again; pages that work offline need a connection the first time.",

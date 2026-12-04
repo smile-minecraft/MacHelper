@@ -2,6 +2,128 @@
   "schemaVersion": 1,
   "rules": [
     {
+      "id": "apple.siri-suggestions",
+      "title": "Siri suggestions cache",
+      "description": "The index macOS builds for Siri suggestions and Spotlight lookups. It is rebuilt in the background; until it has learned again, suggestions stay less personal.",
+      "category": "caches",
+      "risk": "medium",
+      "paths": [
+        "~/Library/Suggestions/*"
+      ],
+      "minAgeDays": 1,
+      "selectedByDefault": false
+    },
+    {
+      "id": "apple.wallpaper-caches",
+      "title": "Wallpaper caches and temporary files",
+      "description": "Caches of the wallpaper agent and leftover temporary files of the aerial wallpaper extension. The wallpapers you chose and the previews in System Settings are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches/*",
+        "~/Library/Containers/com.apple.wallpaper.extension.aerials/Data/tmp/*"
+      ],
+      "minAgeDays": 1,
+      "needsFullDiskAccess": true
+    },
+    {
+      "id": "apple.media-analysis",
+      "title": "Media analysis cache and temporary files",
+      "description": "Caches mediaanalysisd builds while scanning photos and videos for people, pets and scenes. Rebuilt in the background, which can take hours and uses power for a while. Your photos and videos are not touched.",
+      "category": "caches",
+      "risk": "medium",
+      "paths": [
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/*",
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/tmp/*"
+      ],
+      "minAgeDays": 1,
+      "selectedByDefault": false,
+      "needsFullDiskAccess": true
+    },
+    {
+      "id": "apple.geod-temp",
+      "title": "Maps location temporary files",
+      "description": "Temporary files of geod, the location service behind Maps. Saved places, routes and downloaded maps are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.apple.geod/Data/tmp/*"
+      ],
+      "minAgeDays": 1,
+      "needsFullDiskAccess": true
+    },
+    {
+      "id": "apple.help-cache",
+      "title": "macOS Help cache",
+      "description": "The index and cached pages behind the Help menu and Help Viewer. Rebuilt the first time you open an app’s help again.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/com.apple.helpd/*"
+      ],
+      "minAgeDays": 1
+    },
+    {
+      "id": "apple.media-services",
+      "title": "Apple Media Services cache",
+      "description": "Store responses the App Store, Music and other Apple apps keep for a while, plus temporary files of their store extension. Downloaded again when needed; purchases and downloads are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/com.apple.AppleMediaServices/*",
+        "~/Library/Containers/com.apple.AppleMediaServicesUI.UtilityExtension/Data/tmp/*"
+      ],
+      "minAgeDays": 1,
+      "needsFullDiskAccess": true
+    },
+    {
+      "id": "apple.parsecd",
+      "title": "Spotlight and Siri search cache",
+      "description": "Search results parsecd keeps for Spotlight, Safari suggestions and Siri. Rebuilt as you search.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/com.apple.parsecd/*"
+      ],
+      "minAgeDays": 1
+    },
+    {
+      "id": "apple.python",
+      "title": "Apple Python cache",
+      "description": "Bytecode cached by the Python that comes with the developer tools. Python writes it again the next time a script runs.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/com.apple.python/*"
+      ],
+      "minAgeDays": 1
+    },
+    {
+      "id": "app-support.caches",
+      "title": "App caches in Application Support",
+      "description": "Scratch folders that browser-based apps keep in Application Support: code, GPU, shader and finished crash-report caches. Settings, accounts, extensions and documents are not affected, and Apple’s own folders are left alone. An app may need a restart after its cache is removed.",
+      "category": "caches",
+      "risk": "medium",
+      "paths": [
+        "~/Library/Application Support/*/Code Cache",
+        "~/Library/Application Support/*/GPUCache",
+        "~/Library/Application Support/*/DawnCache",
+        "~/Library/Application Support/*/GrShaderCache",
+        "~/Library/Application Support/*/GraphiteDawnCache",
+        "~/Library/Application Support/*/DawnGraphiteCache",
+        "~/Library/Application Support/*/DawnWebGPUCache",
+        "~/Library/Application Support/*/Crashpad/completed"
+      ],
+      "exclude": [
+        "~/Library/Application Support/com.apple.*/*",
+        "~/Library/Application Support/com.apple.*/*/*",
+        "~/Library/Application Support/MacHelper/*",
+        "~/Library/Application Support/com.machelper.*/*"
+      ],
+      "minAgeDays": 7,
+      "selectedByDefault": false
+    },
+    {
       "id": "user.caches",
       "title": "App caches",
       "description": "Each app’s cache folder, rebuilt by the app when needed. Caches of Apple system components are not included.",
