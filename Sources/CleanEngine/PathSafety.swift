@@ -21,6 +21,10 @@ public struct PathSafety: Sendable {
     public let allowedRoots: [String]
     /// Items must be at least this many components below their allowed root.
     public let minimumDepth: Int
+    /// Per-scan memo of parent symlink resolution. A scan checks thousands of paths that share a
+    /// handful of parents; `resolvingSymlinksInPath` is a chain of syscalls, so repeating it for
+    /// every file is the single largest cost in the rule loop. The memo lives only for one scan.
+    var resolutionCache: ParentResolutionCache?
 
     static let systemPaths = ["/System", "/usr", "/bin", "/sbin", "/Applications", "/Library", "/private", "/etc",
                               "/var", "/opt", "/cores", "/Volumes"]
@@ -45,6 +49,15 @@ public struct PathSafety: Sendable {
         self.whitelist = whitelist.map(expandTilde)
         self.allowedRoots = allowedRoots.map(Self.normalize)
         self.minimumDepth = minimumDepth
+        self.resolutionCache = nil
+    }
+
+    /// A copy that remembers parent symlink resolutions for the duration of one scan.
+    /// Checks keep the same verdicts; only repeated `realpath`-like lookups are skipped.
+    public func withResolutionCache() -> PathSafety {
+        var copy = self
+        copy.resolutionCache = ParentResolutionCache()
+        return copy
     }
 
     /// For declarative cleaning rules: home folder only, personal folders protected.
@@ -75,7 +88,7 @@ public struct PathSafety: Sendable {
     }
 
     public func check(_ path: String) -> SafetyVerdict {
-        let p = Self.resolveParent(path)
+        let p = Self.resolveParent(path, cache: resolutionCache)
         for pattern in whitelist where fnmatch(pattern, p, 0) == 0 || p.hasPrefix(pattern.hasSuffix("/") ? pattern : pattern + "/") {
             return .whitelisted(pattern)
         }
@@ -91,14 +104,49 @@ public struct PathSafety: Sendable {
     public static func loadWhitelist() -> [String] { CleanExclusions().entries() }
 
     /// Resolves symlinks in the parent directory only; the last component stays as-is.
-    static func resolveParent(_ path: String) -> String {
-        let url = URL(fileURLWithPath: expandTilde(path)).standardizedFileURL
-        let parent = url.deletingLastPathComponent().resolvingSymlinksInPath().path
-        return normalize(parent == "/" ? "/" + url.lastPathComponent : parent + "/" + url.lastPathComponent)
+    static func resolveParent(_ path: String) -> String { resolveParent(path, cache: nil) }
+
+    static func resolveParent(_ path: String, cache: ParentResolutionCache?) -> String {
+        let expanded = expandTilde(path)
+        // Scan paths are already absolute and free of "."/".." components. Standardizing them again
+        // through URL is pure overhead, so take the literal route when the shape is safe.
+        if expanded.hasPrefix("/"), expanded.count > 1, !expanded.contains("//"),
+           !expanded.contains("/./"), !expanded.contains("/../"),
+           !expanded.hasSuffix("/"), !expanded.hasSuffix("/."), !expanded.hasSuffix("/.."),
+           let slash = expanded.lastIndex(of: "/") {
+            let last = String(expanded[expanded.index(after: slash)...])
+            let parentPath = slash == expanded.startIndex ? "/" : String(expanded[..<slash])
+            let parent = resolved(parentPath, cache: cache)
+            return normalizeAlias(parent == "/" ? "/" + last : parent + "/" + last)
+        }
+
+        let url = URL(fileURLWithPath: expanded).standardizedFileURL
+        let parentURL = url.deletingLastPathComponent()
+        let parent = resolved(parentURL.path, cache: cache)
+        // `resolvingSymlinksInPath` already normalized the parent; only the alias rewrite and the
+        // root join remain, so the full `normalize` would re-standardize every candidate URL.
+        return normalizeAlias(parent == "/" ? "/" + url.lastPathComponent : parent + "/" + url.lastPathComponent)
+    }
+
+    /// The symlink-resolved, normalized form of a parent directory, memoized per scan when asked.
+    private static func resolved(_ parent: String, cache: ParentResolutionCache?) -> String {
+        if let cache {
+            return cache.resolve(parent) { URL(fileURLWithPath: parent).resolvingSymlinksInPath().path }
+        }
+        return URL(fileURLWithPath: parent).resolvingSymlinksInPath().path
     }
 
     static func normalize(_ path: String) -> String {
-        var p = URL(fileURLWithPath: expandTilde(path)).standardizedFileURL.path
+        let expanded = expandTilde(path)
+        // Glob output and rule paths are absolute and already free of dot components. Avoid the
+        // URL round-trip for them; fall back to standardizing anything with a risky shape.
+        if expanded.hasPrefix("/"), !expanded.contains("//"),
+           !expanded.contains("/./"), !expanded.contains("/../") {
+            var p = expanded
+            while p.count > 1 && p.hasSuffix("/") { p.removeLast() }
+            return normalizeAlias(p)
+        }
+        var p = URL(fileURLWithPath: expanded).standardizedFileURL.path
         p = normalizeAlias(p)
         while p.count > 1 && p.hasSuffix("/") { p.removeLast() }
         return p
@@ -119,6 +167,27 @@ public func expandTilde(_ path: String) -> String {
     if path == "~" { return MacHelperPaths.home.path }
     if path.hasPrefix("~/") { return MacHelperPaths.home.path + path.dropFirst(1) }
     return path
+}
+
+/// Parent symlink resolutions reused within one scan. Paths are checked thousands of times but
+/// share a small set of parent directories, and `resolvingSymlinksInPath` is several syscalls.
+final class ParentResolutionCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var resolved: [String: String] = [:]
+
+    func resolve(_ parent: String, _ compute: () -> String) -> String {
+        lock.lock()
+        if let cached = resolved[parent] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+        let value = compute()
+        lock.lock()
+        resolved[parent] = value
+        lock.unlock()
+        return value
+    }
 }
 
 /// Expands a glob (`*`, `?`, `[...]` per component). Never follows the final component's symlink.
