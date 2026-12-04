@@ -1,4 +1,5 @@
 import Foundation
+import Telemetry
 import Testing
 @testable import Cable
 
@@ -9,15 +10,24 @@ import Testing
 /// slide forward into the cable-VDO field.
 @Suite struct MonitorStateMachineCableVDOTests {
     @Test func wireIndexSurvivesUndecodableVDOs() {
-        let root = MonitorStateMachineCableHarness.rootSeed()
-        var rng = MonitorStateMachineCableHarness.SplitMix64(state: root)
-        for _ in 0..<MonitorStateMachineCableHarness.iterations(40) {
+        let support = MonitorStateMachinePropertySupport.self
+        let root = support.rootSeed()
+        var rng = support.SplitMix64(seed: root)
+        for _ in 0..<support.iterations(40) {
             let sampleSeed = rng.next()
-            var local = MonitorStateMachineCableHarness.SplitMix64(state: sampleSeed)
+            var local = support.SplitMix64(seed: sampleSeed)
             let plan = MonitorStateMachineCablePlan.random(using: &local)
             guard let failure = plan.failure() else { continue }
-            let shrunk = MonitorStateMachineCableHarness.shrink(plan) { $0.failure() != nil }
-            Issue.record("seed \(sampleSeed) root \(root) \(shrunk) :: \(failure)")
+            let shrunk = support.shrink(plan,
+                                        elementCount: { _ in 5 },
+                                        failingWithout: { candidate, index in
+                                            guard candidate.short[index] else { return nil }
+                                            var copy = candidate
+                                            copy.short[index] = false
+                                            return copy
+                                        },
+                                        fails: { $0.failure() != nil })
+            Issue.record("seed \(sampleSeed) root \(root) \(shrunk) :: \(shrunk.failure() ?? failure)")
             return
         }
     }
@@ -36,7 +46,7 @@ private struct MonitorStateMachineCablePlan: Equatable, CustomStringConvertible 
         "active=\(active) short=\(short) cableSpeed=\(cableSpeed) cableCurrent=\(cableCurrent) fillerSpeed=\(fillerSpeed) celsius=\(operatingCelsius)"
     }
 
-    static func random(using rng: inout MonitorStateMachineCableHarness.SplitMix64) -> Self {
+    static func random(using rng: inout MonitorStateMachinePropertySupport.SplitMix64) -> Self {
         var short = (0..<5).map { _ in rng.next() % 3 == 0 }
         if !short[0] && !short[1] && !short[2] && !short[3] {
             short[Int(rng.next() % 3)] = true
@@ -115,52 +125,5 @@ private struct MonitorStateMachineCablePlan: Equatable, CustomStringConvertible 
         case 2: .amps5
         default: .unknown
         }
-    }
-}
-
-private enum MonitorStateMachineCableHarness {
-    struct SplitMix64: RandomNumberGenerator {
-        var state: UInt64
-        mutating func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
-    }
-
-    static func iterations(_ fallback: Int) -> Int {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_ITERATIONS"],
-           let value = Int(raw), value > 0 {
-            return value
-        }
-        return fallback
-    }
-
-    static func rootSeed() -> UInt64 {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_SEED"],
-           let value = UInt64(raw) {
-            return value
-        }
-        return 0x4D4F4E5354415445
-    }
-
-    static func shrink(_ plan: MonitorStateMachineCablePlan, fails: (MonitorStateMachineCablePlan) -> Bool) -> MonitorStateMachineCablePlan {
-        var current = plan
-        var progressed = true
-        while progressed {
-            progressed = false
-            for index in current.short.indices where current.short[index] {
-                var candidate = current
-                candidate.short[index] = false
-                if fails(candidate) {
-                    current = candidate
-                    progressed = true
-                    break
-                }
-            }
-        }
-        return current
     }
 }

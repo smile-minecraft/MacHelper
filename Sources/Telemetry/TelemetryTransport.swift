@@ -110,6 +110,10 @@ public struct RetryingTelemetryTransport<Base: TelemetryTransport>: TelemetryTra
             do {
                 try await base.send(envelope)
                 return
+            } catch let urlError as URLError where urlError.code == .cancelled {
+                // URLSession reports a cancelled request as a URLError, not as a CancellationError.
+                // Retrying it would put a cancelled batch back on the wire.
+                throw CancellationError()
             } catch is CancellationError {
                 // Cancellation is not a transport failure: never retry it, and never swallow it.
                 throw CancellationError()

@@ -1,34 +1,35 @@
 import Foundation
+import Telemetry
 import Testing
 @testable import Telemetry
 
 /// Consent, bounded buffer, and retry/cancellation state of the telemetry client.
 @Suite struct MonitorStateMachineTelemetryTests {
     @Test func cancellationStopsFurtherSends() async {
-        let root = MonitorStateMachineTelemetryHarness.rootSeed()
-        var rng = MonitorStateMachineTelemetryHarness.SplitMix64(state: root)
-        for _ in 0..<MonitorStateMachineTelemetryHarness.iterations(20) {
+        let support = MonitorStateMachinePropertySupport.self
+        let root = support.rootSeed()
+        var rng = support.SplitMix64(seed: root)
+        for _ in 0..<support.iterations(20) {
             let sampleSeed = rng.next()
-            var local = MonitorStateMachineTelemetryHarness.SplitMix64(state: sampleSeed)
+            var local = support.SplitMix64(seed: sampleSeed)
             let plan = MonitorStateMachineCancelPlan.random(using: &local)
-            let outcome = await plan.run()
-            guard let failure = outcome else { continue }
+            guard let failure = await plan.run() else { continue }
             Issue.record("seed \(sampleSeed) root \(root) \(plan) :: \(failure)")
             return
         }
     }
 
     @Test func retryBudgetMatchesThePolicy() async {
-        let root = MonitorStateMachineTelemetryHarness.rootSeed()
-        var rng = MonitorStateMachineTelemetryHarness.SplitMix64(state: root)
-        for _ in 0..<MonitorStateMachineTelemetryHarness.iterations(20) {
+        let support = MonitorStateMachinePropertySupport.self
+        let root = support.rootSeed()
+        var rng = support.SplitMix64(seed: root)
+        for _ in 0..<support.iterations(20) {
             let sampleSeed = rng.next()
-            var local = MonitorStateMachineTelemetryHarness.SplitMix64(state: sampleSeed)
+            var local = support.SplitMix64(seed: sampleSeed)
             let failures = Int(local.next() % 6)
             let delays = Int(local.next() % 5)
             let rejected = local.next() % 4 == 0
-            let transport = MonitorStateMachineScriptTransport(failuresBeforeSuccess: failures,
-                                                               rejected: rejected)
+            let transport = MonitorStateMachineScriptTransport(failuresBeforeSuccess: failures, rejected: rejected)
             let retry = RetryingTelemetryTransport(
                 base: transport,
                 policy: TelemetryRetryPolicy(delays: Array(repeating: .milliseconds(1), count: delays)),
@@ -64,66 +65,118 @@ import Testing
     }
 
     @Test func consentBufferAndFlush() async {
-        let root = MonitorStateMachineTelemetryHarness.rootSeed()
-        var rng = MonitorStateMachineTelemetryHarness.SplitMix64(state: root)
-        for _ in 0..<MonitorStateMachineTelemetryHarness.iterations(25) {
+        let support = MonitorStateMachinePropertySupport.self
+        let root = support.rootSeed()
+        var rng = support.SplitMix64(seed: root)
+        for _ in 0..<support.iterations(25) {
             let sampleSeed = rng.next()
-            var local = MonitorStateMachineTelemetryHarness.SplitMix64(state: sampleSeed)
+            var local = support.SplitMix64(seed: sampleSeed)
             let events = (0..<Int(8 + local.next() % 12)).map { _ in MonitorStateMachineClientEvent.random(using: &local) }
-            if let failure = await MonitorStateMachineTelemetryHarness.runClient(events, limit: 3, seed: sampleSeed) {
-                let shrunk = await MonitorStateMachineTelemetryHarness.shrink(events) { candidate in
-                    await MonitorStateMachineTelemetryHarness.runClient(candidate, limit: 3, seed: sampleSeed) != nil
-                }
-                Issue.record("seed \(sampleSeed) root \(root) \(shrunk) :: \(failure)")
-                return
+            guard let failure = await MonitorStateMachineTelemetryHarness.runClient(events, limit: 3, seed: sampleSeed) else {
+                continue
             }
+            let shrunk = await MonitorStateMachineTelemetryHarness.shrink(events) {
+                await MonitorStateMachineTelemetryHarness.runClient($0, limit: 3, seed: sampleSeed) != nil
+            }
+            let replayed = await MonitorStateMachineTelemetryHarness.runClient(shrunk, limit: 3, seed: sampleSeed)
+            Issue.record("seed \(sampleSeed) root \(root) \(shrunk) :: \(replayed ?? failure)")
+            return
         }
+    }
+
+    @Test func theBufferDropsTheOldestEventFirst() async {
+        let suite = "machelper.monitor-state-machine.fifo"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TelemetryPreferences(suiteName: suite, infoDictionary: [:])
+        let transport = MonitorStateMachineFailSwitch()
+        let client = TelemetryClient(preferences: preferences, transport: transport, bufferLimit: 3)
+        await client.setEnabled(true)
+        await client.stopPeriodicFlush()
+        for value in 1...5 {
+            await client.recordAppLaunch(coldStartMsBucket: value)
+        }
+        #expect(await client.bufferedEventCount == 3)
+        await client.flush()
+        let batches = await transport.batches
+        #expect(batches.count == 1)
+        #expect(batches.first == ["3", "4", "5"],
+                "the ring buffer keeps the newest events in order")
+    }
+
+    @Test func periodicFlushSendsBufferedEventsAndStops() async throws {
+        let suite = "machelper.monitor-state-machine.periodic"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = TelemetryPreferences(suiteName: suite, infoDictionary: [:])
+        let transport = MonitorStateMachineFailSwitch()
+        let client = TelemetryClient(preferences: preferences, transport: transport, bufferLimit: 10)
+        // Opting in starts the launch cadence; replace it with a fast one for the test.
+        await client.setEnabled(true)
+        await client.stopPeriodicFlush()
+        await client.recordAppLaunch(coldStartMsBucket: 1)
+        await client.recordAppLaunch(coldStartMsBucket: 2)
+        await client.startPeriodicFlush(interval: .milliseconds(1))
+        try await MonitorStateMachineTelemetryHarness.waitFor { await transport.count >= 1 }
+        #expect(await client.bufferedEventCount == 0)
+        let sent = await transport.count
+        await client.stopPeriodicFlush()
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(await transport.count == sent, "a stopped periodic flush must not send again")
     }
 }
 
+private enum MonitorStateMachineCancelPoint: CaseIterable {
+    /// The task is already cancelled when the first attempt would start.
+    case beforeSend
+    /// The transport itself is cancelled, which URLSession reports as `URLError(.cancelled)`.
+    case duringSend
+    /// The first attempt fails transiently and the task is cancelled during the delay.
+    case duringSleep
+}
+
 private struct MonitorStateMachineCancelPlan: Equatable, CustomStringConvertible {
-    var preCancel: Bool
+    var point: MonitorStateMachineCancelPoint
     var delayCount: Int
-    var cancelOnSleep: Bool
 
-    var description: String { "preCancel=\(preCancel) delays=\(delayCount) cancelOnSleep=\(cancelOnSleep)" }
+    var description: String { "point=\(point) delays=\(delayCount)" }
 
-    static func random(using rng: inout MonitorStateMachineTelemetryHarness.SplitMix64) -> Self {
-        let preCancel = rng.next() % 2 == 0
-        return Self(preCancel: preCancel,
-                    delayCount: preCancel ? Int(rng.next() % 4) : 1 + Int(rng.next() % 4),
-                    cancelOnSleep: true)
+    static func random(using rng: inout MonitorStateMachinePropertySupport.SplitMix64) -> Self {
+        let points = MonitorStateMachineCancelPoint.allCases
+        let point = points[Int(rng.next() % UInt64(points.count))]
+        return Self(point: point, delayCount: 1 + Int(rng.next() % 4))
     }
 
     func run() async -> String? {
-        let transport = MonitorStateMachineScriptTransport(failuresBeforeSuccess: 99, rejected: false)
+        let transport = MonitorStateMachineScriptTransport(failuresBeforeSuccess: 99,
+                                                           rejected: false,
+                                                           cancelInsideSend: point == .duringSend)
         let retry = RetryingTelemetryTransport(
             base: transport,
             policy: TelemetryRetryPolicy(delays: Array(repeating: .milliseconds(1), count: delayCount)),
             sleep: { _ in
-                if self.cancelOnSleep {
+                if self.point == .duringSleep {
                     withUnsafeCurrentTask { $0?.cancel() }
                 }
             })
         let task = Task {
-            if preCancel {
+            if point == .beforeSend {
                 withUnsafeCurrentTask { $0?.cancel() }
             }
             try await retry.send(MonitorStateMachineTelemetryHarness.envelope())
         }
         let result = await task.result
         let sends = await transport.sends
-        if preCancel {
-            guard sends == 0 else { return "cancelled task still sent \(sends) time(s)" }
-            guard case .failure(let error) = result, error is CancellationError else {
-                return "pre-cancel result \(result)"
-            }
-            return nil
+        switch point {
+        case .beforeSend:
+            guard sends == 0 else { return "a cancelled task still sent \(sends) time(s)" }
+        case .duringSend, .duringSleep:
+            guard sends == 1 else { return "cancellation still sent \(sends) time(s)" }
         }
-        guard delayCount > 0, cancelOnSleep else { return nil }
-        guard sends == 1 else { return "sleep cancellation still sent \(sends) time(s)" }
         guard case .failure(let error) = result, error is CancellationError else {
-            return "post-sleep result \(result)"
+            return "cancellation surfaced as \(result)"
         }
         return nil
     }
@@ -150,7 +203,7 @@ private enum MonitorStateMachineClientEvent: Equatable, CustomStringConvertible 
         }
     }
 
-    static func random(using rng: inout MonitorStateMachineTelemetryHarness.SplitMix64) -> Self {
+    static func random(using rng: inout MonitorStateMachinePropertySupport.SplitMix64) -> Self {
         switch rng.next() % 7 {
         case 0: .enable
         case 1: .disable
@@ -167,61 +220,52 @@ private actor MonitorStateMachineScriptTransport: TelemetryTransport {
     private(set) var sends = 0
     private let failuresBeforeSuccess: Int
     private let rejected: Bool
+    private let cancelInsideSend: Bool
 
-    init(failuresBeforeSuccess: Int, rejected: Bool) {
+    init(failuresBeforeSuccess: Int, rejected: Bool, cancelInsideSend: Bool = false) {
         self.failuresBeforeSuccess = failuresBeforeSuccess
         self.rejected = rejected
+        self.cancelInsideSend = cancelInsideSend
     }
 
     func send(_ envelope: TelemetryEnvelope) async throws {
         sends += 1
         if rejected { throw TelemetryTransportError.rejectedStatus(400) }
+        if cancelInsideSend {
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw URLError(.cancelled)
+        }
         if sends <= failuresBeforeSuccess { throw MockTransportError.transient }
     }
 }
 
 private actor MonitorStateMachineFailSwitch: TelemetryTransport {
     private var fail = false
+    /// The `cold_start_ms` of every event in each batch, in wire order.
     private(set) var batches: [[String]] = []
+
+    var count: Int { batches.count }
 
     func setFail(_ fail: Bool) { self.fail = fail }
 
     func send(_ envelope: TelemetryEnvelope) async throws {
-        batches.append(envelope.events.map(\.name))
+        batches.append(envelope.events.compactMap { $0.properties["cold_start_ms"] })
         if fail { throw MockTransportError.transient }
     }
 }
 
 private enum MonitorStateMachineTelemetryHarness {
-    struct SplitMix64: RandomNumberGenerator {
-        var state: UInt64
-        mutating func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
-    }
-
-    static func iterations(_ fallback: Int) -> Int {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_ITERATIONS"],
-           let value = Int(raw), value > 0 {
-            return value
-        }
-        return fallback
-    }
-
-    static func rootSeed() -> UInt64 {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_SEED"],
-           let value = UInt64(raw) {
-            return value
-        }
-        return 0x4D4F4E5354415445
-    }
-
     static func envelope() -> TelemetryEnvelope {
         TelemetryEnvelope(installId: "monitor-state-machine", events: [])
+    }
+
+    static func waitFor(timeout: TimeInterval = 3, _ condition: () async -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        throw MonitorStateMachineTimeout()
     }
 
     static func runClient(_ events: [MonitorStateMachineClientEvent], limit: Int, seed: UInt64) async -> String? {
@@ -234,7 +278,6 @@ private enum MonitorStateMachineTelemetryHarness {
         let client = TelemetryClient(preferences: preferences, transport: transport, bufferLimit: limit)
         var enabled = false
         var buffered = 0
-        var periodic = false
 
         for event in events {
             switch event {
@@ -245,7 +288,6 @@ private enum MonitorStateMachineTelemetryHarness {
                 await client.setEnabled(false)
                 enabled = false
                 buffered = 0
-                periodic = false
             case .record:
                 await client.recordAppLaunch(coldStartMsBucket: 10)
                 if enabled {
@@ -254,9 +296,9 @@ private enum MonitorStateMachineTelemetryHarness {
                 }
             case .flushOK:
                 await transport.setFail(false)
-                let before = await transport.batches.count
+                let before = await transport.count
                 await client.flush()
-                let after = await transport.batches.count
+                let after = await transport.count
                 if enabled && buffered > 0 {
                     if after != before + 1 { return "successful flush did not send" }
                     buffered = 0
@@ -265,21 +307,19 @@ private enum MonitorStateMachineTelemetryHarness {
                 }
             case .flushFail:
                 await transport.setFail(true)
-                let before = await transport.batches.count
+                let before = await transport.count
                 await client.flush()
-                let after = await transport.batches.count
+                let after = await transport.count
                 if enabled && buffered > 0 {
                     if after != before + 1 { return "failed flush did not attempt a send" }
                     buffered = 0
                 } else if after != before {
                     return "failed flush sent an empty or disabled buffer"
                 }
-            case .startPeriodic:
-                await client.startPeriodicFlush(interval: .seconds(60))
-                periodic = enabled || periodic
-            case .stopPeriodic:
-                await client.stopPeriodicFlush()
-                periodic = false
+            case .startPeriodic, .stopPeriodic:
+                // The periodic cadence is asserted by its own test: the random sequence cannot
+                // observe a background flush without waiting on wall-clock time.
+                break
             }
             let actual = await client.bufferedEventCount
             if actual != buffered { return "buffer \(actual) != \(buffered) after \(event)" }
@@ -289,26 +329,30 @@ private enum MonitorStateMachineTelemetryHarness {
             }
         }
         await client.stopPeriodicFlush()
-        _ = periodic
         return nil
     }
 
     static func shrink(_ events: [MonitorStateMachineClientEvent],
                        fails: ([MonitorStateMachineClientEvent]) async -> Bool) async -> [MonitorStateMachineClientEvent] {
         var current = events
-        var index = 0
-        while index < current.count {
-            var trial = current
-            trial.remove(at: index)
-            let failed = await fails(trial)
-            if !trial.isEmpty && failed {
-                current = trial
-            } else {
-                index += 1
+        var progressed = true
+        while progressed {
+            progressed = false
+            var index = 0
+            while index < current.count {
+                var trial = current
+                trial.remove(at: index)
+                let failed = await fails(trial)
+                if !trial.isEmpty && failed {
+                    current = trial
+                    progressed = true
+                } else {
+                    index += 1
+                }
             }
         }
         return current
     }
 }
 
-
+private struct MonitorStateMachineTimeout: Error {}

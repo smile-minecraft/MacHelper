@@ -1,36 +1,59 @@
 import Foundation
 import SettingsPortability
+import Telemetry
 import Testing
 
 /// Export / import state machine: version gate, duplicate section identity, conflict detection,
 /// and all-or-nothing apply.
 @Suite struct MonitorStateMachineSettingsTransferTests {
     @Test func duplicateSectionIDsKeepTheLastSnapshot() throws {
-        let root = MonitorStateMachineSettingsHarness.rootSeed()
-        var rng = MonitorStateMachineSettingsHarness.SplitMix64(state: root)
-        for _ in 0..<MonitorStateMachineSettingsHarness.iterations(25) {
+        let support = MonitorStateMachinePropertySupport.self
+        let root = support.rootSeed()
+        var rng = support.SplitMix64(seed: root)
+        for _ in 0..<support.iterations(25) {
             let sampleSeed = rng.next()
-            var local = MonitorStateMachineSettingsHarness.SplitMix64(state: sampleSeed)
+            var local = support.SplitMix64(seed: sampleSeed)
             let plan = MonitorStateMachineExportPlan.random(using: &local)
-            print("MONITOR_STATE_MACHINE export seed \(sampleSeed) \(plan)")
             guard let failure = try plan.failure() else { continue }
-            Issue.record("seed \(sampleSeed) root \(root) \(plan) :: \(failure)")
+            let shrunk = try support.shrink(plan,
+                                            elementCount: { $0.ids.count },
+                                            failingWithout: { candidate, index in
+                                                guard candidate.ids.count > 1 else { return nil }
+                                                var copy = candidate
+                                                copy.ids.remove(at: index)
+                                                if !copy.ids.contains(copy.selected) { copy.selected = copy.ids[0] }
+                                                return copy
+                                            },
+                                            fails: { try $0.failure() != nil })
+            Issue.record("seed \(sampleSeed) root \(root) \(shrunk) :: \(try shrunk.failure() ?? failure)")
             return
         }
     }
 
     @Test func importVersionsConflictsAndPartialFailure() throws {
-        let root = MonitorStateMachineSettingsHarness.rootSeed()
-        var rng = MonitorStateMachineSettingsHarness.SplitMix64(state: root)
-        for _ in 0..<MonitorStateMachineSettingsHarness.iterations(30) {
+        let support = MonitorStateMachinePropertySupport.self
+        let root = support.rootSeed()
+        var rng = support.SplitMix64(seed: root)
+        for _ in 0..<support.iterations(30) {
             let sampleSeed = rng.next()
-            var local = MonitorStateMachineSettingsHarness.SplitMix64(state: sampleSeed)
+            var local = support.SplitMix64(seed: sampleSeed)
             let plan = MonitorStateMachineImportPlan.random(using: &local)
-            if let failure = try plan.failure() {
-                let shrunk = try MonitorStateMachineSettingsHarness.shrink(plan) { try $0.failure() != nil }
-                Issue.record("seed \(sampleSeed) root \(root) \(shrunk) :: \(failure)")
-                return
-            }
+            guard let failure = try plan.failure() else { continue }
+            let shrunk = try support.shrink(plan,
+                                            elementCount: { $0.rows.count },
+                                            failingWithout: { candidate, index in
+                                                guard candidate.rows.count > 1 else { return nil }
+                                                var copy = candidate
+                                                copy.rows.remove(at: index)
+                                                if let failingID = copy.failingID,
+                                                   !copy.rows.contains(where: { $0.id == failingID }) {
+                                                    copy.failingID = nil
+                                                }
+                                                return copy
+                                            },
+                                            fails: { try $0.failure() != nil })
+            Issue.record("seed \(sampleSeed) root \(root) \(shrunk) :: \(try shrunk.failure() ?? failure)")
+            return
         }
     }
 }
@@ -41,7 +64,7 @@ private struct MonitorStateMachineExportPlan: Equatable, CustomStringConvertible
 
     var description: String { "ids=\(ids) selected=\(selected)" }
 
-    static func random(using rng: inout MonitorStateMachineSettingsHarness.SplitMix64) -> Self {
+    static func random(using rng: inout MonitorStateMachinePropertySupport.SplitMix64) -> Self {
         let pool = ["monitor", "alerts", "fans"]
         var ids = [pool[Int(rng.next() % UInt64(pool.count))]]
         let extra = Int(rng.next() % 4)
@@ -99,7 +122,7 @@ private struct MonitorStateMachineImportPlan: Equatable, CustomStringConvertible
         return "schema=\(schemaVersion) fail=\(failingID ?? "-") [\(rendered)]"
     }
 
-    static func random(using rng: inout MonitorStateMachineSettingsHarness.SplitMix64) -> Self {
+    static func random(using rng: inout MonitorStateMachinePropertySupport.SplitMix64) -> Self {
         let versions = [0, 1, 2, 9]
         let schema = versions[Int(rng.next() % UInt64(versions.count))]
         let count = 1 + Int(rng.next() % 3)
@@ -239,48 +262,3 @@ private final class MonitorStateMachineMemorySection: SettingsSection, Equatable
 }
 
 private enum MonitorStateMachineSettingsError: Error { case expected }
-
-private enum MonitorStateMachineSettingsHarness {
-    struct SplitMix64: RandomNumberGenerator {
-        var state: UInt64
-        mutating func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
-    }
-
-    static func iterations(_ fallback: Int) -> Int {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_ITERATIONS"],
-           let value = Int(raw), value > 0 {
-            return value
-        }
-        return fallback
-    }
-
-    static func rootSeed() -> UInt64 {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_SEED"],
-           let value = UInt64(raw) {
-            return value
-        }
-        return 0x4D4F4E5354415445
-    }
-
-    static func shrink(_ plan: MonitorStateMachineImportPlan,
-                       fails: (MonitorStateMachineImportPlan) throws -> Bool) throws -> MonitorStateMachineImportPlan {
-        var current = plan
-        if current.rows.count > 1 {
-            for index in current.rows.indices.reversed() {
-                var candidate = current
-                candidate.rows.remove(at: index)
-                if candidate.failingID != nil && !candidate.rows.contains(where: { $0.id == candidate.failingID }) {
-                    candidate.failingID = nil
-                }
-                if try fails(candidate) { current = candidate }
-            }
-        }
-        return current
-    }
-}
