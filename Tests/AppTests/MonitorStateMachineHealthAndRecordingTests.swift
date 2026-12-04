@@ -17,8 +17,7 @@ struct MonitorStateMachineHealthAndRecordingTests {
 
     @Test func aDemoReportIsNotReplacedByTheLoadPath() async {
         let model = HealthModel()
-        let report = HealthReport(swapUsedBytes: 1, uptimeSeconds: 2, diskFreeBytes: 3, diskTotalBytes: 4,
-                                  activeBackgroundItems: 5)
+        let report = DemoData.healthReport(now: now)
         model.showDemo(report: report,
                        diskPoints: [DiskSpacePoint(time: now, free: 1, total: 2)],
                        security: [SecurityCheck(id: "gatekeeper", state: .on)])
@@ -54,7 +53,7 @@ struct MonitorStateMachineHealthAndRecordingTests {
             let sampleSeed = rng.next()
             var local = MonitorStateMachineHarness.SplitMix64(state: sampleSeed)
             let intent = local.next() % 2 == 0
-            let service = BackgroundRecordingStep.services[Int(local.next() % UInt64(BackgroundRecordingStep.services.count)]
+            let service = BackgroundRecordingStep.services[Int(local.next() % UInt64(BackgroundRecordingStep.services.count))]
             let hasHeartbeat = local.next() % 2 == 0
             let heartbeatAge = Double(local.next() % 400)
             let heartbeat = hasHeartbeat
@@ -117,10 +116,9 @@ struct MonitorStateMachineHealthAndRecordingTests {
                 Issue.record("seed \(sampleSeed) offset \(offset) charge \(reading.charge) outside the cycle")
                 return
             }
-            if let watts = reading.watts {
-                if charging && watts <= 0 { Issue.record("seed \(sampleSeed) charging at \(watts) W"); return }
-                if !charging && watts >= 0 { Issue.record("seed \(sampleSeed) discharging at \(watts) W"); return }
-            }
+            let watts = reading.watts
+            if charging && watts <= 0 { Issue.record("seed \(sampleSeed) charging at \(watts) W"); return }
+            if !charging && watts >= 0 { Issue.record("seed \(sampleSeed) discharging at \(watts) W"); return }
         }
     }
 }

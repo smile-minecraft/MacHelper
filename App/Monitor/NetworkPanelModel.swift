@@ -16,7 +16,14 @@ final class NetworkPanelModel {
     @ObservationIgnored private let detailsSampler = NetworkDetailsSampler()
     @ObservationIgnored private let trafficSampler = ProcessNetworkSampler()
 
-    init() {}
+    init() {
+        #if DEBUG
+        wifiSample = nil
+        detailsSample = nil
+        trafficSample = nil
+        sleep = nil
+        #endif
+    }
 
     #if DEBUG
     // Test seams. The samplers and the delay are injected so the panel state machine can be driven

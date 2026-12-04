@@ -61,7 +61,7 @@ final class AlertCenter {
             .flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) } ?? AlertSettings()
     }
 
-    func check(cpuCelsius: Double?, memory: MemoryReading?, disk: DiskReading?, now: Date = Date()) {
+    func check(cpuCelsius: Double?, memory: MemoryReading? = nil, disk: DiskReading? = nil, now: Date = Date()) {
         let s = settings
         if s.temperatureEnabled {
             if let t = cpuCelsius {

@@ -41,11 +41,11 @@ struct MonitorStateMachineAlertCenterTests {
         center.settings.temperatureCelsius = 95
         let start = Date(timeIntervalSince1970: 1_700_000_000)
 
-        center.check(cpuCelsius: 94.9, now: start)
+        center.check(cpuCelsius: 94.9, now: start.addingTimeInterval(-1))
         #expect(recorder.count == 0, "below the threshold never notifies")
 
-        center.check(cpuCelsius: 100, now: start.addingTimeInterval(60))
-        #expect(recorder.count == 0, "one minute above the threshold is not enough")
+        center.check(cpuCelsius: 100, now: start)
+        #expect(recorder.count == 0, "the first hot sample only starts the window")
 
         center.check(cpuCelsius: 100, now: start.addingTimeInterval(119))
         #expect(recorder.count == 0, "119 seconds is not enough")
@@ -112,7 +112,7 @@ struct MonitorStateMachineAlertCenterTests {
         center.settings.temperatureCelsius = 90
         center.check(cpuCelsius: 100, now: start.addingTimeInterval(120))
         #expect(recorder.count == 0, "a changed threshold starts a fresh window")
-        center.check(cpuCelsius: 100, now: start.addingTimeInterval(119 + 120))
+        center.check(cpuCelsius: 100, now: start.addingTimeInterval(120 + 120))
         #expect(recorder.count == 1)
     }
 

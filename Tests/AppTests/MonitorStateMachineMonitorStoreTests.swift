@@ -18,9 +18,13 @@ struct MonitorStateMachineMonitorStoreTests {
         print("MONITOR_STATE_MACHINE duplicate-pid sequence [42, 42, 7]")
 
         // The sampler can report the same pid twice when a process ends between two reads. The
-        // previous-list index lookup keys by pid, so a duplicate must not trap the app.
+        // previous-list index lookup keys by pid, so the second pass over a duplicated list is
+        // what traps the app.
         store.testing_stabilizeProcesses(ProcessSnapshot(byCPU: [duplicate, alsoSame, other],
                                                          byMemory: [duplicate, other],
+                                                         hiddenCount: 0))
+        store.testing_stabilizeProcesses(ProcessSnapshot(byCPU: [other, duplicate],
+                                                         byMemory: [other, duplicate],
                                                          hiddenCount: 0))
 
         let byCPU = store.processes?.byCPU ?? []
@@ -35,6 +39,7 @@ struct MonitorStateMachineMonitorStoreTests {
             GPUProcessUsage(pid: 42, name: "first", path: nil, gpu: 0.5),
             GPUProcessUsage(pid: 42, name: "second", path: nil, gpu: 0.3),
         ])
+        store.testing_stabilizeGPUProcesses([GPUProcessUsage(pid: 42, name: "first", path: nil, gpu: 0.5)])
         #expect((store.gpuProcesses?.count ?? 0) <= 10)
     }
 
