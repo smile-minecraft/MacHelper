@@ -239,7 +239,8 @@ public final class MetricsHistory: Sendable {
             // SQLite walks the whole table in time order and filters out the other series.
             // `availableSeries` also becomes an index-only scan grouped by series.
             try db.create(index: "series_sample_series_time", on: "series_sample",
-                          expressions: [Column("series"), Column("time")])
+                          expressions: [Column("series"), Column("time")],
+                          options: [.ifNotExists])
         }
         return m
     }
@@ -251,6 +252,13 @@ public final class MetricsHistory: Sendable {
     private func executeBatched(_ db: Database, statementPrefix: String,
                                 conflictSuffix: String = "", parameterCount: Int,
                                 rows: [[any DatabaseValueConvertible]]) throws {
+        // The statement shape is fixed by `parameterCount`; a row with a different number of
+        // values would bind the wrong columns. Both are programmer errors rather than runtime
+        // conditions, so they trap instead of throwing.
+        precondition(parameterCount > 0)
+        for row in rows {
+            precondition(row.count == parameterCount)
+        }
         guard !rows.isEmpty else { return }
         let pattern = "(" + Array(repeating: "?", count: parameterCount).joined(separator: ", ") + ")"
         let batchSize = max(1, 900 / parameterCount)

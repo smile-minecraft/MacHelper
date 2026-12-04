@@ -3,9 +3,9 @@ import GRDB
 @testable import Storage
 
 /// Shared fixtures for the history performance tests: a fixed clock, a seedable random
-/// generator, a scratch directory inside the worktree, and a deterministic 30-day database.
-/// Nothing here asserts or changes production behavior; every helper stays inside this
-/// `HistoryPerf` namespace.
+/// generator, a scratch directory in the system temporary directory, and a deterministic
+/// 30-day database. Nothing here asserts or changes production behavior; every helper stays
+/// inside this `HistoryPerf` namespace.
 enum HistoryPerf {
     /// A whole minute and whole hour, so bucket arithmetic in the tests has no remainder.
     static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -55,20 +55,19 @@ enum HistoryPerf {
         }
     }
 
-    /// Scratch space for the benchmark database. The dispatch requires test artifacts to stay
-    /// in the ignored `tmp/` of the worktree; the A/B script can override the directory.
+    /// Scratch space for the benchmark database. The default is a unique directory under the
+    /// system temporary directory, so a test run never writes inside the checkout and two runs
+    /// never share a database. The A/B script can still point a run at a fixed directory.
     static func scratchDirectory() -> URL {
         if let path = ProcessInfo.processInfo.environment["MACHELPER_HISTORY_PERF_DIR"], !path.isEmpty {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
-        // Tests/StorageTests/HistoryPerfSupport.swift -> repository root.
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return root.appending(path: "tmp/history-perf", directoryHint: .isDirectory)
+        return FileManager.default.temporaryDirectory
+            .appending(path: "machelper-history-perf-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
 
+    /// Creates the scratch directory and returns it. The caller removes it with `defer` once
+    /// the test is done.
     static func prepareScratchDirectory() throws -> URL {
         let directory = scratchDirectory()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
