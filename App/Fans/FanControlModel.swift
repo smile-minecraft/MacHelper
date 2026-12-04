@@ -163,15 +163,19 @@ final class FanControlModel {
             profile = .custom
             points = edited
         }
-        if let data = try? JSONEncoder().encode(newPoints) {
+        if let data = try? StoredFanCurve.encode(points) {
             UserDefaults.standard.set(data, forKey: Self.customCurveKey)
         }
     }
 
+    /// The saved custom curve, including one written by a build that stored a bare point array.
+    private static func savedCurve(_ defaults: UserDefaults) -> [FanCurve.Point]? {
+        guard let data = defaults.data(forKey: customCurveKey) else { return nil }
+        return StoredFanCurve.decode(data)
+    }
+
     func selectProfile(_ p: FanProfile) {
-        if p == .custom,
-           let data = UserDefaults.standard.data(forKey: Self.customCurveKey),
-           let saved = try? JSONDecoder().decode([FanCurve.Point].self, from: data) {
+        if p == .custom, let saved = Self.savedCurve(.standard) {
             profile = .custom
             points = saved
         } else {
@@ -184,8 +188,7 @@ final class FanControlModel {
     /// editor then shows the same default curve as a fresh model.
     func reload() {
         guard profile == .custom else { return }
-        if let data = UserDefaults.standard.data(forKey: Self.customCurveKey),
-           let saved = try? JSONDecoder().decode([FanCurve.Point].self, from: data) {
+        if let saved = Self.savedCurve(.standard) {
             points = saved
         } else {
             points = Self.defaultPoints

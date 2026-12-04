@@ -10,6 +10,24 @@ public struct FanCurve: Codable, Sendable, Hashable {
             self.celsius = celsius
             self.fraction = min(max(fraction, 0), 1)
         }
+
+        private enum CodingKeys: String, CodingKey { case celsius, fraction }
+
+        /// A stored point is untrusted: a hand-edited settings domain or a corrupted policy file
+        /// must not hand the Helper a NaN temperature or a speed outside 0...1, where the fan math
+        /// would silently command nothing. Bad numbers are rejected; a stray fraction is clamped to
+        /// the range the curve can express.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let celsius = try container.decode(Double.self, forKey: .celsius)
+            let fraction = try container.decode(Double.self, forKey: .fraction)
+            guard celsius.isFinite, fraction.isFinite else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: celsius.isFinite ? .fraction : .celsius, in: container,
+                    debugDescription: "curve point must be a finite temperature and speed")
+            }
+            self.init(celsius: celsius, fraction: fraction)
+        }
     }
 
     public private(set) var points: [Point]

@@ -12,6 +12,7 @@ private let engineLog = Logger(subsystem: HelperConstants.helperBundleIdentifier
 /// Safety rules (not configurable from the app):
 /// - every target is clamped to the fan's own min/max (FanDriver + CurveController)
 /// - hottest sensor ≥ SafetyLimits.releaseAboveCelsius → firmware control until it drops below resumeBelowCelsius
+/// - no usable temperature sensor → firmware control until a reading returns (FanSafetyValve)
 /// - heartbeat-guarded policies (fixed speed) revert to automatic when the app stops pinging
 /// - sleep → firmware control; wake → controllers reset and Ftst re-asserted where needed
 /// - SIGTERM / startup after a crash → firmware control (main.swift)
@@ -135,13 +136,16 @@ final class FanControlEngine: @unchecked Sendable {
         let hottest = temps.map(\.celsius).max()
         lastHottest = hottest
 
-        // Safety valve with hysteresis.
-        if let h = hottest {
-            if !safetyTripped, h >= limits.releaseAboveCelsius {
-                safetyTripped = true
-                engineLog.notice("Safety valve: \(h, privacy: .public) °C, handing fans to firmware")
-            } else if safetyTripped, h < limits.resumeBelowCelsius {
-                safetyTripped = false
+        // Safety valve with hysteresis. A sensor set that answers nothing at all counts as a trip
+        // as well: without a thermometer a fixed speed or a curve would run blind, so the fans go
+        // back to the firmware until a reading is readable again.
+        let tripped = FanSafetyValve.isTripped(latched: safetyTripped, hottest: hottest, limits: limits)
+        if tripped != safetyTripped {
+            safetyTripped = tripped
+            if tripped {
+                let reading = hottest.map { String(format: "%.1f °C", $0) } ?? "no usable sensor"
+                engineLog.notice("Safety valve: \(reading, privacy: .public), handing fans to firmware")
+            } else {
                 controllers.removeAll()
             }
         }

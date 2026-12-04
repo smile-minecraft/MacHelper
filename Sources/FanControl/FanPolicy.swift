@@ -128,8 +128,11 @@ public struct FanAutoRule: Codable, Sendable, Hashable, Identifiable {
 /// Fixed-speed policies need a live app. Once the silence reaches the timeout, firmware takes over.
 public enum FanHeartbeatDecision {
     public static func policy(afterSilence silence: TimeInterval, current: FanPolicy, timeout: TimeInterval) -> FanPolicy {
-        guard current.requiresHeartbeat, silence.isFinite, silence >= timeout else { return current }
-        return .automatic
+        guard current.requiresHeartbeat else { return current }
+        // Silence that cannot be read at all (a clock that jumped, a broken timestamp) is not proof
+        // the app is alive, so it releases the fixed speed instead of holding it forever.
+        guard silence.isFinite, silence < timeout else { return .automatic }
+        return current
     }
 }
 
