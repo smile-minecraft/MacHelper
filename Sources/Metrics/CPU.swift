@@ -103,8 +103,7 @@ public final class CPUSampler: @unchecked Sendable {
                           vm_size_t(Int(infoCount) * MemoryLayout<integer_t>.stride))
         }
         let states = Int(CPU_STATE_MAX)
-        let needed = Int(count) * states
-        guard needed > 0 else { return nil }
+        guard Int(count) * states > 0 else { return nil }
         let source = UnsafeRawPointer(info).assumingMemoryBound(to: integer_t.self)
         return copyTicks(from: source, infoCount: Int(infoCount), cores: Int(count), into: &buffer)
     }
@@ -116,7 +115,9 @@ public final class CPUSampler: @unchecked Sendable {
                           cores: Int,
                           into buffer: inout [UInt32]) -> Int? {
         let needed = cores * Int(CPU_STATE_MAX)
-        guard cores > 0 else { return nil }
+        // `count` and the reply's length come back separately; a reply shorter than the core
+        // count claims cannot be read without running off its end.
+        guard cores > 0, infoCount >= needed else { return nil }
         if buffer.count < needed { buffer = [UInt32](repeating: 0, count: needed) }
         buffer.withUnsafeMutableBufferPointer { target in
             for index in 0..<needed {

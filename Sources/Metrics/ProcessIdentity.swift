@@ -66,11 +66,16 @@ final class ProcessIdentityStore: @unchecked Sendable {
 
     /// Records the kernel's start time for a pid. When the pid now belongs to a different
     /// process, the cached identity is dropped instead of answering for the old instance.
+    ///
+    /// A nil start means the pid's counters cannot be read any more, so nothing cached for that
+    /// pid can be trusted: every fact is dropped, the way `forget(pid:)` drops it.
     func record(start: UInt64?, for pid: Int32) {
         lock.lock()
         defer { lock.unlock() }
         guard let start else {
             starts[pid] = nil
+            keyed[pid] = nil
+            unkeyed[pid] = nil
             return
         }
         if let known = starts[pid], known != start {
@@ -78,6 +83,7 @@ final class ProcessIdentityStore: @unchecked Sendable {
             unkeyed[pid] = nil
         }
         starts[pid] = start
+        evictIfNeededLocked()
     }
 
     /// The start time recorded by the most recent counters read, if any.
@@ -97,12 +103,17 @@ final class ProcessIdentityStore: @unchecked Sendable {
                 return identity
             }
         }
+        // Resolving runs without the lock. A start time recorded while it runs means the pid
+        // already belongs to another process, and that newer fact is the one to keep.
+        let observed = starts[pid]
         lock.unlock()
         let identity = resolveIdentity(pid)
         lock.lock()
-        starts[pid] = start
-        keyed[pid] = KeyedEntry(start: start, identity: identity, resolvedAt: now())
-        evictIfNeededLocked()
+        if starts[pid] == observed {
+            starts[pid] = start
+            keyed[pid] = KeyedEntry(start: start, identity: identity, resolvedAt: now())
+            evictIfNeededLocked()
+        }
         lock.unlock()
         return identity
     }
@@ -151,7 +162,8 @@ final class ProcessIdentityStore: @unchecked Sendable {
     }
 
     private func evictIfNeededLocked() {
-        guard keyed.count + unkeyed.count > Self.capacity else { return }
+        guard starts.count + keyed.count + unkeyed.count > Self.capacity else { return }
+        starts.removeAll(keepingCapacity: true)
         keyed.removeAll(keepingCapacity: true)
         unkeyed.removeAll(keepingCapacity: true)
     }
@@ -187,9 +199,12 @@ final class ProcessIdentityStore: @unchecked Sendable {
         defer { bufferLock.unlock() }
         if nameBuffer == nil { nameBuffer = UnsafeMutablePointer<CChar>.allocate(capacity: nameBufferSize) }
         guard let nameBuffer else { return "" }
-        proc_name(pid, nameBuffer, UInt32(nameBufferSize))
-        var length = 0
-        while length < nameBufferSize, nameBuffer[length] != 0 { length += 1 }
+        // A pid that has ended (`ESRCH`) or belongs to another user writes nothing and returns 0.
+        // The buffer still holds the previous lookup's name, so only what `proc_name` reports as
+        // written may be read.
+        let written = proc_name(pid, nameBuffer, UInt32(nameBufferSize))
+        guard written > 0 else { return "" }
+        let length = min(Int(written), nameBufferSize)
         return String(decoding: UnsafeRawBufferPointer(start: nameBuffer, count: length), as: UTF8.self)
     }
 

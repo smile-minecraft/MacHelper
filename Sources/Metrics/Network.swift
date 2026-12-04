@@ -33,17 +33,25 @@ enum InterfaceListReader {
     }
 
     /// Copies one dump into `buffer` and returns the number of bytes the kernel wrote.
+    ///
+    /// The routing table can grow between the size query and the copy. The kernel then fails with
+    /// `ENOMEM` and reports the size it now needs, so one retry with a buffer that big covers it.
     static func fill(_ buffer: inout [UInt8], call: SysctlCall = InterfaceListReader.systemCall) -> Int? {
-        var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
-        var length = 0
-        guard call(&mib, nil, &length) == 0, length > 0 else { return nil }
-        if buffer.count < length { buffer = [UInt8](repeating: 0, count: length) }
-        var size = buffer.count
-        let status = buffer.withUnsafeMutableBytes { raw in
-            call(&mib, raw.baseAddress, &size)
+        for _ in 0..<2 {
+            var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
+            var length = 0
+            guard call(&mib, nil, &length) == 0, length > 0 else { return nil }
+            if buffer.count < length { buffer = [UInt8](repeating: 0, count: length) }
+            var size = buffer.count
+            let status = buffer.withUnsafeMutableBytes { raw in
+                call(&mib, raw.baseAddress, &size)
+            }
+            if status == 0 { return min(size, buffer.count) }
+            // Only a table that outgrew the buffer is worth measuring again.
+            guard errno == ENOMEM, size > buffer.count else { return nil }
+            buffer = [UInt8](repeating: 0, count: size)
         }
-        guard status == 0 else { return nil }
-        return min(size, buffer.count)
+        return nil
     }
 
     /// The real `sysctl`, matching `SysctlCall`.

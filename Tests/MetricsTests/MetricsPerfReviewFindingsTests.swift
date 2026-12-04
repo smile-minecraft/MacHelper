@@ -122,16 +122,19 @@ import Testing
     /// A pid that came back belongs to a new process, so the previous process's counters are not
     /// a baseline for it.
     @Test func aReusedPidDoesNotInheritItsPredecessorsCPU() {
+        // A pid this machine really has: the sampler resolves a real start time's identity from
+        // the kernel, so a made-up pid would have no name and be dropped from the sample.
+        let pid = getpid()
         let table = FakeProcessTable([
-            7: .init(cpuNanos: 1_000_000_000, footprint: 500, path: "/bin/seven", name: "seven", start: 1),
+            pid: .init(cpuNanos: 1_000_000_000, footprint: 500, path: "/bin/seven", name: "seven", start: 1),
         ])
         let sampler = ProcessSampler(source: table)
         #expect(sampler.sample(top: 10).byCPU.first?.cpu == 0)
 
-        table.setCPUNanos(7, to: 3_000_000_000)
+        table.setCPUNanos(pid, to: 3_000_000_000)
         #expect(sampler.sample(top: 10).byCPU.first?.cpu == 2, "two seconds of CPU over one second")
 
-        table.insert(7, .init(cpuNanos: 5_000_000_000, footprint: 500, path: "/bin/seven", name: "seven", start: 2))
+        table.insert(pid, .init(cpuNanos: 5_000_000_000, footprint: 500, path: "/bin/seven", name: "seven", start: 2))
         #expect(sampler.sample(top: 10).byCPU.first?.cpu == 0,
                 "the same pid with a new start time has no baseline")
     }

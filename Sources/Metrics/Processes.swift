@@ -46,14 +46,16 @@ public protocol ProcessDataSource: Sendable {
     func name(pid: Int32) -> String
     /// A monotonic clock in nanoseconds, the unit `counters` reports cumulative CPU in.
     func uptime() -> UInt64
-}
-
-extension ProcessDataSource {
     /// The kernel's start time for `pid`, read alongside `counters`. It identifies the process
     /// instance, so a reused pid never answers with the previous process's identity.
     ///
-    /// The default is nil: a source that cannot supply it still samples correctly, it just
-    /// resolves the path and name from `executablePath`/`name` on every round.
+    /// A source that cannot supply it still samples correctly, it just resolves the path and
+    /// name from `executablePath`/`name` on every round.
+    func startAbstime(pid: Int32) -> UInt64?
+}
+
+extension ProcessDataSource {
+    /// The default for a source that has no start time to report.
     func startAbstime(pid: Int32) -> UInt64? { nil }
 }
 
@@ -86,9 +88,10 @@ final class SystemProcessDataSource: ProcessDataSource, @unchecked Sendable {
             p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V1, $0) }
         }
         guard ok == 0 else {
-            // No counters means no trustworthy start time either: drop the recorded one so a
-            // later lookup cannot answer for a pid that has since been reused.
-            identities.record(start: nil, for: pid)
+            // A pid that has left the process table has no trustworthy start time either: drop
+            // the recorded one so a later lookup cannot answer for a pid that has since been
+            // reused. An unreadable process still exists, so its cached identity stays valid.
+            if errno == ESRCH { identities.record(start: nil, for: pid) }
             return nil
         }
         identities.record(start: info.ri_proc_start_abstime, for: pid)
@@ -118,10 +121,11 @@ final class SystemProcessDataSource: ProcessDataSource, @unchecked Sendable {
 /// included; CPU needs two samples, so the first call reports 0.
 public final class ProcessSampler: @unchecked Sendable {
     private let lock = NSLock()
-    /// The previous round's counters, keyed by pid.
-    private var last: [Int32: (cpuNanos: UInt64, at: UInt64)] = [:]
+    /// The previous round's counters, keyed by pid. The start time records which process
+    /// instance the counters belong to, so a reused pid has no baseline.
+    private var last: [Int32: (cpuNanos: UInt64, at: UInt64, start: UInt64?)] = [:]
     /// This round's counters, reused as the next round's `last` instead of allocating.
-    private var current: [Int32: (cpuNanos: UInt64, at: UInt64)] = [:]
+    private var current: [Int32: (cpuNanos: UInt64, at: UInt64, start: UInt64?)] = [:]
     private var usages: [ProcessUsage] = []
     private let source: any ProcessDataSource
 
@@ -156,14 +160,17 @@ public final class ProcessSampler: @unchecked Sendable {
                 hidden += 1
                 continue
             }
-            current[pid] = (cpuNanos, now)
+            let start = source.startAbstime(pid: pid)
+            current[pid] = (cpuNanos, now, start)
             var cpu = 0.0
-            if let prev = last[pid] {
-                cpu = Self.cpuUsage(previous: prev, current: (cpuNanos, now))
+            // A pid with a different start time belongs to another process, whose counters are
+            // not a baseline for this one.
+            if let prev = last[pid], prev.start == start {
+                cpu = Self.cpuUsage(previous: (prev.cpuNanos, prev.at), current: (cpuNanos, now))
             }
             let executablePath: String?
             let name: String
-            if let start = source.startAbstime(pid: pid) {
+            if let start {
                 // The kernel's start time identifies this process instance: the cached path
                 // and name stay valid until the pid is handed to a new process.
                 let identity = ProcessIdentityStore.shared.identity(pid: pid, start: start)
