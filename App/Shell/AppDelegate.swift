@@ -43,17 +43,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// the measurement and tweak-only modes, the diagnostics that print and quit, and the Helper
     /// self-test.
     nonisolated static func isNonSessionLaunch(_ args: [String]) -> Bool {
-        args.contains { argument in
+        let flags: Set<String> = [
+            "--measure-pages", "--launch-timing", "--tweaks-only",
+            "--dump-window-menu", "--dump-mission-control",
+            "--selftest", "--accessibility-probe",
+        ]
+        return args.contains { argument in
             argument.hasPrefix("--snapshot") || argument.hasPrefix("--export-")
-                || nonSessionFlags.contains(argument)
+                || flags.contains(argument)
         }
     }
-
-    private static let nonSessionFlags: Set<String> = [
-        "--measure-pages", "--launch-timing", "--tweaks-only",
-        "--dump-window-menu", "--dump-mission-control",
-        "--selftest", "--accessibility-probe",
-    ]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // The demo screenshot run stays out of the Dock and keeps its pages "visible" itself.
