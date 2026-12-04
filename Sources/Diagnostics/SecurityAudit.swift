@@ -34,7 +34,13 @@ public enum SecurityAudit {
     /// hold the rest. The array follows `ids`. Dedicated threads are not used here: creating
     /// one per check cost more than the tools themselves.
     public static func run() -> [SecurityCheck] {
-        let jobs = liveJobs()
+        run(jobs: liveJobs(), timeout: 12)
+    }
+
+    /// Runs `jobs` together and stops waiting after `timeout`. Checks come back in job order and
+    /// a job that cannot answer in time reports `.unknown` with "timed out" instead of holding the
+    /// others. This is the path `run()` itself takes, so a test exercises the shipped scheduler.
+    static func run(jobs: [Job], timeout: TimeInterval) -> [SecurityCheck] {
         let box = CheckBox()
         let group = DispatchGroup()
         for job in jobs {
@@ -44,33 +50,8 @@ public enum SecurityAudit {
                 group.leave()
             }
         }
-        _ = group.wait(timeout: .now() + 12)
+        _ = group.wait(timeout: .now() + timeout)
         return ordered(box.all(), ids: jobs.map(\.id))
-    }
-
-    /// Runs `jobs` in `parallel` or one after another. Both use the same per-job timeout and
-    /// return checks in job order, so a slow or failed check cannot change the others or the order.
-    static func run(jobs: [Job], timeout: TimeInterval, parallel: Bool) -> [SecurityCheck] {
-        let finished = parallel ? runParallel(jobs, timeout: timeout) : jobs.map { runOne($0, timeout: timeout) }
-        return ordered(finished, ids: jobs.map(\.id))
-    }
-
-    /// What a finished, failed or timed-out subprocess means. Parallel and serial collection
-    /// both go through here, then `ordered`, so the report does not depend on which finished first.
-    static func resolve(id: String, output: String?, failed: Bool, duration: TimeInterval,
-                        timeout: TimeInterval) -> SecurityCheck {
-        if failed || duration >= timeout || output == nil {
-            return SecurityCheck(id: id, state: .unknown, detail: duration >= timeout ? "timed out" : nil)
-        }
-        let text = output ?? ""
-        switch id {
-        case "gatekeeper": return gatekeeper(text)
-        case "filevault": return fileVault(text)
-        case "firewall": return firewall(text, stealth: nil)
-        case "sip": return sip(text)
-        case "xprotect": return xprotect(text, bundleVersion: nil)
-        default: return SecurityCheck(id: id, state: .unknown, detail: text.isEmpty ? nil : text)
-        }
     }
 
     static func ordered(_ checks: [SecurityCheck], ids: [String]) -> [SecurityCheck] {
@@ -97,37 +78,6 @@ public enum SecurityAudit {
                          bundleVersion: plist("/Library/Apple/System/Library/CoreServices/XProtect.bundle/Contents/Info.plist")?["CFBundleShortVersionString"] as? String)
             },
         ]
-    }
-
-    private static func runParallel(_ jobs: [Job], timeout: TimeInterval) -> [SecurityCheck] {
-        let box = CheckBox()
-        let group = DispatchGroup()
-        for job in jobs {
-            group.enter()
-            let thread = Thread {
-                box.add(runOne(job, timeout: timeout))
-                group.leave()
-            }
-            thread.name = "security-\(job.id)"
-            thread.start()
-        }
-        _ = group.wait(timeout: .now() + timeout + 1)
-        return box.all()
-    }
-
-    private static func runOne(_ job: Job, timeout: TimeInterval) -> SecurityCheck {
-        let box = OneCheck()
-        let done = DispatchSemaphore(value: 0)
-        let thread = Thread {
-            box.set(job.body())
-            done.signal()
-        }
-        thread.name = "security-job-\(job.id)"
-        thread.start()
-        if done.wait(timeout: .now() + timeout) == .success, let value = box.get() {
-            return value
-        }
-        return SecurityCheck(id: job.id, state: .unknown, detail: "timed out")
     }
 
     // MARK: Parsers (internal for tests)
@@ -196,9 +146,14 @@ public enum SecurityAudit {
 
     // MARK: Reading
 
-    /// Reads a command until it exits or `timeout` passes. `readDataToEndOfFile` returns as
-    /// soon as the child closes the pipe, which is the fast path. A child that ignores SIGTERM
-    /// is killed so the read cannot sit there for the whole timeout.
+    /// Runs one read-only tool and returns what it printed, or nil when it is missing, cannot
+    /// start, prints nothing, or runs past `timeout`. Output collected before a timeout is never
+    /// returned as a reading: the parsers cannot tell a half answer from a whole one.
+    ///
+    /// The timeout is enforced without touching the `Process` from the timing queue. Asking a
+    /// process another thread is reaping whether it still runs is a race, and the watchdog only
+    /// needs the pid it took at launch. The output is read on its own thread, so a tool that never
+    /// closes its pipe cannot hold this call (and the audit behind it) past the timeout.
     static func tool(_ path: String, _ args: [String], timeout: TimeInterval = 10) -> String? {
         guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
         let process = Process()
@@ -209,22 +164,76 @@ public enum SecurityAudit {
         process.standardOutput = pipe
         process.standardError = pipe
         guard (try? process.run()) != nil else { return nil }
-        let stop = DispatchWorkItem {
-            guard process.isRunning else { return }
-            process.terminate()
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
-                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            }
+        // Take the pid before anything can reap the process: a number that has been reaped can be
+        // handed to another process, and a late signal would land on that one instead.
+        let run = ToolRun(pid: process.processIdentifier)
+        let reading = DispatchGroup()
+        reading.enter()
+        let reader = Thread {
+            run.store(read(pipe.fileHandleForReading, until: run))
+            reading.leave()
         }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: stop)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        stop.cancel()
-        // The read returns as soon as the child closes the pipe, which can be a moment before it
-        // is reaped. Do not terminate it here: asking a finished command to stop cost a steady
-        // 0.2 s on every check. The timer above still stops a child that never closes the pipe.
-        process.waitUntilExit()
-        let text = String(decoding: data, as: UTF8.self)
-        return text.isEmpty ? nil : text
+        reader.name = "security-tool"
+        reader.start()
+        // A reaper of its own: the tool's end is what tells the reader it will never get more, and
+        // that must be known without waiting for the read to return.
+        let reaping = DispatchGroup()
+        reaping.enter()
+        let reaper = Thread {
+            process.waitUntilExit()
+            // Setting the flag cancels the watchdog and the SIGKILL follow-up.
+            run.markExited()
+            reaping.leave()
+        }
+        reaper.name = "security-tool exit"
+        reaper.start()
+        let watchdog = DispatchWorkItem {
+            // False when the tool already ended: no signal may follow the exit.
+            guard run.beginTimeout() else { return }
+            kill(run.pid, SIGTERM)
+            let killer = DispatchWorkItem { if !run.hasExited { kill(run.pid, SIGKILL) } }
+            run.store(killer: killer)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2, execute: killer)
+        }
+        run.store(watchdog: watchdog)
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
+        reaping.wait()
+        // The reader leaves its poll loop within one 100 ms slice of the tool's end.
+        guard reading.wait(timeout: .now() + 1) == .success else { return nil }
+        return run.result()
+    }
+
+    /// Reads a tool's output without ever waiting for an end-of-file that may never come: 100 ms
+    /// poll slices, and a stop as soon as the tool has exited. A helper the tool started can hold
+    /// the pipe's write end for its own lifetime, and waiting for that made a check pay for the
+    /// helper instead of the tool.
+    private static func read(_ handle: FileHandle, until run: ToolRun) -> Data {
+        let fd = handle.fileDescriptor
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&descriptor, 1, 100)
+            if ready < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            if ready == 0 {
+                // Nothing arrived for 100 ms. Everything a finished tool printed has already been
+                // read, so there is nothing left to wait for.
+                if run.hasExited { break }
+                continue
+            }
+            let count = buffer.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
+            if count > 0 {
+                data.append(contentsOf: buffer[0..<count])
+                continue
+            }
+            if count == 0 { break }                                       // every writer is gone
+            if errno == EINTR || errno == EAGAIN { continue }
+            break
+        }
+        return data
     }
 
     static func plist(_ path: String) -> [String: Any]? {
@@ -239,10 +248,75 @@ public enum SecurityAudit {
         func all() -> [SecurityCheck] { lock.lock(); defer { lock.unlock() }; return values }
     }
 
-    private final class OneCheck: @unchecked Sendable {
+    /// The state one tool run shares between its reader, its reaper and its watchdog. Everything
+    /// sits behind one lock: the reader asks whether the tool is gone while the reaper sets it.
+    private final class ToolRun: @unchecked Sendable {
+        let pid: pid_t
         private let lock = NSLock()
-        private var value: SecurityCheck?
-        func set(_ check: SecurityCheck) { lock.lock(); value = check; lock.unlock() }
-        func get() -> SecurityCheck? { lock.lock(); defer { lock.unlock() }; return value }
+        private var exited = false
+        private var timedOut = false
+        private var output = Data()
+        private var watchdog: DispatchWorkItem?
+        private var killer: DispatchWorkItem?
+
+        init(pid: pid_t) { self.pid = pid }
+
+        var hasExited: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return exited
+        }
+
+        /// Starts the timeout, or answers false when the tool already ended and its pid is no
+        /// longer ours to signal.
+        func beginTimeout() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !exited else { return false }
+            timedOut = true
+            return true
+        }
+
+        /// Ends the run's bookkeeping and cancels the watchdog and the SIGKILL follow-up, so no
+        /// timer outlives the process whose pid it would signal.
+        func markExited() {
+            lock.lock()
+            exited = true
+            let pending = [watchdog, killer].compactMap { $0 }
+            watchdog = nil
+            killer = nil
+            lock.unlock()
+            for item in pending { item.cancel() }
+        }
+
+        func store(watchdog item: DispatchWorkItem) {
+            lock.lock()
+            let abandoned = exited
+            if !abandoned { watchdog = item }
+            lock.unlock()
+            if abandoned { item.cancel() }
+        }
+
+        func store(killer item: DispatchWorkItem) {
+            lock.lock()
+            let abandoned = exited
+            if !abandoned { killer = item }
+            lock.unlock()
+            if abandoned { item.cancel() }
+        }
+
+        func store(_ data: Data) {
+            lock.lock()
+            output = data
+            lock.unlock()
+        }
+
+        /// What the tool printed, or nil when it printed nothing or ran past its timeout.
+        func result() -> String? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !timedOut, !output.isEmpty else { return nil }
+            return String(decoding: output, as: UTF8.self)
+        }
     }
 }
