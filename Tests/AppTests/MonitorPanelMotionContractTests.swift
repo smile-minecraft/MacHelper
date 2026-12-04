@@ -34,14 +34,26 @@ struct MonitorPanelMotionContractTests {
         #expect(MonitorPanelMotion.samplingUpdate == nil)
     }
 
-    @Test func chartDomainFollowsTheNewestSampleInsteadOfTheClock() {
-        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    @Test func chartDomainStaysNearNowWhenSamplingStops() {
+        let now = Date(timeIntervalSince1970: 1_800_000_123.4)
+        let lastSample = now.addingTimeInterval(-600)
         let series = [TrendSeries(id: "cpu", name: "CPU", color: .blue,
-                                 points: [ChartPoint(date: t0, value: 1),
-                                          ChartPoint(date: t0.addingTimeInterval(30), value: 2)])]
-        let domain = PanelTrendChart.xDomain(for: series, range: .live, now: t0.addingTimeInterval(9_000))
-        #expect(domain.lowerBound == t0.addingTimeInterval(30).addingTimeInterval(-300))
-        #expect(domain.upperBound == t0.addingTimeInterval(30))
+                                 points: [ChartPoint(date: lastSample, value: 1)])]
+        let domain = PanelTrendChart.xDomain(for: series, range: .live, now: now)
+        let distanceFromNow = now.timeIntervalSince(domain.upperBound)
+        #expect(distanceFromNow >= 0)
+        #expect(distanceFromNow <= PanelRange.live.bucket)
+        #expect(domain.upperBound.timeIntervalSince(domain.lowerBound) == PanelRange.live.seconds)
+    }
+
+    @Test func chartDomainDoesNotMoveWithinTheSameBucket() {
+        let bucketStart = Date(timeIntervalSince1970: 1_800_000_000)
+        let firstNow = bucketStart.addingTimeInterval(0.25)
+        let secondNow = bucketStart.addingTimeInterval(1.75)
+        let series = [TrendSeries(id: "cpu", name: "CPU", color: .blue,
+                                 points: [ChartPoint(date: firstNow, value: 1)])]
+        #expect(PanelTrendChart.xDomain(for: series, range: .live, now: firstNow)
+                == PanelTrendChart.xDomain(for: series, range: .live, now: secondNow))
     }
 
     @Test func liveSeriesMatchesTheBucketedReference() {

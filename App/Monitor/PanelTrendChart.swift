@@ -166,10 +166,13 @@ struct PanelTrendChart: View {
         return 0...max(peak * 1.18, minimumMax)
     }
 
-    /// Ends at the newest sample instead of `Date()` on every body evaluation, so an unrelated
-    /// redraw does not move the whole chart or force a new scale computation.
+    /// Always ends at the current bucket, even when the newest sample is older. A stopped sampler
+    /// must leave the recent part of the window visibly empty instead of looking live.
     static func xDomain(for series: [TrendSeries], range: PanelRange, now: Date) -> ClosedRange<Date> {
-        let end = series.compactMap(\.points.last?.date).max() ?? now
+        // The series is deliberately ignored: samples never move the right edge away from now.
+        _ = series
+        let bucket = range.bucket > 0 ? range.bucket : 1
+        let end = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970 / bucket) * bucket)
         return end.addingTimeInterval(-range.seconds)...end
     }
 
