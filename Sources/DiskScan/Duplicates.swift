@@ -34,13 +34,17 @@ public struct DuplicateSearchResult: Sendable {
 }
 
 public enum DuplicateFinder {
-    /// Finds groups of identical regular files among `paths` (files only, symlinks ignored). Content is
-    /// compared by size, then the first and last 64 KB, then a full SHA-256.
+    /// Finds groups of identical regular files among `paths` (files only, symlinks ignored).
+    ///
+    /// Content is compared in widening steps: size, then the opening 4 KB, then the first and last
+    /// 64 KB, then a full SHA-256, which alone decides a group. A file that is alone behind a cheap
+    /// fingerprint cannot have a twin and is never read in full. Files are read on a few private
+    /// threads at once, with the number of open reads capped.
     ///
     /// Legacy non-throwing entry point for existing callers: on protection failure it performs no I/O,
     /// prints a notice to stderr and returns an empty array. Prefer `findChecked` when the caller can handle errors.
     public static func find(paths: [String], minSize: UInt64 = 1 << 20,
-                            isCancelled: @Sendable () -> Bool = { false }) -> [DuplicateGroup] {
+                            isCancelled: @escaping @Sendable () -> Bool = { false }) -> [DuplicateGroup] {
         do { return try findChecked(paths: paths, minSize: minSize, isCancelled: isCancelled).groups }
         catch {
             FileHandle.standardError.write(Data("duplicate search aborted: the system would not let it run without downloading cloud-only files; no files were read\n".utf8))
@@ -49,112 +53,269 @@ public enum DuplicateFinder {
     }
 
     /// Same as `find`, but throws when the materialization ban cannot be installed and
-    /// reports how many files were left out. The ban covers only the calling thread and only
-    /// for the duration of the search.
+    /// reports how many files were left out. The ban is installed on the calling thread and on
+    /// every thread that reads, and only for the duration of the search.
     public static func findChecked(paths: [String], minSize: UInt64 = 1 << 20,
-                                   isCancelled: @Sendable () -> Bool = { false }) throws -> DuplicateSearchResult {
+                                   isCancelled: @escaping @Sendable () -> Bool = { false }) throws -> DuplicateSearchResult {
         try ThreadMaterializePolicy.withBan {
-            findProtected(paths: paths, minSize: minSize, isCancelled: isCancelled)
+            try search(paths: paths, minSize: minSize, isCancelled: isCancelled)
         }
     }
 
-    private static func findProtected(paths: [String], minSize: UInt64,
-                                      isCancelled: @Sendable () -> Bool) -> DuplicateSearchResult {
-        struct Info { let path: String; let size: UInt64; let dev: Int32; let ino: UInt64; let modified: Date; let clone: UInt64 }
+    /// Files read at the same time. Enough to keep a fast SSD busy; low enough that a duplicate
+    /// search never turns into a disk hog for everything else on the machine.
+    static let maxConcurrentReads = max(2, min(8, ProcessInfo.processInfo.activeProcessorCount - 1))
+
+    /// Bytes compared in the first stage. Same-size files usually differ in the opening block:
+    /// container headers, codec settings, metadata.
+    private static let prefixBytes = 4 << 10
+    /// Bytes compared at the start and the end in the second stage.
+    private static let edgeBytes = 64 << 10
+    /// Bytes per read when hashing a whole file.
+    private static let hashBytes = 2 << 20
+
+    private static func search(paths: [String], minSize: UInt64,
+                               isCancelled: @escaping @Sendable () -> Bool) throws -> DuplicateSearchResult {
+        var seenPaths = Set<String>()
+        let uniquePaths = paths.filter { seenPaths.insert($0).inserted }
+        // Every path is examined even after a cancel, as before: a half-examined path list could pair
+        // a file with a twin that was never looked at, and a cancelled search must never invent
+        // groups. Nothing is read from the files themselves here.
+        let probes = try read(Array(uniquePaths.indices), bufferBytes: 0, isCancelled: { false }) { index, _ in
+            probe(uniquePaths[index], minSize: minSize)
+        }
         var cloudOnlyFiles = 0
-        var unreadableFiles = 0
-        var bySize: [UInt64: [Info]] = [:]
-        for p in Set(paths) {
-            var st = stat()
-            guard lstat(p, &st) == 0 else {
-                unreadableFiles += 1
-                continue
+        var unreadableFiles = probes.unreadable
+        var bySize: [UInt64: [DuplicateCandidate]] = [:]
+        for probe in probes.values.values {
+            switch probe {
+            case .candidate(let candidate): bySize[candidate.size, default: []].append(candidate)
+            case .cloudOnly: cloudOnlyFiles += 1
+            case .skipped: break
             }
-            guard (st.st_mode & S_IFMT) == S_IFREG, UInt64(st.st_size) >= minSize else { continue }
-            // Cloud-only files keep their logical size, so they pass the size filter. Skip them before
-            // any content is touched; with the ban installed, opening one would fail instead of downloading.
-            if st.st_flags & UInt32(SF_DATALESS) != 0 {
-                cloudOnlyFiles += 1
-                continue
+        }
+
+        // Hard links are one file, so one path stands for each inode. A size with no inode pair
+        // cannot hold a duplicate and is never read.
+        var candidates: [DuplicateCandidate] = []
+        for infos in bySize.values where infos.count > 1 {
+            var byInode: [InodeKey: DuplicateCandidate] = [:]
+            for info in infos {
+                let key = InodeKey(dev: info.dev, ino: info.ino)
+                // The same folder reports the same inode through several links. The first path in
+                // sort order is the one reported, so two searches agree on it.
+                if let kept = byInode[key], kept.path <= info.path { continue }
+                byInode[key] = info
             }
-            let info = Info(path: p, size: UInt64(st.st_size), dev: st.st_dev, ino: st.st_ino,
-                            modified: Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec)), clone: cloneID(p))
-            bySize[info.size, default: []].append(info)
+            if byInode.count > 1 { candidates += byInode.values.sorted { $0.path < $1.path } }
+        }
+        guard candidates.count > 1, !isCancelled() else {
+            return DuplicateSearchResult(groups: [], cloudOnlyFiles: cloudOnlyFiles, unreadableFiles: unreadableFiles)
+        }
+
+        let prefix = try sample(.prefix, candidates, Array(candidates.indices), isCancelled: isCancelled)
+        unreadableFiles += prefix.unreadable
+        let edges = try sample(.edges, candidates, prefix.survivors, isCancelled: isCancelled)
+        unreadableFiles += edges.unreadable
+        let full = try digests(of: candidates, indices: edges.survivors, isCancelled: isCancelled)
+        unreadableFiles += full.unreadable
+
+        var byContent: [ContentKey: [Int]] = [:]
+        for (index, digest) in full.digests {
+            byContent[ContentKey(size: candidates[index].size, digest: digest), default: []].append(index)
         }
         var groups: [DuplicateGroup] = []
-        for (size, infos) in bySize where infos.count > 1 {
-            if isCancelled() { break }
-            // Hard links are one file: keep one path per (device, inode).
-            var seenInode: Set<String> = []
-            var unique: [Info] = []
-            for i in infos {
-                if seenInode.insert("\(i.dev):\(i.ino)").inserted { unique.append(i) }
-            }
-            guard unique.count > 1 else { continue }
-            // The thread's ban makes a read of a file that is or becomes cloud-only fail instead
-            // of downloading it; such a file is left out and counted as unreadable.
-            var byQuick: [String: [Info]] = [:]
-            for info in unique {
-                if let digest = quickHash(info.path, size: size) {
-                    byQuick[digest, default: []].append(info)
-                } else {
-                    unreadableFiles += 1
-                }
-            }
-            for (quick, candidates) in byQuick where candidates.count > 1 {
-                var byFull: [String: [Info]] = [:]
-                for info in candidates {
-                    if let hash = fullHash(info.path, isCancelled: isCancelled) {
-                        byFull[hash, default: []].append(info)
-                    } else if !isCancelled() {
-                        unreadableFiles += 1
-                    }
-                }
-                for (hash, same) in byFull where same.count > 1 {
-                    let clones = Dictionary(grouping: same.filter { $0.clone != 0 }, by: \.clone).filter { $0.value.count > 1 }
-                    let cloneIDs = Set(clones.keys)
-                    let files = same.sorted { $0.modified < $1.modified }.map {
-                        DuplicateGroup.File(path: $0.path, modified: $0.modified, sharesStorage: cloneIDs.contains($0.clone))
-                    }
-                    // Independent copies on disk: each unshared file, plus one per clone family.
-                    let copies = same.filter { !cloneIDs.contains($0.clone) }.count + cloneIDs.count
-                    groups.append(DuplicateGroup(hash: hash, size: size, files: files,
-                                                 reclaimable: size * UInt64(max(copies - 1, 0))))
-                }
-            }
+        for (key, indices) in byContent where indices.count > 1 {
+            let members = indices.map { candidates[$0] }
+            let clones = members.map { cloneID($0.path) }
+            var families: [UInt64: Int] = [:]
+            for id in clones where id != 0 { families[id, default: 0] += 1 }
+            // A clone ID used by one file only is not a family: nothing else shares its blocks.
+            let shared = clones.map { $0 != 0 && families[$0, default: 0] > 1 }
+            let files = zip(members, shared)
+                .sorted { ($0.0.modified, $0.0.path) < ($1.0.modified, $1.0.path) }
+                .map { DuplicateGroup.File(path: $0.0.path, modified: $0.0.modified, sharesStorage: $0.1) }
+            // Independent copies on disk: each unshared file, plus one per clone family.
+            let copies = shared.filter { !$0 }.count + families.values.filter { $0 > 1 }.count
+            groups.append(DuplicateGroup(hash: key.digest, size: key.size, files: files,
+                                         reclaimable: key.size * UInt64(max(copies - 1, 0))))
         }
-        return DuplicateSearchResult(groups: groups.sorted { $0.reclaimable > $1.reclaimable },
-                                     cloudOnlyFiles: cloudOnlyFiles, unreadableFiles: unreadableFiles)
+        // Biggest win first; size and hash break ties the same way on every run.
+        groups.sort {
+            if $0.reclaimable != $1.reclaimable { return $0.reclaimable > $1.reclaimable }
+            if $0.size != $1.size { return $0.size > $1.size }
+            return $0.hash < $1.hash
+        }
+        return DuplicateSearchResult(groups: groups, cloudOnlyFiles: cloudOnlyFiles, unreadableFiles: unreadableFiles)
     }
 
-    /// SHA-256 of the first and last 64 KB, or nil when the file cannot be read.
-    static func quickHash(_ path: String, size: UInt64) -> String? {
-        guard let h = FileHandle(forReadingAtPath: path) else { return nil }
-        defer { try? h.close() }
-        var hasher = SHA256()
-        let chunk = 65_536
-        guard let head = try? h.read(upToCount: chunk) ?? Data() else { return nil }
-        hasher.update(data: head)
-        if size > UInt64(chunk * 2) {
-            try? h.seek(toOffset: size - UInt64(chunk))
-            if let tail = try? h.read(upToCount: chunk) { hasher.update(data: tail) }
+    // MARK: Widening comparison
+
+    /// Applies a cheap fingerprint to each index and keeps only the files that still share a
+    /// fingerprint with another file of the same size. When the search is cancelled mid-way the
+    /// files read so far still form groups, as before.
+    private static func sample(_ sampling: Sampling, _ candidates: [DuplicateCandidate],
+                               _ indices: [Int], isCancelled: @escaping @Sendable () -> Bool)
+        throws -> (survivors: [Int], unreadable: Int) {
+        guard !indices.isEmpty else { return ([], 0) }
+        let reads = try read(indices, bufferBytes: sampling.bufferBytes, isCancelled: isCancelled) { index, buffer in
+            fingerprint(of: candidates[index], sampling: sampling, buffer: buffer)
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        var buckets: [StageKey: [Int]] = [:]
+        for (index, value) in reads.values {
+            buckets[StageKey(size: candidates[index].size, fingerprint: value), default: []].append(index)
+        }
+        return (buckets.values.filter { $0.count > 1 }.flatMap { $0 }.sorted(), reads.unreadable)
+    }
+
+    private static func digests(of candidates: [DuplicateCandidate], indices: [Int],
+                                isCancelled: @escaping @Sendable () -> Bool)
+        throws -> (digests: [Int: String], unreadable: Int) {
+        guard !indices.isEmpty else { return ([:], 0) }
+        let reads = try read(indices, bufferBytes: hashBytes, isCancelled: isCancelled) { index, buffer in
+            fullDigest(of: candidates[index].path, buffer: buffer, isCancelled: isCancelled)
+        }
+        return (reads.values, reads.unreadable)
+    }
+
+    /// Fingerprint of the sampled bytes, or nil when the file cannot be read.
+    private static func fingerprint(of candidate: DuplicateCandidate, sampling: Sampling,
+                                    buffer: UnsafeMutableRawBufferPointer) -> UInt64? {
+        let fd = open(candidate.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var hasher = ContentFingerprint()
+        switch sampling {
+        case .prefix:
+            let want = Int(min(candidate.size, UInt64(prefixBytes)))
+            guard let read = pread(fd, into: buffer, at: 0, count: want) else { return nil }
+            hasher.update(UnsafeRawBufferPointer(start: buffer.baseAddress, count: read))
+        case .edges:
+            let head = Int(min(candidate.size, UInt64(edgeBytes)))
+            guard let readHead = pread(fd, into: buffer, at: 0, count: head) else { return nil }
+            hasher.update(UnsafeRawBufferPointer(start: buffer.baseAddress, count: readHead))
+            if candidate.size > UInt64(edgeBytes * 2) {
+                // A tail that cannot be read only weakens the filter, as it always did; the full
+                // hash still decides.
+                if let readTail = pread(fd, into: buffer, at: candidate.size - UInt64(edgeBytes), count: edgeBytes) {
+                    hasher.update(UnsafeRawBufferPointer(start: buffer.baseAddress, count: readTail))
+                }
+            }
+        }
+        return hasher.finalize()
+    }
+
+    /// What one path turned out to be before any content is read.
+    private enum Probe: Sendable {
+        case candidate(DuplicateCandidate)
+        case cloudOnly
+        case skipped
+    }
+
+    /// One lstat: nil when the path cannot be examined at all.
+    private static func probe(_ path: String, minSize: UInt64) -> Probe? {
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return nil }
+        guard (st.st_mode & S_IFMT) == S_IFREG, UInt64(st.st_size) >= minSize else { return .skipped }
+        // Cloud-only files keep their logical size, so they pass the size filter. Skip them before
+        // any content is touched; with the ban installed, opening one would fail instead of downloading.
+        if st.st_flags & UInt32(SF_DATALESS) != 0 { return .cloudOnly }
+        return .candidate(DuplicateCandidate(
+            path: path, size: UInt64(st.st_size), dev: st.st_dev, ino: st.st_ino,
+            modified: Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))))
     }
 
     /// Full SHA-256, or nil when the file cannot be read or the search was cancelled.
-    static func fullHash(_ path: String, isCancelled: @Sendable () -> Bool) -> String? {
-        guard let h = FileHandle(forReadingAtPath: path) else { return nil }
-        defer { try? h.close() }
+    private static func fullDigest(of path: String, buffer: UnsafeMutableRawBufferPointer,
+                                   isCancelled: @Sendable () -> Bool) -> String? {
+        let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
         var hasher = SHA256()
+        var offset: UInt64 = 0
         while true {
             if isCancelled() { return nil }
-            let data: Data?
-            do { data = try h.read(upToCount: 4 << 20) } catch { return nil }
-            guard let data, !data.isEmpty else { break }   // nil or empty: end of file
-            hasher.update(data: data)
+            guard let read = pread(fd, into: buffer, at: offset, count: buffer.count) else { return nil }
+            if read == 0 { break }
+            hasher.update(bufferPointer: UnsafeRawBufferPointer(start: buffer.baseAddress, count: read))
+            offset += UInt64(read)
         }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return hex(hasher.finalize())
+    }
+
+    /// Reads up to `count` bytes at `offset` into the start of `buffer`; returns the number of bytes
+    /// read (0 at end of file) or nil when the read failed.
+    private static func pread(_ fd: Int32, into buffer: UnsafeMutableRawBufferPointer,
+                              at offset: UInt64, count: Int) -> Int? {
+        guard count >= 0, count <= buffer.count else { return nil }
+        guard count > 0 else { return 0 }
+        var total = 0
+        while total < count {
+            let read = Darwin.pread(fd, buffer.baseAddress! + total, count - total, off_t(offset) + off_t(total))
+            if read < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            if read == 0 { break }
+            total += read
+        }
+        return total
+    }
+
+    /// Runs `body` for each index on at most `maxConcurrentReads` private threads and waits for
+    /// them. Each thread installs the cloud-only ban for itself — the ban belongs to a thread, so
+    /// it does not follow work handed to another one — and reuses one read buffer.
+    private static func read<Value: Sendable>(
+        _ indices: [Int], bufferBytes: Int, isCancelled: @escaping @Sendable () -> Bool,
+        _ body: @escaping @Sendable (Int, UnsafeMutableRawBufferPointer) -> Value?
+    ) throws -> (values: [Int: Value], unreadable: Int) {
+        guard !indices.isEmpty else { return ([:], 0) }
+        let results = ReadResults<Value>()
+        let workers = min(maxConcurrentReads, indices.count)
+        let done = DispatchGroup()
+        for worker in 0..<workers {
+            done.enter()
+            let thread = Thread {
+                defer { done.leave() }
+                guard ThreadMaterializePolicy.install() else {
+                    results.failProtection()
+                    return
+                }
+                defer { ThreadMaterializePolicy.restore() }
+                var buffer = [UInt8](repeating: 0, count: bufferBytes)
+                var values: [Int: Value] = [:]
+                var unreadable = 0
+                buffer.withUnsafeMutableBytes { raw in
+                    var slot = worker
+                    while slot < indices.count {
+                        if isCancelled() { break }
+                        if let value = body(indices[slot], raw) {
+                            values[indices[slot]] = value
+                        } else if !isCancelled() {
+                            unreadable += 1
+                        }
+                        slot += workers
+                    }
+                }
+                results.add(values, unreadable: unreadable)
+            }
+            thread.qualityOfService = .userInitiated
+            thread.start()
+        }
+        done.wait()
+        if results.protectionFailed { throw MaterializeProtectionError.processPolicyUnavailable }
+        return (results.values, results.unreadable)
+    }
+
+    private static func hex(_ digest: SHA256.Digest) -> String {
+        let digits = Array("0123456789abcdef".utf8)
+        var out: [UInt8] = []
+        out.reserveCapacity(64)   // SHA-256 is 32 bytes, two hex characters each.
+        for byte in digest {
+            out.append(digits[Int(byte >> 4)])
+            out.append(digits[Int(byte & 0x0f)])
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// APFS clone ID (0 if not on APFS or unavailable). Files with the same ID share blocks.
@@ -167,6 +328,113 @@ public enum DuplicateFinder {
         guard rc == 0 else { return 0 }
         return buf.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt64.self) }
     }
+}
+
+// MARK: - Duplicate search internals
+
+/// One regular file worth reading: it shares its size with at least one other file.
+private struct DuplicateCandidate: Sendable {
+    let path: String
+    let size: UInt64
+    let dev: Int32
+    let ino: UInt64
+    let modified: Date
+}
+
+/// Hard links share one inode, hence one file.
+private struct InodeKey: Hashable {
+    let dev: Int32
+    let ino: UInt64
+}
+
+/// A cheap-stage bucket. A fingerprint only counts within one file size.
+private struct StageKey: Hashable {
+    let size: UInt64
+    let fingerprint: UInt64
+}
+
+/// What a group is keyed by: identical content at one size. The full SHA-256 is the content identity.
+private struct ContentKey: Hashable {
+    let size: UInt64
+    let digest: String
+}
+
+private enum Sampling {
+    /// The opening 4 KB.
+    case prefix
+    /// The first and last 64 KB.
+    case edges
+
+    var bufferBytes: Int {
+        switch self {
+        case .prefix: 4 << 10
+        case .edges: 64 << 10
+        }
+    }
+}
+
+/// 64-bit content fingerprint for the cheap stages. It is a filter, never the decision: two files
+/// that differ outside the sampled bytes can still share a fingerprint, and all that costs is one
+/// full hash. Files with equal fingerprints everywhere are not called duplicates until the full
+/// SHA-256 agrees.
+private struct ContentFingerprint {
+    private var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+    private var length = 0
+
+    mutating func update(_ bytes: UnsafeRawBufferPointer) {
+        length += bytes.count
+        guard let base = bytes.baseAddress, !bytes.isEmpty else { return }
+        var hash = state
+        var offset = 0
+        while offset + 8 <= bytes.count {
+            hash = Self.mix(hash ^ base.loadUnaligned(fromByteOffset: offset, as: UInt64.self))
+            offset += 8
+        }
+        if offset < bytes.count {
+            // A short tail is zero-padded; the total length is mixed in by finalize(), so it cannot
+            // pass for a longer run of zero bytes.
+            var tail: UInt64 = 0
+            withUnsafeMutableBytes(of: &tail) { destination in
+                destination.copyBytes(from: UnsafeRawBufferPointer(rebasing: bytes[offset...]))
+            }
+            hash = Self.mix(hash ^ tail)
+        }
+        state = hash
+    }
+
+    func finalize() -> UInt64 { Self.mix(state ^ UInt64(length)) }
+
+    private static func mix(_ value: UInt64) -> UInt64 {
+        var x = value
+        x ^= x >> 30
+        x = x &* 0xBF58_476D_1CE4_E5B9
+        x ^= x >> 27
+        x = x &* 0x94D0_49BB_1331_11EB
+        x ^= x >> 31
+        return x
+    }
+}
+
+/// Collects what the reader threads found. Every thread adds its own part once, so the lock only
+/// serialises those few writes.
+private final class ReadResults<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [Int: Value] = [:]
+    private var failures = 0
+    private var protectionFailure = false
+
+    func add(_ values: [Int: Value], unreadable: Int) {
+        lock.withLock {
+            stored.merge(values) { _, new in new }
+            failures += unreadable
+        }
+    }
+
+    func failProtection() { lock.withLock { protectionFailure = true } }
+
+    var values: [Int: Value] { lock.withLock { stored } }
+    var unreadable: Int { lock.withLock { failures } }
+    var protectionFailed: Bool { lock.withLock { protectionFailure } }
 }
 
 // MARK: - Scan snapshots (what changed since the last scan)
