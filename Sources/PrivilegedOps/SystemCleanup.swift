@@ -162,6 +162,26 @@ public enum SystemCleanup {
 
     static func anyFile(_ name: String) -> Bool { true }
 
+    /// Record files of the unified log database: `…000000a31f.tracev3` and `…0000000d.timesync`.
+    /// Only the record files carry one of these extensions; the database's structure does not.
+    static func isDiagnosticRecordName(_ name: String) -> Bool {
+        ["tracev3", "timesync"].contains((name as NSString).pathExtension)
+    }
+
+    /// Names directly in `/private/var/db/diagnostics` that describe the log database's structure
+    /// rather than hold rotated records. Walking past them would only put the running database at
+    /// risk, so they — and everything inside them — are left alone.
+    static let diagnosticDatabaseStructure: Set<String> = [
+        "version.plist", "roles.plist", "shared", "uuidtext", "dsc", "extra", "logd",
+    ]
+
+    /// Archived power logs: `powerlog_2026-11-29_D65E1377.PLSQL.gz` and the older flat `*.PLSQL`.
+    /// The live `CurrentPowerlog.PLSQL` and its `-shm`/`-wal` companions are never matched.
+    static func isArchivedPowerLogName(_ name: String) -> Bool {
+        guard !name.hasPrefix("CurrentPowerlog.") else { return false }
+        return name.hasSuffix(".PLSQL") || name.hasSuffix(".PLSQL.gz")
+    }
+
     /// Apple's own system caches in /Library/Caches belong to running daemons (icon store,
     /// model caches) and rebuild slowly; only third-party caches are cleared.
     static func isAppleOwned(_ name: String) -> Bool {
@@ -208,6 +228,16 @@ public enum SystemCleanup {
         // Simulator system caches (dyld shared caches); rebuilt the next time a simulator boots.
         SystemCleanupTarget(id: "deep.simulator-caches", root: "/Library/Developer/CoreSimulator/Caches", maxDepth: 6,
                             minimumAge: 86_400, requiresAuthorization: true, matches: anyFile),
+        // Rotated record files of the unified log database. Its structure (version.plist, shared,
+        // uuidtext) and the folders themselves stay, and macOS keeps writing new records meanwhile.
+        SystemCleanupTarget(id: "deep.diagnostic-log-db", root: "/private/var/db/diagnostics", maxDepth: 3,
+                            minimumAge: deepMinimumAge, requiresAuthorization: true,
+                            skipsTopLevel: { diagnosticDatabaseStructure.contains($0) },
+                            matches: isDiagnosticRecordName),
+        // Archived power logs, one archive per day. The live database is kept so battery history
+        // keeps recording.
+        SystemCleanupTarget(id: "deep.powerlog", root: "/private/var/db/powerlog", maxDepth: 4,
+                            minimumAge: deepMinimumAge, requiresAuthorization: true, matches: isArchivedPowerLogName),
     ]
 
     public static let allTargets: [SystemCleanupTarget] = targets + deepTargets

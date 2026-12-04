@@ -56,15 +56,24 @@ import Testing
         #expect(SystemCleanup.deepTargets.map(\.id) == [
             "deep.system-caches", "deep.root-caches", "deep.var-log", "deep.diagnostic-reports",
             "deep.library-logs", "deep.temp", "deep.tmp", "deep.simulator-caches",
+            "deep.diagnostic-log-db", "deep.powerlog",
         ])
         #expect(SystemCleanup.deepTargets.allSatisfy { $0.requiresAuthorization })
         #expect(SystemCleanup.targets.allSatisfy { !$0.requiresAuthorization }, "standard targets keep working without a password")
         #expect(SystemCleanup.deepTargets.allSatisfy { $0.minimumAge >= 86_400 }, "nothing touched in the last day is ever deleted")
+        let reviewedSystemDatabases: Set<String> = ["/private/var/db/diagnostics", "/private/var/db/powerlog"]
         for t in SystemCleanup.deepTargets {
             #expect(t.root.hasPrefix("/") && !t.root.split(separator: "/").contains(".."), "\(t.id)")
-            #expect(!t.root.hasPrefix("/System") && !t.root.hasPrefix("/private/var/db") && !t.root.hasPrefix("/Users"),
-                    "\(t.id) stays out of the system volume, the system databases and home folders")
+            #expect(!t.root.hasPrefix("/System") && !t.root.hasPrefix("/Users"),
+                    "\(t.id) stays out of the system volume and home folders")
+            // The two system databases are reached on purpose, each through its own reviewed target
+            // and only by the name test `RuleCoverageDeepTargetTests` pins; no other target of any
+            // kind may name anything under /private/var/db.
+            if !reviewedSystemDatabases.contains(t.root) {
+                #expect(!t.root.hasPrefix("/private/var/db"), "\(t.id) stays out of the system databases")
+            }
         }
+        #expect(Set(SystemCleanup.deepTargets.map(\.root).filter { $0.hasPrefix("/private/var/db/") }) == reviewedSystemDatabases)
         #expect(SystemCleanup.target("deep.var-log")?.root == "/private/var/log")
         #expect(SystemCleanup.target("deep.root-caches").map { $0.skipsTopLevel("com.apple.something") } == true)
         #expect(SystemCleanup.target("system.logs")?.requiresAuthorization == false)
