@@ -26,10 +26,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
 
-    /// Retained so Sparkle is not deallocated. Created on the turn after launch returns,
-    /// not in `init`, so its setup is not in front of the first frame. Measurement, snapshot
-    /// and one-shot launches never create it: they must not check for or install updates.
-    private var updater: UpdaterController?
+    /// The Sparkle updater. Created eagerly below so background checks start
+    /// with the rest of the app, and retained so the updater is never deallocated.
+    /// Measurement and demo screenshot instances skip it: they must not check for or install updates.
+    private let updater: UpdaterController?
+
+    override init() {
+        self.updater = CommandLine.arguments.contains("--measure-pages") || DemoData.snapshot ? nil : UpdaterController.shared
+        super.init()
+    }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // The demo screenshot run stays out of the Dock and keeps its pages "visible" itself.
@@ -160,98 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             TweakEngine.shared.start()
             return
         }
-        // One-shot exports and screenshots return before session services. They used to start
-        // the menu bar item, fans and the Helper and only then notice they should quit.
+        // One-shot export modes quit when they finish; they skip the session services below.
         if runOneShotLaunchMode(CommandLine.arguments) { return }
-
-        // Return to the run loop before the menu bar measurement, Sparkle, the Helper, fans and
-        // tweaks. The window scene is already requested; those services are not what makes the
-        // first frame interactive.
-        DispatchQueue.main.async { [weak self] in
-            PerfSignpost.ui.withInterval("launch.services") { self?.startSessionServices() }
-        }
-    }
-
-    /// Export and screenshot modes. Returns true when this launch should not continue into a
-    /// normal session. `--snapshot-popover` prepares the panel here because session services,
-    /// which used to do that first, no longer run for these modes.
-    private func runOneShotLaunchMode(_ args: [String]) -> Bool {
-        if let dir = ThemeStore.shared.exportTemplateOnLaunch {
-            do { try ThemeStore.shared.exportIconTemplate(to: dir) } catch { print("export failed: \(error)") }
-            NSApp.terminate(nil)
-            return true
-        }
-        if let i = args.firstIndex(of: "--export-mascot-gif"), i + 1 < args.count {
-            exportMascotGIF(to: URL(fileURLWithPath: args[i + 1]))
-            NSApp.terminate(nil)
-            return true
-        }
-        if let i = args.firstIndex(of: "--export-mascot-icon"), i + 1 < args.count {
-            exportMascotIcon(to: URL(fileURLWithPath: args[i + 1]))
-            NSApp.terminate(nil)
-            return true
-        }
-        if let i = args.firstIndex(of: "--snapshot-mascot"), i + 1 < args.count {
-            renderMascotSheet(to: URL(fileURLWithPath: args[i + 1]))
-            return true
-        }
-        if let i = args.firstIndex(of: "--snapshot-disk"), i + 2 < args.count {
-            renderDiskSnapshots(scan: args[i + 1], to: URL(fileURLWithPath: args[i + 2]))
-            return true
-        }
-        // Debug aid for measuring CPU per page: `--snapshot-section overview` opens that page and stays there.
-        if let i = args.firstIndex(of: "--snapshot-section"), i + 1 < args.count, let section = AppSection(rawValue: args[i + 1]) {
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(2))
-                app.show(section)
-            }
-            return true
-        }
-        // Debug aid: `--snapshot-settings [-settings.tab helper]` opens the settings window for a
-        // real screenshot (`screencapture -l`); Form pages don't draw in offscreen snapshots.
-        if args.contains("--snapshot-settings") {
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(3))
-                app.showSettings()
-            }
-            return true
-        }
-        // Debug aid: `--snapshot-popover` opens the menu bar panel for a real screenshot
-        // (`screencapture -l`); ImageRenderer can't draw the popover's glass or materials. It is
-        // anchored to the main window, because a second instance's status item is often hidden
-        // in a full menu bar, and it stays open without focus (a background instance never gets it).
-        if args.contains("--snapshot-popover") {
-            setUpPopover()
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(3))
-                guard let view = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true })?.contentView,
-                      let panel = makePanel() else { return }
-                popover.behavior = .applicationDefined
-                popover.contentViewController = panel
-                popover.show(relativeTo: NSRect(x: view.bounds.midX, y: view.bounds.maxY - 60, width: 1, height: 1),
-                             of: view, preferredEdge: .minY)
-                clearInitialFocus()
-            }
-            return true
-        }
-        // `--snapshot-demo DIR` (synthetic README screenshots) is handled at the top of
-        // applicationDidFinishLaunching, before anything that touches the Helper, the fans or the
-        // history database.
-        if let i = args.firstIndex(of: "--snapshot-window"), i + 1 < args.count {
-            renderWindowSnapshots(to: URL(fileURLWithPath: args[i + 1]))
-            return true
-        }
-        if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
-            renderSnapshots(to: URL(fileURLWithPath: args[i + 1]))
-            return true
-        }
-        return false
-    }
-
-    /// Menu bar item, Sparkle, Helper, fans and tweaks. Runs on the turn after launch returns
-    /// so the first frame is not behind this work. One-shot modes never get here.
-    private func startSessionServices() {
-        if updater == nil { updater = UpdaterController.shared }
         // Telemetry runs only in a normal user session. Snapshot, measurement and self-test
         // invocations are diagnostic tools and must never queue or transmit an event.
         if !TelemetryRuntime.isNonProduction() {
@@ -282,20 +197,102 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // Verify the Helper over XPC after launch (and after any update), repair it when
         // safe, and alert the user when it cannot be fixed. Snapshot, measurement and CLI
         // runs are short-lived and must not touch a real Helper.
-        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--snapshot") || $0 == "--measure-pages" || $0 == "--launch-timing" || $0 == "--selftest" }) {
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--snapshot") || $0 == "--measure-pages" || $0 == "--selftest" }) {
             HelperHealthMonitor.shared.startAfterLaunch()
         }
         // The health score (overview, health page, menu bar) re-checks the last 24 hours every few minutes.
         app.healthModel.startScoreUpdates { [weak self] in self?.store.persistentHistory }
-        fanModel.onUserApplied = { [weak self] policy in self?.fanSwitcher.userApplied(policy) }
-        fanSwitcher.start()
-        // Converge background work on the module switches: modules that are off stop here.
-        FeatureLifecycle.start(app)
-        // Tweaks use a single event tap and only run in a normal session; diagnostic instances
-        // never reach this method.
-        TweakEngine.shared.start()
+        let args = CommandLine.arguments
+        // Snapshot instances run next to the real app: never let them drive the fans.
+        if !args.contains(where: { $0.hasPrefix("--snapshot") || $0 == "--export-icon-template" }) {
+            fanModel.onUserApplied = { [weak self] policy in self?.fanSwitcher.userApplied(policy) }
+            fanSwitcher.start()
+            // Converge background work on the module switches: modules that are off stop here.
+            FeatureLifecycle.start(app)
+            // Tweaks use a single event tap and only run in a normal session; diagnostic instances
+            // must never change the user's macOS behaviour.
+            if !args.contains(where: { $0.hasPrefix("--snapshot") || $0 == "--measure-pages" || $0 == "--selftest" || $0 == "--export-icon-template" }) {
+                TweakEngine.shared.start()
+            }
+        }
         // After an update, rewrite the agent skills MacHelper installed (never a SKILL.md it didn't write).
-        Task.detached(priority: .utility) { AgentSkillSetup.refreshInstalled() }
+        if !args.contains(where: { $0.hasPrefix("--snapshot") || $0 == "--export-icon-template" }) {
+            Task.detached(priority: .utility) { AgentSkillSetup.refreshInstalled() }
+        }
+        // Debug aid for measuring CPU per page: `--snapshot-section overview` opens that page and stays there.
+        if let i = args.firstIndex(of: "--snapshot-section"), i + 1 < args.count, let section = AppSection(rawValue: args[i + 1]) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                app.show(section)
+            }
+            return
+        }
+        // Debug aid: `--snapshot-settings [-settings.tab helper]` opens the settings window for a
+        // real screenshot (`screencapture -l`); Form pages don't draw in offscreen snapshots.
+        if args.contains("--snapshot-settings") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                app.showSettings()
+            }
+            return
+        }
+        // Debug aid: `--snapshot-popover` opens the menu bar panel for a real screenshot
+        // (`screencapture -l`); ImageRenderer can't draw the popover's glass or materials. It is
+        // anchored to the main window, because a second instance's status item is often hidden
+        // in a full menu bar, and it stays open without focus (a background instance never gets it).
+        if args.contains("--snapshot-popover") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                guard let view = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true })?.contentView,
+                      let panel = makePanel() else { return }
+                popover.behavior = .applicationDefined
+                popover.contentViewController = panel
+                popover.show(relativeTo: NSRect(x: view.bounds.midX, y: view.bounds.maxY - 60, width: 1, height: 1),
+                             of: view, preferredEdge: .minY)
+                clearInitialFocus()
+            }
+            return
+        }
+        // `--snapshot-demo DIR` (synthetic README screenshots) is handled at the top of this
+        // method, before anything that touches the Helper, the fans or the history database.
+        if let i = args.firstIndex(of: "--snapshot-window"), i + 1 < args.count {
+            renderWindowSnapshots(to: URL(fileURLWithPath: args[i + 1]))
+            return
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            renderSnapshots(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+        }
+    }
+
+    /// Export modes that finish and quit on their own. They run before session services, which
+    /// they used to start (status item, fans, Helper) only to quit right after. The snapshot modes
+    /// below still run after the services: `--snapshot-section` measures and the others screenshot
+    /// a real session, so they must keep its exact behaviour.
+    private func runOneShotLaunchMode(_ args: [String]) -> Bool {
+        if let dir = ThemeStore.shared.exportTemplateOnLaunch {
+            do { try ThemeStore.shared.exportIconTemplate(to: dir) } catch { print("export failed: \(error)") }
+            NSApp.terminate(nil)
+            return true
+        }
+        if let i = args.firstIndex(of: "--export-mascot-gif"), i + 1 < args.count {
+            exportMascotGIF(to: URL(fileURLWithPath: args[i + 1]))
+            NSApp.terminate(nil)
+            return true
+        }
+        if let i = args.firstIndex(of: "--export-mascot-icon"), i + 1 < args.count {
+            exportMascotIcon(to: URL(fileURLWithPath: args[i + 1]))
+            NSApp.terminate(nil)
+            return true
+        }
+        if let i = args.firstIndex(of: "--snapshot-mascot"), i + 1 < args.count {
+            renderMascotSheet(to: URL(fileURLWithPath: args[i + 1]))
+            return true
+        }
+        if let i = args.firstIndex(of: "--snapshot-disk"), i + 2 < args.count {
+            renderDiskSnapshots(scan: args[i + 1], to: URL(fileURLWithPath: args[i + 2]))
+            return true
+        }
+        return false
     }
 
     /// `MacHelper --launch-timing FILE` writes how long the main window took to appear, then quits.
