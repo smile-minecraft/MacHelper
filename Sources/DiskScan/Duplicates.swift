@@ -43,8 +43,11 @@ public enum DuplicateFinder {
     ///
     /// Legacy non-throwing entry point for existing callers: on protection failure it performs no I/O,
     /// prints a notice to stderr and returns an empty array. Prefer `findChecked` when the caller can handle errors.
+    ///
+    /// `isCancelled` is asked on the calling thread and on every thread that reads, but never after the
+    /// search returns, so callers keep handing in their own non-escaping closures.
     public static func find(paths: [String], minSize: UInt64 = 1 << 20,
-                            isCancelled: @escaping @Sendable () -> Bool = { false }) -> [DuplicateGroup] {
+                            isCancelled: @Sendable () -> Bool = { false }) -> [DuplicateGroup] {
         do { return try findChecked(paths: paths, minSize: minSize, isCancelled: isCancelled).groups }
         catch {
             FileHandle.standardError.write(Data("duplicate search aborted: the system would not let it run without downloading cloud-only files; no files were read\n".utf8))
@@ -56,9 +59,13 @@ public enum DuplicateFinder {
     /// reports how many files were left out. The ban is installed on the calling thread and on
     /// every thread that reads, and only for the duration of the search.
     public static func findChecked(paths: [String], minSize: UInt64 = 1 << 20,
-                                   isCancelled: @escaping @Sendable () -> Bool = { false }) throws -> DuplicateSearchResult {
+                                   isCancelled: @Sendable () -> Bool = { false }) throws -> DuplicateSearchResult {
         try ThreadMaterializePolicy.withBan {
-            try search(paths: paths, minSize: minSize, isCancelled: isCancelled)
+            // The reader threads are all joined before the search returns (`read` waits on them), which
+            // is what lets a caller hand in a closure whose captures it owns.
+            try withoutActuallyEscaping(isCancelled) { cancellable in
+                try search(paths: paths, minSize: minSize, isCancelled: cancellable)
+            }
         }
     }
 
@@ -78,11 +85,10 @@ public enum DuplicateFinder {
                                isCancelled: @escaping @Sendable () -> Bool) throws -> DuplicateSearchResult {
         var seenPaths = Set<String>()
         let uniquePaths = paths.filter { seenPaths.insert($0).inserted }
-        // Every path is examined even after a cancel, as before: a half-examined path list could pair
-        // a file with a twin that was never looked at, and a cancelled search must never invent
-        // groups. Nothing is read from the files themselves here.
+        // A cancelled search stops examining paths instead of walking the whole list: a path it did
+        // not examine cannot be paired with a twin, and no group is ever invented from one.
         DuplicateSearchHook.run(.probe)
-        let probes = try read(Array(uniquePaths.indices), bufferBytes: 0, isCancelled: { false }) { index, _ in
+        let probes = try read(Array(uniquePaths.indices), bufferBytes: 0, isCancelled: isCancelled) { index, _ in
             probe(uniquePaths[index], minSize: minSize)
         }
         var cloudOnlyFiles = 0
@@ -114,11 +120,24 @@ public enum DuplicateFinder {
             return DuplicateSearchResult(groups: [], cloudOnlyFiles: cloudOnlyFiles, unreadableFiles: unreadableFiles)
         }
 
+        // Each stage is entered only while the search is still wanted: a cancelled search stops
+        // where it is instead of opening threads for work whose result nobody will read.
         let prefix = try sample(.prefix, candidates, Array(candidates.indices), isCancelled: isCancelled)
         unreadableFiles += prefix.unreadable
-        let edges = try sample(.edges, candidates, prefix.survivors, isCancelled: isCancelled)
+        guard !isCancelled() else {
+            return DuplicateSearchResult(groups: [], cloudOnlyFiles: cloudOnlyFiles, unreadableFiles: unreadableFiles)
+        }
+        // Files no bigger than the opening sample have already had their whole content fingerprinted:
+        // reading both edges of them again and then hashing them would be three opens for one answer.
+        let wholeFileKnown = prefix.survivors.filter { candidates[$0].size <= UInt64(prefixBytes) }
+        let edges = try sample(.edges, candidates, prefix.survivors.filter { candidates[$0].size > UInt64(prefixBytes) },
+                               isCancelled: isCancelled)
         unreadableFiles += edges.unreadable
-        let full = try digests(of: candidates, indices: edges.survivors, isCancelled: isCancelled)
+        guard !isCancelled() else {
+            return DuplicateSearchResult(groups: [], cloudOnlyFiles: cloudOnlyFiles, unreadableFiles: unreadableFiles)
+        }
+        let full = try digests(of: candidates, indices: (wholeFileKnown + edges.survivors).sorted(),
+                               isCancelled: isCancelled)
         unreadableFiles += full.unreadable
 
         var byContent: [ContentKey: [Int]] = [:]
@@ -176,7 +195,7 @@ public enum DuplicateFinder {
         guard !indices.isEmpty else { return ([:], 0) }
         DuplicateSearchHook.run(.digest)
         let reads = try read(indices, bufferBytes: hashBytes, isCancelled: isCancelled) { index, buffer in
-            fullDigest(of: candidates[index].path, buffer: buffer, isCancelled: isCancelled)
+            fullDigest(of: candidates[index], buffer: buffer, isCancelled: isCancelled)
         }
         return (reads.values, reads.unreadable)
     }
@@ -219,7 +238,7 @@ public enum DuplicateFinder {
     /// One lstat: nil when the path cannot be examined at all.
     private static func probe(_ path: String, minSize: UInt64) -> Probe? {
         var st = stat()
-        guard lstat(path, &st) == 0 else { return nil }
+        guard lstat(path, &st) == 0, st.st_size >= 0 else { return nil }
         guard (st.st_mode & S_IFMT) == S_IFREG, UInt64(st.st_size) >= minSize else { return .skipped }
         // Cloud-only files keep their logical size, so they pass the size filter. Skip them before
         // any content is touched; with the ban installed, opening one would fail instead of downloading.
@@ -230,12 +249,21 @@ public enum DuplicateFinder {
     }
 
     /// Full SHA-256, or nil when the file cannot be read or the search was cancelled.
-    private static func fullDigest(of path: String, buffer: UnsafeMutableRawBufferPointer,
+    ///
+    /// A digest only answers the question the search asked if it covers exactly the file that was
+    /// measured: the same inode, still the same size, and every one of those bytes read. A file that
+    /// was truncated, replaced or extended between the size probe and here has no answer, so it is
+    /// left out instead of being hashed as something it is not (two files truncated to nothing would
+    /// otherwise look like one duplicate pair).
+    private static func fullDigest(of candidate: DuplicateCandidate, buffer: UnsafeMutableRawBufferPointer,
                                    isCancelled: @Sendable () -> Bool) -> String? {
-        DuplicateSearchHook.run(.digest, path: path)
-        let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        DuplicateSearchHook.run(.digest, path: candidate.path)
+        let fd = open(candidate.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_dev == candidate.dev, st.st_ino == candidate.ino,
+              st.st_size >= 0, UInt64(st.st_size) == candidate.size else { return nil }
         var hasher = SHA256()
         var offset: UInt64 = 0
         while true {
@@ -245,6 +273,7 @@ public enum DuplicateFinder {
             hasher.update(bufferPointer: UnsafeRawBufferPointer(start: buffer.baseAddress, count: read))
             offset += UInt64(read)
         }
+        guard offset == candidate.size else { return nil }
         return hex(hasher.finalize())
     }
 
@@ -293,7 +322,9 @@ public enum DuplicateFinder {
                 buffer.withUnsafeMutableBytes { raw in
                     var slot = worker
                     while slot < indices.count {
-                        if isCancelled() { break }
+                        // A reader that could not install the ban has nothing to contribute, so the
+                        // others stop too instead of reading files for a search that will be thrown away.
+                        if results.shouldStop || isCancelled() { break }
                         if let value = body(indices[slot], raw) {
                             values[indices[slot]] = value
                         } else if !isCancelled() {
@@ -466,6 +497,7 @@ private final class ReadResults<Value: Sendable>: @unchecked Sendable {
     var values: [Int: Value] { lock.withLock { stored } }
     var unreadable: Int { lock.withLock { failures } }
     var protectionFailed: Bool { lock.withLock { protectionFailure } }
+    var shouldStop: Bool { protectionFailed }
 }
 
 // MARK: - Scan snapshots (what changed since the last scan)

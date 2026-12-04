@@ -53,10 +53,26 @@ import Testing
     /// the middle, so a search reaches its last stage only to find them different.
     private static func middleDifference(size: Int) -> [(String, Data)] {
         var first = Data(count: size)
-        first.withUnsafeMutableBytes { _ = arc4random_buf($0.baseAddress!, $0.count) }
+        first.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
         var second = first
         second[size / 2] ^= 0xFF
         return [("a", first), ("b", second)]
+    }
+
+    // MARK: Entry points
+
+    @Test func callerCanForwardItsOwnNonEscapingCheck() throws {
+        // A search never asks for cancellation after it returns, so a caller can pass a closure whose
+        // lifetime it does not hand over — the shape every caller had before this parameter grew a
+        // public `@escaping`. Forwarding a non-escaping closure only compiles while that holds.
+        func checked(_ isCancelled: @Sendable () -> Bool) throws -> DuplicateSearchResult {
+            try DuplicateFinder.findChecked(paths: [], minSize: 0, isCancelled: isCancelled)
+        }
+        func plain(_ isCancelled: @Sendable () -> Bool) -> [DuplicateGroup] {
+            DuplicateFinder.find(paths: [], minSize: 0, isCancelled: isCancelled)
+        }
+        #expect(try checked { false }.groups.isEmpty)
+        #expect(plain { false }.isEmpty)
     }
 
     // MARK: Cancellation
@@ -97,12 +113,12 @@ private final class MutationFixture {
     convenience init(_ files: [(String, Int)], identical: Bool = false) throws {
         var block = Data(count: files.map(\.1).max() ?? 0)
         if !block.isEmpty {
-            block.withUnsafeMutableBytes { _ = arc4random_buf($0.baseAddress!, $0.count) }
+            block.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
         }
         try self.init(contents: files.map { name, size in
             if identical { return (name, Data(block.prefix(size))) }
             var data = Data(count: size)
-            if size > 0 { data.withUnsafeMutableBytes { _ = arc4random_buf($0.baseAddress!, $0.count) } }
+            if size > 0 { data.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) } }
             return (name, data)
         })
     }
