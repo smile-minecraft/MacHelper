@@ -18,22 +18,37 @@ struct InterfaceListEntry: Sendable, Hashable {
 /// The only sysctl boundary for the interface list. Both throughput and link details read
 /// the same buffer, so there is one parser instead of two copies.
 enum InterfaceListReader {
+    /// The two `sysctl` calls a read makes: one size query (nil data) then one copy into it.
+    typealias SysctlCall = (_ mib: inout [Int32], _ data: UnsafeMutableRawPointer?, _ size: inout Int) -> Int32
+
     /// Runs `body` on the bytes of one `NET_RT_IFLIST2` dump, using a buffer that is reused
     /// between calls. A round pays for the data the kernel returns, not a fresh copy of it.
     static func withBuffer<T>(_ body: (UnsafeRawBufferPointer) -> T?) -> T? {
-        var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
-        var length = 0
-        guard sysctl(&mib, 6, nil, &length, nil, 0) == 0, length > 0 else { return nil }
         lock.lock()
         defer { lock.unlock() }
-        if buffer.count < length { buffer = [UInt8](repeating: 0, count: length) }
-        return buffer.withUnsafeMutableBytes { raw -> T? in
-            guard let base = raw.baseAddress,
-                  sysctl(&mib, 6, base, &length, nil, 0) == 0
-            else { return nil }
-            let count = min(length, raw.count)
-            return body(UnsafeRawBufferPointer(start: UnsafeRawPointer(raw.baseAddress), count: count))
+        guard let count = fill(&buffer) else { return nil }
+        return buffer.withUnsafeBytes { raw in
+            body(UnsafeRawBufferPointer(start: raw.baseAddress, count: count))
         }
+    }
+
+    /// Copies one dump into `buffer` and returns the number of bytes the kernel wrote.
+    static func fill(_ buffer: inout [UInt8], call: SysctlCall = InterfaceListReader.systemCall) -> Int? {
+        var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
+        var length = 0
+        guard call(&mib, nil, &length) == 0, length > 0 else { return nil }
+        if buffer.count < length { buffer = [UInt8](repeating: 0, count: length) }
+        var size = buffer.count
+        let status = buffer.withUnsafeMutableBytes { raw in
+            call(&mib, raw.baseAddress, &size)
+        }
+        guard status == 0 else { return nil }
+        return min(size, buffer.count)
+    }
+
+    /// The real `sysctl`, matching `SysctlCall`.
+    static func systemCall(_ mib: inout [Int32], _ data: UnsafeMutableRawPointer?, _ size: inout Int) -> Int32 {
+        sysctl(&mib, u_int(mib.count), data, &size, nil, 0)
     }
 
     /// The array form, kept for callers (and tests) that need a value outliving the buffer.

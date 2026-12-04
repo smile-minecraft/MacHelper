@@ -182,7 +182,7 @@ final class ProcessIdentityStore: @unchecked Sendable {
     }
 
     /// `proc_name` (limited to 32 characters), without a per-call array.
-    private static func processName(pid: Int32) -> String {
+    static func processName(pid: Int32) -> String {
         bufferLock.lock()
         defer { bufferLock.unlock() }
         if nameBuffer == nil { nameBuffer = UnsafeMutablePointer<CChar>.allocate(capacity: nameBufferSize) }

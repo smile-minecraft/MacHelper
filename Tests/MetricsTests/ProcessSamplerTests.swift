@@ -19,6 +19,8 @@ final class FakeProcessTable: ProcessDataSource, @unchecked Sendable {
         var name: String
         /// False models another user's process: its counters cannot be read without the Helper.
         var readable: Bool = true
+        /// The kernel's start time, which tells two processes that shared a pid apart.
+        var start: UInt64? = nil
     }
 
     private let lock = NSLock()
@@ -52,6 +54,12 @@ final class FakeProcessTable: ProcessDataSource, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return entries[pid]?.name ?? ""
+    }
+
+    func startAbstime(pid: Int32) -> UInt64? {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries[pid]?.start
     }
 
     /// The clock advances with every sample, so a second sample on the same sampler has a delta.

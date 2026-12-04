@@ -105,14 +105,25 @@ public final class CPUSampler: @unchecked Sendable {
         let states = Int(CPU_STATE_MAX)
         let needed = Int(count) * states
         guard needed > 0 else { return nil }
-        if buffer.count < needed { buffer = [UInt32](repeating: 0, count: needed) }
         let source = UnsafeRawPointer(info).assumingMemoryBound(to: integer_t.self)
+        return copyTicks(from: source, infoCount: Int(infoCount), cores: Int(count), into: &buffer)
+    }
+
+    /// Copies `cores × CPU_STATE_MAX` ticks out of a `host_processor_info` reply, reusing the
+    /// buffer. Returns the core count, or nil when the reply cannot hold what it claims.
+    static func copyTicks(from source: UnsafePointer<integer_t>,
+                          infoCount: Int,
+                          cores: Int,
+                          into buffer: inout [UInt32]) -> Int? {
+        let needed = cores * Int(CPU_STATE_MAX)
+        guard cores > 0 else { return nil }
+        if buffer.count < needed { buffer = [UInt32](repeating: 0, count: needed) }
         buffer.withUnsafeMutableBufferPointer { target in
             for index in 0..<needed {
                 target[index] = UInt32(bitPattern: source[index])
             }
         }
-        return Int(count)
+        return cores
     }
 
     /// Maps logical CPU index → cluster kind using the device tree `cluster-type` property.

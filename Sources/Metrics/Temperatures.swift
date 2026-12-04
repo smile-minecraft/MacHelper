@@ -81,6 +81,27 @@ public final class HIDTemperatureSensors: @unchecked Sendable {
         }
     }
 
+    /// The registry IDs of the sensors this client currently reports. The event system hands
+    /// back a service object it owns, so the object's address says nothing about which sensor it
+    /// is; the registry ID does.
+    var serviceRegistryKeys: Set<UInt64> {
+        lock.withLock {
+            guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return [] }
+            return Set(services.compactMap(Self.registryID))
+        }
+    }
+
+    /// The keys the name cache holds. A test checks they are the sensors' registry IDs, so a
+    /// recycled service address can never answer with another sensor's name.
+    var cachedSensorKeys: Set<UInt64> {
+        lock.withLock { Set(cached.keys.map { UInt64(UInt(bitPattern: $0)) }) }
+    }
+
+    /// The sensor's registry ID, or nil when the event system does not report one.
+    static func registryID(_ service: IOHIDServiceClient) -> UInt64? {
+        (IOHIDServiceClientGetRegistryID(service) as? NSNumber)?.uint64Value
+    }
+
     static func categorize(_ name: String) -> TemperatureReading.Category {
         let n = name.lowercased()
         // Apple Silicon names: "PMU tdie1" (SoC die), "PMU tdev1", "gas gauge battery", "NAND CH0 temp"
