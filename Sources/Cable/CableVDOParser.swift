@@ -124,22 +124,24 @@ public enum CableVDOParser {
     /// always the VDO that carries speed, current and voltage, and an active cable
     /// appends VDO2 at index 4.
     public static func decode(vdos: [Data], kind: CableKind, vendorID: Int?, productID: Int?) -> CableSpec? {
-        let words = vdos.compactMap { data -> UInt32? in
+        // Every wire slot keeps its own index. A VDO that is too short to decode is `nil` at that
+        // index, so the words behind it cannot slide forward into the cable-VDO field.
+        let slots: [UInt32?] = vdos.map { data -> UInt32? in
             guard data.count >= 4 else { return nil }
             var value: UInt32 = 0
             for byte in data.prefix(4).reversed() { value = (value << 8) | UInt32(byte) }
             return value
         }
-        guard words.count > 3 else { return nil }
-        let activeVDO2: UInt32? = kind == .active && words.count > 4 ? words[4] : nil
+        guard slots.count > 3, let cableVDO = slots[3] else { return nil }
+        let activeVDO2: UInt32? = kind == .active && slots.count > 4 ? slots[4] : nil
         return decode(
-            cableVDO: words[3],
+            cableVDO: cableVDO,
             kind: kind,
             vendorID: vendorID,
             productID: productID,
-            activeVDO1: kind == .active ? words[3] : nil,
+            activeVDO1: kind == .active ? cableVDO : nil,
             activeVDO2: activeVDO2,
-            rawVDOs: words
+            rawVDOs: slots.compactMap { $0 }
         )
     }
 
