@@ -23,9 +23,9 @@ struct MainView: View {
             Sidebar(app: app, setUpHelper: { PermissionFlow.shared.showInSettings(.helper, start: true) })
                 .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
-            // The previous page leaves at once and the new one fades in, rising a few points, so a
-            // switch reads as one movement and two heavy pages are never blended mid-fade.
-            // With Reduce Motion it is a plain fade.
+            // The previous page leaves at once and the new one slides in already opaque, so a
+            // switch reads as one movement, no frame is empty, and two heavy pages are never
+            // blended mid-transition. With Reduce Motion the page changes in one step.
             ZStack {
                 detail
                     .id(app.section)
@@ -33,6 +33,9 @@ struct MainView: View {
                     .transition(Motion.pageIn)
             }
             .animation(Motion.pageSwitch, value: app.section)
+            // The incoming page starts 10 pt low and rises: clip it to the detail area so it can
+            // never draw over the bar below the page (the panel's QuickBar, the sidebar footer).
+            .clipped()
             // The banner view renders nothing once hidden, so its last measured height is ignored then.
             .padding(.top, HelperHealthMonitor.shared.shouldShowBanner ? bannerHeight : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -164,18 +167,21 @@ private struct SidebarFooter: View {
         }
     }
 
+    /// One branch, always a Button: the status dot keeps its identity while the Helper state
+    /// changes, so its colour cross-fade actually runs instead of the row being rebuilt.
     @ViewBuilder private var helperStatus: some View {
-        let row = HStack(spacing: 8) {
-            Circle().fill(dotColor).frame(width: 8, height: 8)
-            Text(health.summaryLabel).font(.mhCaption).foregroundStyle(Palette.text)
+        Button(action: setUpHelper) {
+            HStack(spacing: 8) {
+                Circle().fill(dotColor).frame(width: 8, height: 8)
+                    .animation(Motion.hover, value: health.footerTone)
+                Text(health.summaryLabel).font(.mhCaption).foregroundStyle(Palette.text)
+            }
         }
-        if health.isHealthy {
-            row.help("Helper running")
-        } else {
-            Button(action: setUpHelper) { row }
-                .buttonStyle(.plain)
-                .help("Open the Helper in Settings → Permissions")
-        }
+        .buttonStyle(.plain)
+        // Healthy is a status, not an action: it only becomes a button when there is something
+        // to fix. Hit testing rather than `.disabled` keeps the label at full strength.
+        .allowsHitTesting(!health.isHealthy)
+        .help(health.isHealthy ? "Helper running" : "Open the Helper in Settings → Permissions")
     }
 
     private var dotColor: Color {

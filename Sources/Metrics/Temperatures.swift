@@ -15,6 +15,11 @@ public struct TemperatureReading: Sendable, Hashable, Codable, Identifiable {
 public final class HIDTemperatureSensors: @unchecked Sendable {
     private let client: IOHIDEventSystemClient
     private let lock = NSLock()
+    /// A sensor's name and category never change while it is present. Reading the property in
+    /// every round was most of the cost; the entry is keyed by the sensor's registry ID, which
+    /// identifies it across calls. The event system hands back a service object it owns, so the
+    /// object's address says nothing about which sensor it is: it can be recycled for another.
+    private var cached: [UInt64: (name: String, category: TemperatureReading.Category)] = [:]
 
     public init?() {
         let matching: [String: Int] = [
@@ -42,18 +47,61 @@ public final class HIDTemperatureSensors: @unchecked Sendable {
         lock.withLock {
             guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return [] }
             var result: [TemperatureReading] = []
+            var present: Set<UInt64> = []
+            present.reserveCapacity(services.count)
             for service in services {
-                guard let name = IOHIDServiceClientCopyProperty(service, "Product" as CFString) as? String,
-                      let event = IOHIDServiceClientCopyEvent(service, Int64(MH_HID_EVENT_TYPE_TEMPERATURE), 0, 0)
+                guard let event = IOHIDServiceClientCopyEvent(service, Int64(MH_HID_EVENT_TYPE_TEMPERATURE), 0, 0)
                 else { continue }
                 let value = IOHIDEventGetFloatValue(event, Int32(MH_HID_EVENT_FIELD_TEMPERATURE))
                 guard let celsius = SMCThermal.celsius(value) else { continue }
-                result.append(TemperatureReading(name: name, celsius: celsius, category: Self.categorize(name)))
+                // A sensor without a registry ID cannot be cached safely; it is read every round.
+                let key = Self.registryID(service)
+                if let key { present.insert(key) }
+                let name: String, category: TemperatureReading.Category
+                if let key, let known = cached[key] {
+                    (name, category) = known
+                } else {
+                    guard let product = IOHIDServiceClientCopyProperty(service, "Product" as CFString) as? String
+                    else { continue }
+                    name = product
+                    category = Self.categorize(product)
+                    if let key { cached[key] = (name, category) }
+                }
+                result.append(TemperatureReading(name: name, celsius: celsius, category: category))
+            }
+            if cached.count > present.count {
+                cached = cached.filter { present.contains($0.key) }
             }
             // Several sensors can share a name; keep the hottest.
-            let merged = Dictionary(result.map { ($0.name, $0) }) { $0.celsius >= $1.celsius ? $0 : $1 }
+            var merged: [String: TemperatureReading] = [:]
+            merged.reserveCapacity(result.count)
+            for reading in result {
+                if let existing = merged[reading.name], existing.celsius >= reading.celsius { continue }
+                merged[reading.name] = reading
+            }
             return merged.values.sorted { $0.name < $1.name }
         }
+    }
+
+    /// The registry IDs of the sensors this client currently reports. The event system hands
+    /// back a service object it owns, so the object's address says nothing about which sensor it
+    /// is; the registry ID does.
+    var serviceRegistryKeys: Set<UInt64> {
+        lock.withLock {
+            guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return [] }
+            return Set(services.compactMap(Self.registryID))
+        }
+    }
+
+    /// The keys the name cache holds. A test checks they are the sensors' registry IDs, so a
+    /// recycled service address can never answer with another sensor's name.
+    var cachedSensorKeys: Set<UInt64> {
+        lock.withLock { Set(cached.keys) }
+    }
+
+    /// The sensor's registry ID, or nil when the event system does not report one.
+    static func registryID(_ service: IOHIDServiceClient) -> UInt64? {
+        (IOHIDServiceClientGetRegistryID(service) as? NSNumber)?.uint64Value
     }
 
     static func categorize(_ name: String) -> TemperatureReading.Category {

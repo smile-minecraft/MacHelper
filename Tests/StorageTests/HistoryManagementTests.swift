@@ -75,6 +75,25 @@ import Testing
         }
     }
 
+    @Test func settingsSnapshotReadsRetentionAndBothSwitchesInOnePass() throws {
+        try withTempDirectory { dir in
+            let store = try HistoryStore(url: dir.appending(path: "history.sqlite"))
+            let defaults = try store.settings()
+            #expect(defaults == HistorySettings(retention: .sevenDays,
+                                                processCollectionEnabled: false,
+                                                seriesCollectionEnabled: false))
+
+            try store.setRetention(.thirtyDays)
+            try store.setProcessCollectionEnabled(true)
+            try store.setSeriesCollectionEnabled(true)
+
+            let changed = try store.settings()
+            #expect(changed == HistorySettings(retention: .thirtyDays,
+                                               processCollectionEnabled: true,
+                                               seriesCollectionEnabled: true))
+        }
+    }
+
     @Test func retentionChangeAppliesToTheNextWriteAndNeverRestoresDeletedRows() throws {
         try withTempDirectory { dir in
             let url = dir.appending(path: "history.sqlite")

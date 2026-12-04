@@ -77,8 +77,8 @@ let package = Package(
         .testTarget(name: "StorageTests", dependencies: ["Storage"]),
         .testTarget(name: "TelemetryTests", dependencies: ["Telemetry"]),
         .testTarget(name: "DiagnosticsTests", dependencies: ["Diagnostics", "Storage"]),
-        .testTarget(name: "SettingsPortabilityTests", dependencies: ["SettingsPortability", "CleanEngine", "FanControl"]),
-        .testTarget(name: "CableTests", dependencies: ["Cable"], resources: [.copy("Fixtures")]),
+        .testTarget(name: "SettingsPortabilityTests", dependencies: ["SettingsPortability", "CleanEngine", "FanControl", "Telemetry"]),
+        .testTarget(name: "CableTests", dependencies: ["Cable", "Telemetry"], resources: [.copy("Fixtures")]),
         .testTarget(name: "TweaksTests", dependencies: ["Tweaks"]),
         .testTarget(name: "PermissionsTests", dependencies: ["Permissions"]),
     ]

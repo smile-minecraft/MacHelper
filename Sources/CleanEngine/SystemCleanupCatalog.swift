@@ -66,7 +66,7 @@ public enum SystemCleanupCatalog {
                  String(localized: "Shared caches of the iOS simulators in /Library/Developer/CoreSimulator/Caches. Rebuilt the next time a simulator starts, which then takes longer.", bundle: .module))
         case "deep.diagnostic-log-db":
             info(String(localized: "Rotated diagnostic log files", bundle: .module),
-                 String(localized: "Record files of the unified log database in /private/var/db/diagnostics untouched for 7 days: tracev3 and timesync. The database’s own structure and folders stay, and macOS keeps writing new records.", bundle: .module),
+                 String(localized: "Record files of the unified log database in /private/var/db/diagnostics untouched for 7 days: tracev3. The database’s structure, its timeline and the folders stay, and macOS keeps writing new records.", bundle: .module),
                  risk: .medium)
         case "deep.powerlog":
             info(String(localized: "Archived power logs", bundle: .module),

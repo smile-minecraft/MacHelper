@@ -12,10 +12,28 @@ struct SeriesHistoryChart: View {
     enum Axis { case live, history, week }
 
     struct Plot: Identifiable {
+        /// One contiguous run of buckets. Splitting once when the plot is built keeps the
+        /// chart body free of work proportional to the stored history.
+        struct Segment: Identifiable {
+            let id: Int
+            let points: [SeriesBucket]
+        }
+
         let id: String
         let name: String
         let color: Color
         let points: [SeriesBucket]
+        let segments: [Segment]
+
+        init(id: String, name: String, color: Color, points: [SeriesBucket]) {
+            self.id = id
+            self.name = name
+            self.color = color
+            self.points = points
+            self.segments = HistorySegments.split(points).enumerated().map {
+                Segment(id: $0.offset, points: $0.element)
+            }
+        }
     }
 
     let title: LocalizedStringKey
@@ -39,10 +57,9 @@ struct SeriesHistoryChart: View {
                     // A gap in the stored minutes leaves a gap: each run is its own series
                     // so Swift Charts never joins two buckets across it, even when both
                     // buckets still have data.
-                    let segments = HistorySegments.split(plot.points)
-                    ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
-                        let segmentKey = "\(plot.id) · \(index)"
-                        ForEach(segment, id: \.time) { point in
+                    ForEach(plot.segments) { segment in
+                        let segmentKey = "\(plot.id) · \(segment.id)"
+                        ForEach(segment.points, id: \.time) { point in
                             LineMark(x: .value("Time", point.time),
                                      y: .value("Value", point.value),
                                      series: .value("Segment", segmentKey))
@@ -53,14 +70,14 @@ struct SeriesHistoryChart: View {
                         // A single bucket has no line and no area: without a symbol the
                         // whole 2–30 minute run is invisible. The point uses the same
                         // series style as the line, and stays separate from other gaps.
-                        if segment.count == 1, let point = segment.first {
+                        if segment.points.count == 1, let point = segment.points.first {
                             PointMark(x: .value("Time", point.time),
                                       y: .value("Value", point.value))
                                 .foregroundStyle(by: .value("Series", plot.name))
                                 .symbolSize(28)
                         }
                         if plots.count == 1 {
-                            ForEach(segment, id: \.time) { point in
+                            ForEach(segment.points, id: \.time) { point in
                                 AreaMark(x: .value("Time", point.time),
                                          y: .value("Value", point.value),
                                          series: .value("Segment", segmentKey))
@@ -166,6 +183,10 @@ struct SeriesHistoryView: View {
     }
 
     var body: some View {
+        // Build the plots once for this render. The body reads them in several conditions,
+        // and each plot pass walks the stored buckets and splits them into runs.
+        let temperaturePlots = self.temperaturePlots
+        let corePlots = self.corePlots
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Sensor and core history")

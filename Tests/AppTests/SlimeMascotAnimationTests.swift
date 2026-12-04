@@ -66,6 +66,13 @@ struct SlimeMascotAnimationTests {
         }
     }
 
+    @Test func mascotSkipsFrameWorkWhenItCannotBeSeenChanging() {
+        #expect(SlimeView.shouldRedraw(reduceMotion: false, isVisible: true, isOccluded: false))
+        #expect(!SlimeView.shouldRedraw(reduceMotion: true, isVisible: true, isOccluded: false))
+        #expect(!SlimeView.shouldRedraw(reduceMotion: false, isVisible: false, isOccluded: false))
+        #expect(!SlimeView.shouldRedraw(reduceMotion: false, isVisible: true, isOccluded: true))
+    }
+
     @Test func reactionPriorityResolvesDeterministically() {
         // High-priority system event (helperDisconnected: 90) overrides low-priority interaction (hovered: 30).
         let systemWins = SlimePose.make(

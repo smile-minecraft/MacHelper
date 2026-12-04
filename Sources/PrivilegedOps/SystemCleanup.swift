@@ -162,10 +162,18 @@ public enum SystemCleanup {
 
     static func anyFile(_ name: String) -> Bool { true }
 
-    /// Record files of the unified log database: `…000000a31f.tracev3` and `…0000000d.timesync`.
-    /// Only the record files carry one of these extensions; the database's structure does not.
+    /// Record files of the unified log database that macOS can lose: `…000000a31f.tracev3`.
+    static let diagnosticRecordExtensions: Set<String> = ["tracev3"]
+
+    /// Record files that belong to the database's structure rather than its removable history:
+    /// a `…000000000000000d.timesync` file carries the timeline every record is read through, so
+    /// removing it leaves logd writing records it can no longer place. Never a candidate.
+    static let protectedDiagnosticRecordExtensions: Set<String> = ["timesync"]
+
+    /// Only the `.tracev3` records are offered; the timeline records are kept.
     static func isDiagnosticRecordName(_ name: String) -> Bool {
-        ["tracev3", "timesync"].contains((name as NSString).pathExtension)
+        let ext = (name as NSString).pathExtension
+        return diagnosticRecordExtensions.contains(ext) && !protectedDiagnosticRecordExtensions.contains(ext)
     }
 
     /// Names directly in `/private/var/db/diagnostics` that describe the log database's structure
@@ -176,9 +184,10 @@ public enum SystemCleanup {
     ]
 
     /// Archived power logs: `powerlog_2026-11-29_D65E1377.PLSQL.gz` and the older flat `*.PLSQL`.
-    /// The live `CurrentPowerlog.PLSQL` and its `-shm`/`-wal` companions are never matched.
+    /// The live `CurrentPowerlog.PLSQL` and its `-shm`/`-wal` companions are never matched. The volume
+    /// may be case-insensitive, where `currentpowerlog.PLSQL` is the same file, so the check is too.
     static func isArchivedPowerLogName(_ name: String) -> Bool {
-        guard !name.hasPrefix("CurrentPowerlog.") else { return false }
+        guard !name.lowercased().hasPrefix("currentpowerlog.") else { return false }
         return name.hasSuffix(".PLSQL") || name.hasSuffix(".PLSQL.gz")
     }
 

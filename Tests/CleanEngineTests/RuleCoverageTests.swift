@@ -18,25 +18,26 @@ import Testing
     }
 
     static let newRules: [CoveredRule] = [
-        CoveredRule(id: "apple.siri-suggestions", files: ["Library/Suggestions/entities.db"]),
+        // Every file in ~/Library/Suggestions is part of a live database, so this rule offers
+        // nothing there; RuleCoverageDatabaseRuleTests holds that behaviour.
+        CoveredRule(id: "apple.siri-suggestions", files: []),
         CoveredRule(id: "apple.wallpaper-caches", files: [
             "Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches/com.apple.wallpaper.agent/cache.db",
             "Library/Containers/com.apple.wallpaper.extension.aerials/Data/tmp/aerial.tmp",
         ]),
         CoveredRule(id: "apple.media-analysis", files: [
-            "Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/com.apple.mediaanalysisd/analysis.db",
+            "Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/com.apple.mediaanalysisd/analysis.cache",
             "Library/Containers/com.apple.mediaanalysisd/Data/tmp/scratch.bin",
         ]),
         CoveredRule(id: "apple.geod-temp", files: ["Library/Containers/com.apple.geod/Data/tmp/tile.tmp"]),
         CoveredRule(id: "apple.help-cache", files: [
-            "Library/Caches/com.apple.helpd/Cache.db",
             "Library/Caches/com.apple.helpd/Generated/help.html",
         ]),
         CoveredRule(id: "apple.media-services", files: [
             "Library/Caches/com.apple.AppleMediaServices/store.plist",
             "Library/Containers/com.apple.AppleMediaServicesUI.UtilityExtension/Data/tmp/page.bin",
         ]),
-        CoveredRule(id: "apple.parsecd", files: ["Library/Caches/com.apple.parsecd/results.db"]),
+        CoveredRule(id: "apple.parsecd", files: ["Library/Caches/com.apple.parsecd/results.bin"]),
         CoveredRule(id: "apple.python", files: ["Library/Caches/com.apple.python/site.cpython-39.pyc"]),
         CoveredRule(id: "dev.rustup-downloads", files: [".rustup/downloads/2024-06-01/rust-1.79.0-aarch64-apple-darwin.tar.xz",
                                                         ".rustup/tmp/unpack-staging"]),

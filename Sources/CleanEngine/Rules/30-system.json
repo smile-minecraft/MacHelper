@@ -4,14 +4,21 @@
     {
       "id": "apple.siri-suggestions",
       "title": "Siri suggestions cache",
-      "description": "The index macOS builds for Siri suggestions and Spotlight lookups. It is rebuilt in the background; until it has learned again, suggestions stay less personal.",
+      "description": "The index macOS builds for Siri suggestions and Spotlight lookups. Its databases and their journals stay: macOS keeps them open, and removing one leaves a store it is still writing to. Only files that are not part of a database are offered. The index is rebuilt in the background; until it has learned again, suggestions stay less personal.",
       "category": "caches",
       "risk": "medium",
       "paths": [
         "~/Library/Suggestions/*"
       ],
+      "exclude": [
+        "~/Library/Suggestions/*.db",
+        "~/Library/Suggestions/*.db-wal",
+        "~/Library/Suggestions/*.db-shm",
+        "~/Library/Suggestions/*.sqlite*"
+      ],
       "minAgeDays": 1,
-      "selectedByDefault": false
+      "selectedByDefault": false,
+      "needsFullDiskAccess": true
     },
     {
       "id": "apple.wallpaper-caches",
@@ -35,6 +42,16 @@
       "paths": [
         "~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/*",
         "~/Library/Containers/com.apple.mediaanalysisd/Data/tmp/*"
+      ],
+      "exclude": [
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/*.db",
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/*.db-wal",
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/*.db-shm",
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/*.sqlite*",
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/tmp/*.db",
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/tmp/*.db-wal",
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/tmp/*.db-shm",
+        "~/Library/Containers/com.apple.mediaanalysisd/Data/tmp/*.sqlite*"
       ],
       "minAgeDays": 1,
       "selectedByDefault": false,
@@ -61,6 +78,12 @@
       "paths": [
         "~/Library/Caches/com.apple.helpd/*"
       ],
+      "exclude": [
+        "~/Library/Caches/com.apple.helpd/*.db",
+        "~/Library/Caches/com.apple.helpd/*.db-wal",
+        "~/Library/Caches/com.apple.helpd/*.db-shm",
+        "~/Library/Caches/com.apple.helpd/*.sqlite*"
+      ],
       "minAgeDays": 1
     },
     {
@@ -73,6 +96,17 @@
         "~/Library/Caches/com.apple.AppleMediaServices/*",
         "~/Library/Containers/com.apple.AppleMediaServicesUI.UtilityExtension/Data/tmp/*"
       ],
+      "exclude": [
+        "~/Library/Caches/com.apple.AppleMediaServices/*.db",
+        "~/Library/Caches/com.apple.AppleMediaServices/*.db-wal",
+        "~/Library/Caches/com.apple.AppleMediaServices/*.db-shm",
+        "~/Library/Caches/com.apple.AppleMediaServices/*.sqlite*",
+        "~/Library/Caches/com.apple.AppleMediaServices/Metrics",
+        "~/Library/Containers/com.apple.AppleMediaServicesUI.UtilityExtension/Data/tmp/*.db",
+        "~/Library/Containers/com.apple.AppleMediaServicesUI.UtilityExtension/Data/tmp/*.db-wal",
+        "~/Library/Containers/com.apple.AppleMediaServicesUI.UtilityExtension/Data/tmp/*.db-shm",
+        "~/Library/Containers/com.apple.AppleMediaServicesUI.UtilityExtension/Data/tmp/*.sqlite*"
+      ],
       "minAgeDays": 1,
       "needsFullDiskAccess": true
     },
@@ -84,6 +118,13 @@
       "risk": "low",
       "paths": [
         "~/Library/Caches/com.apple.parsecd/*"
+      ],
+      "exclude": [
+        "~/Library/Caches/com.apple.parsecd/*.db",
+        "~/Library/Caches/com.apple.parsecd/*.db-wal",
+        "~/Library/Caches/com.apple.parsecd/*.db-shm",
+        "~/Library/Caches/com.apple.parsecd/*.sqlite*",
+        "~/Library/Caches/com.apple.parsecd/Cohorts"
       ],
       "minAgeDays": 1
     },
@@ -118,7 +159,9 @@
         "~/Library/Application Support/com.apple.*/*",
         "~/Library/Application Support/com.apple.*/*/*",
         "~/Library/Application Support/MacHelper/*",
-        "~/Library/Application Support/com.machelper.*/*"
+        "~/Library/Application Support/MacHelper/*/*",
+        "~/Library/Application Support/com.machelper.*/*",
+        "~/Library/Application Support/com.machelper.*/*/*"
       ],
       "minAgeDays": 7,
       "selectedByDefault": false

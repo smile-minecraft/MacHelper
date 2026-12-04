@@ -19,7 +19,14 @@ struct UpdatesView: View {
             .padding(.horizontal, 28).padding(.vertical, 22)
             .frame(maxWidth: 1000).frame(maxWidth: .infinity)
             // The list, notices and results fade in as Homebrew answers instead of popping in.
-            .animatesStates(model.phase)
+            // One animation on the container that is always there; the transitions live on the
+            // blocks that come and go.
+            .animatesStateChanges(UpdatesStateChanges(
+                phase: model.phase,
+                failure: model.failure,
+                detailNotice: model.detailNotice,
+                caskCount: model.casks.count,
+                doneTokens: doneTokens))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !model.casks.isEmpty {
@@ -38,6 +45,14 @@ struct UpdatesView: View {
         } message: {
             Text(confirmMessage)
         }
+    }
+
+    /// Apps this session updated that are no longer listed as outdated.
+    private var doneTokens: [String] {
+        model.results.values
+            .filter { r in r.ok && !model.casks.contains { $0.token == r.token } }
+            .map(\.token)
+            .sorted()
     }
 
     /// Checking again and updating the selection, with the same enablement as the page's buttons.
@@ -70,19 +85,22 @@ struct UpdatesView: View {
             }
             .frame(maxWidth: .infinity).padding(.top, 60)
         } else {
-            if let f = model.failure {
-                // The page can stay open for days; keep "last result from …" honest as time passes.
-                TimelineView(.everyMinute) { context in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Homebrew couldn’t check for updates: \(f)")
-                            .font(.mhCallout).foregroundStyle(Theme.amber).textSelection(.enabled)
-                        if let d = model.lastChecked {
-                            Text("Showing the last result from \(relative(d, at: context.date)).")
-                                .font(.mhCaption).foregroundStyle(Palette.textMuted)
+            Group {
+                if let f = model.failure {
+                    // The page can stay open for days; keep "last result from …" honest as time passes.
+                    TimelineView(.everyMinute) { context in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Homebrew couldn’t check for updates: \(f)")
+                                .font(.mhCallout).foregroundStyle(Theme.amber).textSelection(.enabled)
+                            if let d = model.lastChecked {
+                                Text("Showing the last result from \(relative(d, at: context.date)).")
+                                    .font(.mhCaption).foregroundStyle(Palette.textMuted)
+                            }
                         }
                     }
                 }
             }
+            .transition(Motion.stateSwap)
             if model.lastChecked != nil || model.failure == nil {
                 summary
             } else if model.showsFreshnessWithoutSummary {
@@ -92,33 +110,41 @@ struct UpdatesView: View {
                     }
                 }
             }
-            if let notice = model.detailNotice {
-                switch notice {
-                case .detailsFailed(let f):
-                    Text("Homebrew couldn’t read app details: \(f). These apps can only be updated in Terminal.")
-                        .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
-                case .missingDetails(let tokens):
-                    Text("Homebrew didn’t return details for: \(tokens.joined(separator: ", ")). These apps can only be updated in Terminal.")
-                        .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
-                case .notReconfirmedAfterRefresh:
-                    Text("Homebrew’s index may have changed, but the new list couldn’t be read. These are the previous results and can only be updated in Terminal.")
-                        .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
-                }
-            }
-            if !model.casks.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array(model.casks.enumerated()), id: \.element.id) { i, c in
-                        if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                        CaskRow(model: model, cask: c)
+            Group {
+                if let notice = model.detailNotice {
+                    switch notice {
+                    case .detailsFailed(let f):
+                        Text("Homebrew couldn’t read app details: \(f). These apps can only be updated in Terminal.")
+                            .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
+                    case .missingDetails(let tokens):
+                        Text("Homebrew didn’t return details for: \(tokens.joined(separator: ", ")). These apps can only be updated in Terminal.")
+                            .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
+                    case .notReconfirmedAfterRefresh:
+                        Text("Homebrew’s index may have changed, but the new list couldn’t be read. These are the previous results and can only be updated in Terminal.")
+                            .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
                     }
                 }
-                .card(padding: 0)
             }
-            let done = model.results.values.filter { r in r.ok && !model.casks.contains { $0.token == r.token } }.map(\.token).sorted()
-            if !done.isEmpty {
-                Label("Updated: \(done.joined(separator: ", "))", systemImage: "checkmark.circle")
-                    .font(.mhCallout).foregroundStyle(Palette.textMuted)
+            .transition(Motion.stateSwap)
+            Group {
+                if !model.casks.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(model.casks.enumerated()), id: \.element.id) { i, c in
+                            if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                            CaskRow(model: model, cask: c)
+                        }
+                    }
+                    .card(padding: 0)
+                }
             }
+            .transition(Motion.stateSwap)
+            Group {
+                if !doneTokens.isEmpty {
+                    Label("Updated: \(doneTokens.joined(separator: ", "))", systemImage: "checkmark.circle")
+                        .font(.mhCallout).foregroundStyle(Palette.textMuted)
+                }
+            }
+            .transition(Motion.stateSwap)
             Text("Updates run brew upgrade --cask for each app, one at a time, and are recorded in the operation history. Apps that are open are quit first and reopened afterwards.")
                 .font(.mhCaption).foregroundStyle(Palette.textFaint).fixedSize(horizontal: false, vertical: true)
         }
@@ -299,26 +325,37 @@ private struct CaskRow: View {
                 Spacer(minLength: 8)
                 status(result)
             }
-            if cask.needsAdmin || result?.neededPassword == true {
-                HStack(spacing: 8) {
-                    Text("Its installer needs your administrator password, which only Terminal can ask for:")
-                        .font(.mhCaption).foregroundStyle(Theme.amber)
-                    Text(verbatim: cask.terminalCommand).font(.mhCaption.monospaced()).foregroundStyle(Palette.text).textSelection(.enabled)
-                    Button("Copy") { model.copyCommand(cask) }.controlSize(.small)
-                    Button("Open Terminal") { model.openTerminal() }.controlSize(.small)
+            Group {
+                if cask.needsAdmin || result?.neededPassword == true {
+                    HStack(spacing: 8) {
+                        Text("Its installer needs your administrator password, which only Terminal can ask for:")
+                            .font(.mhCaption).foregroundStyle(Theme.amber)
+                        Text(verbatim: cask.terminalCommand).font(.mhCaption.monospaced()).foregroundStyle(Palette.text).textSelection(.enabled)
+                        Button("Copy") { model.copyCommand(cask) }.controlSize(.small)
+                        Button("Open Terminal") { model.openTerminal() }.controlSize(.small)
+                    }
+                    .padding(.leading, 66)
                 }
-                .padding(.leading, 66)
             }
-            if let r = result, !r.ok, !r.output.isEmpty {
-                DisclosureGroup("What Homebrew said", isExpanded: $showOutput) {
-                    Text(r.output).font(.mhCaption.monospaced()).foregroundStyle(Palette.textMuted).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            .transition(Motion.stateSwap)
+            Group {
+                if let r = result, !r.ok, !r.output.isEmpty {
+                    DisclosureGroup("What Homebrew said", isExpanded: $showOutput) {
+                        Text(r.output).font(.mhCaption.monospaced()).foregroundStyle(Palette.textMuted).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.mhCaption).padding(.leading, 66)
                 }
-                .font(.mhCaption).padding(.leading, 66)
             }
+            .transition(Motion.stateSwap)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .opacity(model.canUpdate(cask) ? 1 : 0.75)
+        .animation(Motion.hover, value: model.canUpdate(cask))
+        // The row's own block that is always there owns the animation for the two rows below it.
+        .animatesStateChanges(CaskRowStateChanges(
+            needsPassword: cask.needsAdmin || result?.neededPassword == true,
+            hasOutput: result.map { !$0.ok && !$0.output.isEmpty } ?? false))
     }
 
     @ViewBuilder private func status(_ result: HomebrewUpdates.UpgradeOutcome?) -> some View {
@@ -334,4 +371,19 @@ private struct CaskRow: View {
             .padding(.horizontal, 5).padding(.vertical, 1)
             .overlay(SurfaceShape.capsule.stroke(Palette.hairline))
     }
+}
+
+/// Everything on this page that makes a conditional block appear or disappear.
+private struct UpdatesStateChanges: Equatable {
+    var phase: UpdatesModel.Phase
+    var failure: String?
+    var detailNotice: UpdatesModel.DetailNotice?
+    var caskCount: Int
+    var doneTokens: [String]
+}
+
+/// The two conditional rows under an app in the update list.
+private struct CaskRowStateChanges: Equatable {
+    var needsPassword: Bool
+    var hasOutput: Bool
 }

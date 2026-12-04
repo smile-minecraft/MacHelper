@@ -27,9 +27,10 @@ final class HistoryManagementModel {
         do {
             let store = try self.store ?? HistoryStore()
             self.store = store
-            retention = try store.retention()
-            processCollectionEnabled = try store.isProcessCollectionEnabled()
-            seriesCollectionEnabled = try store.isSeriesCollectionEnabled()
+            let settings = try store.settings()
+            retention = settings.retention
+            processCollectionEnabled = settings.processCollectionEnabled
+            seriesCollectionEnabled = settings.seriesCollectionEnabled
             usage = store.diskUsage()
             message = nil
         } catch {
