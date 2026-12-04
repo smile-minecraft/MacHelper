@@ -74,6 +74,9 @@ public struct CurveController: Sendable {
     public private(set) var lastCommandedRPM: Double?
     /// Firmware target observed the last time the fan was automatic.
     private var lastFirmwareRPM: Double?
+    /// Set when the hottest sensor crosses the trip point. Stays set until it is back below
+    /// `resumeBelowCelsius`, so a reading that only dips under the trip point cannot chatter.
+    private var safetyLatched = false
 
     public init(settings: CurveSettings, limits: SafetyLimits = .standard) {
         self.settings = settings
@@ -81,8 +84,21 @@ public struct CurveController: Sendable {
     }
 
     public mutating func step(_ input: FanTickInput) -> FanCommand {
-        // 1. Safety valve: hot → firmware owns the fan, whatever the curve says.
-        if input.hottestCelsius >= limits.releaseAboveCelsius || !input.sourceCelsius.isFinite {
+        // 1. Safety valve: a non-finite or over-limit hottest sensor hands the fan to firmware
+        // until the hottest reading is finite and back below the resume point. A non-finite
+        // source releases for this tick only; the valve itself keys off the hottest sensor.
+        if safetyLatched {
+            if input.hottestCelsius.isFinite, input.hottestCelsius < limits.resumeBelowCelsius {
+                safetyLatched = false
+            } else {
+                return release()
+            }
+        }
+        if !input.hottestCelsius.isFinite || input.hottestCelsius >= limits.releaseAboveCelsius {
+            safetyLatched = true
+            return release()
+        }
+        if !input.sourceCelsius.isFinite {
             return release()
         }
 
