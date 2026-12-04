@@ -362,8 +362,9 @@ struct ScanningArt: View, Equatable {
     var body: some View {
         PixelIcon(name: art, size: 96)
             .offset(y: bobbing ? -6 : 0)
-            .animation(reduceMotion || !bobbing ? nil : .easeInOut(duration: 0.6).repeatForever(autoreverses: true),
-                       value: bobbing)
+            // Only the turn-on animates: when `bobbing` goes back to false (Reduce Motion was just
+            // turned on) a fresh repeat would animate that step too, instead of settling at rest.
+            .animation(bobbing ? Motion.bob(reduced: reduceMotion) : nil, value: bobbing)
             .onAppear {
                 if !reduceMotion { bobbing = true }
             }
