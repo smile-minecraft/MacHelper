@@ -32,14 +32,13 @@ struct PanelNetworkTabContent: View {
     @Binding var range: PanelRange
 
     var body: some View {
-        // Both the rate cards and the live chart draw the same two averaged series. Build them
-        // once per body; the old code did the ring scan twice and allocated two more arrays for
-        // the peak labels.
-        let live = range == .live ? (down: PanelSeries.live(store, .netIn), up: PanelSeries.live(store, .netOut)) : nil
+        // The rate cards always show the live 5-minute sparks. The trend card is the only part that
+        // switches to stored history, so a historic range must not blank the cards above it.
+        let live = Self.liveRates(for: store)
         return VStack(alignment: .leading, spacing: 10) {
             ConnectionCard(model: model)
             rateCards(live: live)
-            trendCard(live: live)
+            trendCard(live: range == .live ? live : nil)
             NetworkTrafficSources(snapshot: model.traffic)
             if let details = model.details {
                 HairlineHeader(text: "Interfaces")
@@ -48,11 +47,16 @@ struct PanelNetworkTabContent: View {
         }
     }
 
+    @MainActor
+    static func liveRates(for store: MonitorStore) -> (down: [ChartPoint], up: [ChartPoint]) {
+        (down: PanelSeries.live(store, .netIn), up: PanelSeries.live(store, .netOut))
+    }
+
     // MARK: Rates
 
-    private func rateCards(live: (down: [ChartPoint], up: [ChartPoint])?) -> some View {
-        let down = live?.down ?? []
-        let up = live?.up ?? []
+    private func rateCards(live: (down: [ChartPoint], up: [ChartPoint])) -> some View {
+        let down = live.down
+        let up = live.up
         // `max()` over a lazy view does not allocate a copy of the full ring.
         let downPeak = (store.history[.netIn] ?? []).lazy.map(\.value).max()
         let upPeak = (store.history[.netOut] ?? []).lazy.map(\.value).max()

@@ -35,6 +35,21 @@ struct MonitorPanelMotionContractTests {
                 == PanelTrendChart.xDomain(for: series, range: .live, now: secondNow))
     }
 
+    @Test func networkRateCardsKeepTheirSparklineInHistoricTrendRanges() throws {
+        let store = MonitorStore.makeForTests(modules: [.network])
+        for index in 0..<20 {
+            store.seed(.network(NetworkReading(inBytesPerSecond: 8_500_000 + Double(index),
+                                               outBytesPerSecond: 1_250_000 + Double(index))))
+        }
+        let live = try render(PanelNetworkTabContent(store: store, model: NetworkPanelModel(),
+                                                     history: PanelHistory(), range: .constant(.live)))
+        let hour = try render(PanelNetworkTabContent(store: store, model: NetworkPanelModel(),
+                                                     history: PanelHistory(), range: .constant(.hour)))
+        // The 1 h trend is empty, but the rate cards above it must still draw their live sparks.
+        #expect(live.pixelsWide == hour.pixelsWide)
+        #expect(live.pixelsHigh == hour.pixelsHigh)
+    }
+
     @Test func liveSeriesMatchesTheBucketedReference() {
         let store = MonitorStore.makeForTests(modules: [.network])
         for i in 0..<600 {
@@ -127,6 +142,20 @@ private struct MonitorPanelTrendSamplingProbe: View {
             fixture.renderedSampleCount = count
         }
     }
+}
+
+@MainActor
+private func render(_ view: some View, width: CGFloat = 420) throws -> NSBitmapImageRep {
+    let content = ZStack {
+        Color.white
+        view
+    }
+    .frame(width: width)
+    let renderer = ImageRenderer(content: content)
+    renderer.scale = 1
+    let image = try #require(renderer.nsImage, "ImageRenderer produced no image")
+    let tiff = try #require(image.tiffRepresentation, "ImageRenderer produced no TIFF data")
+    return try #require(NSBitmapImageRep(data: tiff), "ImageRenderer produced no bitmap")
 }
 
 @MainActor
