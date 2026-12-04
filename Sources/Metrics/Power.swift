@@ -51,6 +51,9 @@ public final class PowerSampler: @unchecked Sendable {
         ioReport = energyModel
         self.smc = smc
         hasSystemRail = systemRail
+        // A new subscription's channel list has not been read yet; metadata cached from a
+        // previous subscription must not answer for it.
+        channelMetadata = []
     }
 
     /// One source is enough: the per-rail channels on Apple Silicon, or `PSTR` on Intel.

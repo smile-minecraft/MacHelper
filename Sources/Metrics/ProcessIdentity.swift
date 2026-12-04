@@ -14,8 +14,14 @@ struct ProcessIdentity: Sendable, Hashable {
 ///
 /// `proc_pidpath` is one of the most expensive calls in a sampling round: every sampler that
 /// walks the process table pays it once per pid (and the disk-I/O sampler used to pay it twice).
-/// A path and name never change while the same process runs, so they are resolved once and
-/// reused until the kernel reports a different start time for the pid.
+/// The path and name are reused until the kernel reports a different start time for the pid, or
+/// until the cached answer expires.
+///
+/// `exec()` does not change a pid's start time, it only replaces the executable: launchd starts
+/// an XPC service as `xpcproxy` which then execs the real service, and `/usr/bin/env node` or a
+/// shell script that execs its target do the same. A cache keyed by pid and start time alone
+/// would report the pre-exec binary for the rest of that process's life, so every entry also
+/// expires after a few seconds and is resolved again.
 ///
 /// Two caches live here:
 /// - a start-time keyed cache, used by readers that already called `proc_pid_rusage` (the CPU,
@@ -32,13 +38,31 @@ final class ProcessIdentityStore: @unchecked Sendable {
     private struct KeyedEntry {
         var start: UInt64
         var identity: ProcessIdentity
+        var resolvedAt: Date
+    }
+
+    private struct UnkeyedEntry {
+        var identity: ProcessIdentity
+        var resolvedAt: Date
     }
 
     private let lock = NSLock()
+    private let ttl: TimeInterval
+    private let now: @Sendable () -> Date
+    private let resolveIdentity: @Sendable (Int32) -> ProcessIdentity
     /// `pid` → the start time read by the most recent `proc_pid_rusage` call.
     private var starts: [Int32: UInt64] = [:]
     private var keyed: [Int32: KeyedEntry] = [:]
-    private var unkeyed: [Int32: ProcessIdentity] = [:]
+    private var unkeyed: [Int32: UnkeyedEntry] = [:]
+
+    /// `ttl`, `now` and `resolve` are injectable so the expiry can be tested without an exec.
+    init(ttl: TimeInterval = 10,
+         now: @escaping @Sendable () -> Date = { Date() },
+         resolve: @escaping @Sendable (Int32) -> ProcessIdentity = ProcessIdentityStore.resolve) {
+        self.ttl = ttl
+        self.now = now
+        resolveIdentity = resolve
+    }
 
     /// Records the kernel's start time for a pid. When the pid now belongs to a different
     /// process, the cached identity is dropped instead of answering for the old instance.
@@ -68,14 +92,16 @@ final class ProcessIdentityStore: @unchecked Sendable {
         lock.lock()
         if let entry = keyed[pid], entry.start == start {
             let identity = entry.identity
-            lock.unlock()
-            return identity
+            if isFresh(entry.resolvedAt) {
+                lock.unlock()
+                return identity
+            }
         }
         lock.unlock()
-        let identity = Self.resolve(pid: pid)
+        let identity = resolveIdentity(pid)
         lock.lock()
         starts[pid] = start
-        keyed[pid] = KeyedEntry(start: start, identity: identity)
+        keyed[pid] = KeyedEntry(start: start, identity: identity, resolvedAt: now())
         evictIfNeededLocked()
         lock.unlock()
         return identity
@@ -84,28 +110,34 @@ final class ProcessIdentityStore: @unchecked Sendable {
     /// Identity for a pid without a known start time.
     ///
     /// Used by callers that have no `rusage` result (other users' processes, or code that only
-    /// knows a pid). The pid-keyed entry stays until `forget(pid:)` evicts it, which the
-    /// process-table walker does when the pid disappears.
+    /// knows a pid). The pid-keyed entry expires like the start-time one, and is also evicted
+    /// when `forget(pid:)` sees the pid leave the process table.
     func identity(pid: Int32) -> ProcessIdentity {
         lock.lock()
         if let start = starts[pid] {
             lock.unlock()
             return identity(pid: pid, start: start)
         }
-        if let cached = unkeyed[pid] {
+        if let cached = unkeyed[pid], isFresh(cached.resolvedAt) {
             lock.unlock()
-            return cached
+            return cached.identity
         }
         lock.unlock()
-        let identity = Self.resolve(pid: pid)
+        let identity = resolveIdentity(pid)
         // A pid that cannot be read at all is retried next round instead of caching an
         // empty identity: it may become readable later (for example when the Helper starts).
         guard identity.path != nil || !identity.name.isEmpty else { return identity }
         lock.lock()
-        unkeyed[pid] = identity
+        unkeyed[pid] = UnkeyedEntry(identity: identity, resolvedAt: now())
         evictIfNeededLocked()
         lock.unlock()
         return identity
+    }
+
+    /// The cache calls `now()` anyway, so the expiry check is the only extra work a hit does.
+    private func isFresh(_ resolvedAt: Date) -> Bool {
+        let age = now().timeIntervalSince(resolvedAt)
+        return age >= 0 && age < ttl
     }
 
     /// Forgets every cached fact about a pid. Called when a pid leaves the process table, so a
