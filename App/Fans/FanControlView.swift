@@ -93,29 +93,37 @@ struct FanControlView: View {
             }
             .pickerStyle(.segmented)
 
-            switch model.mode {
-            case .automatic:
-                Text("The macOS firmware controls the fans based on temperature.")
-                    .font(.mhCallout).foregroundStyle(Palette.textMuted)
-            case .fixed:
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text("Speed")
-                        Slider(value: $model.fixedFraction, in: 0...1)
-                        Text(model.rpm(forFraction: model.fixedFraction).map { "\(Int($0)) rpm" } ?? Fmt.percent(model.fixedFraction))
-                            .monospacedDigit()
-                            .fixedSize(horizontal: true, vertical: false)
-                            .frame(minWidth: 80, alignment: .trailing)
+            // The group is always on screen, so it is the one that owns the transaction that plays
+            // the replace when the mode changes.
+            Group {
+                switch model.mode {
+                case .automatic:
+                    Text("The macOS firmware controls the fans based on temperature.")
+                        .font(.mhCallout).foregroundStyle(Palette.textMuted)
+                case .fixed:
+                    VStack(alignment: .leading) {
+                        HStack {
+                            Text("Speed")
+                            Slider(value: $model.fixedFraction, in: 0...1)
+                            Text(model.rpm(forFraction: model.fixedFraction).map { "\(Int($0)) rpm" } ?? Fmt.percent(model.fixedFraction))
+                                .monospacedDigit()
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(minWidth: 80, alignment: .trailing)
+                        }
+                        Text("A fixed speed needs the app to keep running; \(Int(HelperTiming.heartbeatTimeout)) seconds after the app quits, control returns to the system.")
+                            .font(.mhCaption).foregroundStyle(Palette.textMuted)
                     }
-                    Text("A fixed speed needs the app to keep running; \(Int(HelperTiming.heartbeatTimeout)) seconds after the app quits, control returns to the system.")
-                        .font(.mhCaption).foregroundStyle(Palette.textMuted)
+                case .curve:
+                    curveEditor
                 }
-            case .curve:
-                curveEditor
             }
+            .transition(Motion.stateSwap)
         }
-        // Switching modes fades the controls of the new mode in instead of cutting to them.
-        .animatesStates(model.mode)
+        // Switching modes replaces the controls of one mode with another in place. The shared
+        // state swap is a short cross-fade with a few points of rise, a plain fade with Reduce
+        // Motion, and it is only run when the mode actually changed: the editor also re-renders
+        // with every reading from the fans, which must not animate.
+        .animatesStateChanges(model.mode)
     }
 
     private var curveEditor: some View {
@@ -245,6 +253,10 @@ private struct CurveEditor: View {
                 }
             }
         }
+        // The readings behind the "now" line arrive every two seconds. The line only moves when the
+        // temperature actually changes, and it glides on the shared meter curve (jumping in the
+        // pixel look and standing still with Reduce Motion), so a live fan page never flickers.
+        .animation(Motion.meter(0.4), value: currentCelsius)
         .chartOverlay { proxy in
             GeometryReader { geo in
                 Rectangle().fill(.clear).contentShape(Rectangle())

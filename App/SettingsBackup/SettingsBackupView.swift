@@ -54,21 +54,30 @@ struct SettingsBackupSection: View {
             }
             Text("The cleaning whitelist and extra purge folders are replaced as a whole list. Comments and blank lines in the current text files aren’t kept.")
                 .settingsCaption()
-            if let status {
-                Text(status).settingsCaption(Theme.mint)
-            }
-            if let errorMessage {
-                Text(errorMessage).settingsCaption(Theme.rose)
-            }
-            if showsRelaunch {
-                HStack {
-                    Text("The new language is used after MacHelper relaunches.")
-                        .settingsCaption()
-                    Spacer()
-                    Button("Relaunch") { AppRelauncher.relaunch() }
+            // The group is always on screen, so it is the one that owns the transaction that plays
+            // the inserts of the notes under the buttons.
+            Group {
+                if let status {
+                    Text(status).settingsCaption(Theme.mint)
+                }
+                if let errorMessage {
+                    Text(errorMessage).settingsCaption(Theme.rose)
+                }
+                if showsRelaunch {
+                    HStack {
+                        Text("The new language is used after MacHelper relaunches.")
+                            .settingsCaption()
+                        Spacer()
+                        Button("Relaunch") { AppRelauncher.relaunch() }
+                    }
                 }
             }
+            .transition(Motion.stateSwap)
         }
+        // Export, import and a relaunch note appear under the buttons that caused them. They share
+        // one animation keyed on what is shown, so a status and an error never slide over each
+        // other, and Reduce Motion keeps the cross-fade without the movement.
+        .animatesStateChanges(backupNoteKey(status: status, error: errorMessage, relaunch: showsRelaunch))
         .sheet(isPresented: $showingPlan) {
             if let plan {
                 ImportPlanView(plan: plan, fileName: planFileName, details: planDetails,
@@ -82,8 +91,16 @@ struct SettingsBackupSection: View {
             // running). Refresh once so the Fans default reflects this Mac, not a missing status.
             await app.fanModel.refresh()
             guard !hasEditedSelection, app.fanModel.status?.canControl == false else { return }
+            // Unticked without animation on purpose: it is a correction made for this Mac right
+            // after the section appears, and a checkbox animating its own tick away reads as the
+            // app changing the person's choice.
             selected.remove(SettingsCategory.fans.rawValue)
         }
+    }
+
+    /// What the notes under the buttons currently say, so one change is one animation.
+    private func backupNoteKey(status: String?, error: String?, relaunch: Bool) -> String {
+        "\(status ?? "")|\(error ?? "")|\(relaunch)"
     }
 
     private func selectionBinding(_ category: SettingsCategory) -> Binding<Bool> {

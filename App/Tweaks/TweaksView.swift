@@ -50,10 +50,14 @@ struct TweaksView: View {
                 Text(LocalizedStringKey(definition.detail))
                     .settingsCaption()
                 HStack(spacing: 8) {
+                    // The state in words replaces itself in place whenever MacHelper reports a new
+                    // runtime state: cross-fade the glyphs instead of cutting.
                     Text(restartRequired && state == .needsPermission
                          ? String(localized: "Restart required")
                          : stateLabel(definition, state))
                         .settingsCaption(stateColor(definition, state))
+                        .animatesTextChanges(restartRequired)
+                        .animation(Motion.stateChange, value: state)
                     if restartRequired {
                         Button("Restart MacHelper") { AppRelauncher.relaunch() }
                             .buttonStyle(.link)
@@ -88,13 +92,22 @@ struct TweaksView: View {
                         }
                     }
                 }
-                if definition.implemented, enabled {
-                    ForEach(definition.options, id: \.id) { option in
-                        optionRow(option, id: definition.id)
+                // The options of a tweak exist while it is on. The group is always on screen, so it
+                // is the one that owns the transaction that plays the insert and the removal when
+                // the switch is flipped.
+                Group {
+                    if definition.implemented, enabled {
+                        ForEach(definition.options, id: \.id) { option in
+                            optionRow(option, id: definition.id)
+                        }
                     }
                 }
+                .transition(Motion.swap)
             }
             .padding(.vertical, 2)
+            // Turning a tweak on or off replaces its options and the buttons that only apply while
+            // it is on, and both use this one key so they animate together.
+            .animatesStateChanges("\(enabled)|\(definition.implemented)")
         }
         .disabled(!definition.implemented)
     }

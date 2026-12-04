@@ -142,15 +142,106 @@ private struct TooltipLayer: View {
     let total: UInt64
 
     var body: some View {
-        if let info = model.hover, let p = point {
-            let flipX = p.x > bounds.width - 300, flipY = p.y > bounds.height - 90
-            ChartTooltip(info: info, share: total > 0 ? Double(info.size) / Double(total) : nil)
-                .fixedSize()
-                .alignmentGuide(.leading) { d in flipX ? d.width + 14 - p.x : -p.x - 14 }
-                .alignmentGuide(.top) { d in flipY ? d.height + 14 - p.y : -p.y - 16 }
-                .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
-                .transition(.opacity)
+        // The stack is always on screen, so it is the one that owns the transaction that plays the
+        // tooltip's insert and removal.
+        ZStack(alignment: .topLeading) {
+            if let info = model.hover, let p = point {
+                let flipX = p.x > bounds.width - 300, flipY = p.y > bounds.height - 90
+                ChartTooltip(info: info, share: total > 0 ? Double(info.size) / Double(total) : nil)
+                    .fixedSize()
+                    .alignmentGuide(.leading) { d in flipX ? d.width + 14 - p.x : -p.x - 14 }
+                    .alignmentGuide(.top) { d in flipY ? d.height + 14 - p.y : -p.y - 16 }
+                    .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
+            }
         }
+        .transition(Motion.stateSwap)
+        // Only the appearance and disappearance fade. The card itself follows the pointer without
+        // an animation, so it never trails behind the cursor while it crosses one arc after another.
+        .animation(Motion.stateChange, value: model.hover != nil)
+    }
+}
+
+/// Which chart was drawn, so a layout that finishes late can be checked against the chart that is
+/// on screen now.
+///
+/// A layout is computed off the main thread from a folder and a revision of the scan tree. If the
+/// person opens another folder or a scan replaces the tree while it runs, the result belongs to a
+/// chart nobody is looking at any more; applying it would flash the previous folder inside the new
+/// one. The rule lives here, in one place, so both charts and their tests use the same answer.
+struct DiskChartLayoutTicket: Hashable {
+    let focus: ObjectIdentifier
+    let revision: Int
+    /// Rounded chart size, for layouts whose geometry depends on it (the treemap). Zero for the sunburst.
+    let width: Int
+    let height: Int
+
+    init(focus: DiskNode, revision: Int, size: CGSize = .zero) {
+        self.focus = ObjectIdentifier(focus)
+        self.revision = revision
+        self.width = Int(size.width.rounded())
+        self.height = Int(size.height.rounded())
+    }
+
+    /// Whether a layout computed for `result` may still be drawn.
+    func accepts(_ result: DiskChartLayoutTicket, cancelled: Bool = false) -> Bool {
+        !cancelled && result == self
+    }
+}
+
+/// The last layout of each chart, tagged with the folder, scan revision and size it was drawn for.
+///
+/// Both chart types ask here before they measure the tree themselves: switching between the
+/// sunburst and the treemap (or coming back to a folder) then draws from the first frame, instead
+/// of showing a blank canvas while the same tree is laid out a second time. Entries hold the tree
+/// they belong to, so they are dropped when the page closes.
+@MainActor
+enum DiskChartLayoutCache {
+    private struct SunburstEntry {
+        /// The folder the layout was drawn for. A released tree can have its address reused, and a
+        /// new node at that address is a different folder, so the identity is checked as well.
+        weak var focus: DiskNode?
+        let ticket: DiskChartLayoutTicket
+        let layout: SunburstLayout
+    }
+
+    private struct TreemapEntry {
+        weak var focus: DiskNode?
+        let ticket: DiskChartLayoutTicket
+        let cells: [TreemapCell]
+    }
+
+    private static var sunburstEntry: SunburstEntry?
+    private static var treemapEntry: TreemapEntry?
+
+    static func sunburst(focus: DiskNode, revision: Int) -> SunburstLayout? {
+        guard let entry = sunburstEntry, entry.focus === focus,
+              entry.ticket == DiskChartLayoutTicket(focus: focus, revision: revision) else { return nil }
+        return entry.layout
+    }
+
+    static func store(_ layout: SunburstLayout, focus: DiskNode, revision: Int) {
+        sunburstEntry = SunburstEntry(focus: focus,
+                                      ticket: DiskChartLayoutTicket(focus: focus, revision: revision),
+                                      layout: layout)
+    }
+
+    static func treemap(focus: DiskNode, revision: Int, size: CGSize) -> [TreemapCell]? {
+        guard let entry = treemapEntry, entry.focus === focus,
+              entry.ticket == DiskChartLayoutTicket(focus: focus, revision: revision, size: size) else { return nil }
+        return entry.cells
+    }
+
+    static func store(_ cells: [TreemapCell], focus: DiskNode, revision: Int, size: CGSize) {
+        treemapEntry = TreemapEntry(focus: focus,
+                                   ticket: DiskChartLayoutTicket(focus: focus, revision: revision, size: size),
+                                   cells: cells)
+    }
+
+    /// Drops both entries. The page calls this when it closes, so a large scan tree is not kept
+    /// alive by a chart that is no longer on screen.
+    static func removeAll() {
+        sunburstEntry = nil
+        treemapEntry = nil
     }
 }
 
@@ -172,6 +263,7 @@ struct SunburstChart: View {
         self.model = model
         self.focus = focus
         _layout = State(initialValue: precomputed)
+        _drawnFocus = State(initialValue: precomputed.map { ObjectIdentifier($0.center) })
     }
 
     var body: some View {
@@ -197,15 +289,29 @@ struct SunburstChart: View {
             .modifier(ZoomTransition(focus: drawnFocus, inward: model.zoomedIn))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement()
-            .accessibilityLabel("Sunburst: \(focus.name), \(Fmt.bytes(Int64(clamping: focus.size)))")
+            .accessibilityLabel("Sunburst: \(layout?.center.name ?? focus.name), \(Fmt.bytes(Int64(clamping: layout?.center.size ?? focus.size)))")
             .accessibilityChildren {
                 ForEach(focus.children.prefix(20)) { c in Text("\(c.name) \(Fmt.bytes(Int64(clamping: c.size)))") }
             }
         }
         .task(id: TaskKey(focus: ObjectIdentifier(focus), revision: model.revision)) {
+            // A folder this chart already laid out (going back up, switching chart type) draws from
+            // the first frame instead of a blank canvas.
+            if let cached = DiskChartLayoutCache.sunburst(focus: focus, revision: model.revision) {
+                layout = cached
+                drawnFocus = ObjectIdentifier(cached.center)
+                hoveredArc = nil
+                return
+            }
             let f = focus
             let depth = maxDepth
-            layout = await Task.detached { SunburstLayout(center: f, maxDepth: depth) }.value
+            let revision = model.revision
+            let computed = await Task.detached { SunburstLayout(center: f, maxDepth: depth) }.value
+            // The person may have opened another folder while the tree was being laid out. Writing
+            // this result then would draw the previous folder inside the new one.
+            guard !Task.isCancelled else { return }
+            DiskChartLayoutCache.store(computed, focus: f, revision: revision)
+            layout = computed
             drawnFocus = ObjectIdentifier(f)
             hoveredArc = nil
         }
@@ -295,17 +401,21 @@ struct SunburstChart: View {
 
         // Center: the focused folder; click to go up. A narrow chart makes a small disc, so both
         // labels are drawn only when they fit inside it: an overlapping label is worse than none.
+        // The labels describe the layout that is drawn, not the folder the page has moved to: while
+        // a new folder is being laid out its rings are not on screen yet, and a new name over the old
+        // rings would read as the wrong folder.
+        let drawn = layout.center
         let r = ring - 4
         let disc = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
         ctx.fill(disc, with: .color(Palette.card))
         ctx.stroke(disc, with: .color(Palette.stroke), lineWidth: 1)
-        if let title = shrinkingLabel(ctx, focus.name, width: 2 * r - 14, color: Palette.text, maxSize: 13) {
+        if let title = shrinkingLabel(ctx, drawn.name, width: 2 * r - 14, color: Palette.text, maxSize: 13) {
             ctx.draw(title, at: CGPoint(x: center.x, y: center.y - 8), anchor: .center)
         }
-        if let bytes = fittedNumber(ctx, Fmt.bytes(Int64(clamping: focus.size)), width: 2 * r - 12, color: Palette.textMuted) {
+        if let bytes = fittedNumber(ctx, Fmt.bytes(Int64(clamping: drawn.size)), width: 2 * r - 12, color: Palette.textMuted) {
             ctx.draw(bytes, at: CGPoint(x: center.x, y: center.y + 8), anchor: .center)
         }
-        if focus.parent != nil, r > 34 {
+        if drawn.parent != nil, r > 34 {
             ctx.draw(Text(verbatim: "↑").font(.mh(size: 11, weight: .bold)).foregroundStyle(Palette.textFaint),
                      at: CGPoint(x: center.x, y: center.y + 26), anchor: .center)
         }
@@ -363,6 +473,9 @@ struct TreemapChart: View {
         self.model = model
         self.focus = focus
         _cells = State(initialValue: precomputed)
+        // A precomputed layout belongs to `focus`, so the zoom transition must not replay the
+        // first frame as if the folder had just been opened.
+        _drawnFocus = State(initialValue: precomputed.isEmpty ? nil : ObjectIdentifier(focus))
     }
 
     var body: some View {
@@ -382,15 +495,29 @@ struct TreemapChart: View {
             }
             .modifier(ZoomTransition(focus: drawnFocus, inward: model.zoomedIn))
             .task(id: Key(focus: ObjectIdentifier(focus), revision: model.revision, w: Int(geo.size.width), h: Int(geo.size.height))) {
+                // A folder and size this chart already drew (going back up, switching chart type)
+                // draws from the first frame instead of a blank canvas.
+                if let cached = DiskChartLayoutCache.treemap(focus: focus, revision: model.revision, size: geo.size) {
+                    cells = cached
+                    drawnFocus = ObjectIdentifier(focus)
+                    hoveredCell = nil
+                    return
+                }
                 let f = focus
+                let revision = model.revision
                 let bounds = CGRect(origin: .zero, size: geo.size)
                 // Anything under 0.4 % of the area joins "Other" instead of becoming confetti.
                 let minArea = max(bounds.width * bounds.height * 0.004, 48)
-                cells = await Task.detached { TreemapLayout(center: f, bounds: bounds, minArea: minArea).cells }.value
+                let computed = await Task.detached { TreemapLayout(center: f, bounds: bounds, minArea: minArea).cells }.value
+                // The person may have opened another folder or resized the window while the tree
+                // was being laid out; those cells would land on a chart that no longer shows them.
+                guard !Task.isCancelled else { return }
+                DiskChartLayoutCache.store(computed, focus: f, revision: revision, size: geo.size)
+                cells = computed
                 drawnFocus = ObjectIdentifier(f)
                 hoveredCell = nil
             }
-            .accessibilityLabel("Treemap: \(focus.name), click a block to open it")
+            .accessibilityLabel("Treemap: \(cells.first?.node?.name ?? focus.name), click a block to open it")
         }
     }
 
@@ -521,21 +648,40 @@ struct NodeMenu: View {
 }
 
 /// When a chart has drawn a new folder, it grows in from slightly smaller (opening a folder) or
-/// settles from slightly larger (going back up), so a click reads as moving in or out. Nothing
-/// moves in the pixel look or with Reduce Motion, and not on the first layout or a resize.
+/// settles from slightly larger (going back up), so a click reads as moving in or out.
+///
+/// The pixel look draws in whole blocks and does not move. Reduce Motion keeps the change readable
+/// with the shared fade but drops the scale, because a scale re-rasterizes the whole canvas every
+/// frame and is exactly the movement that setting asks to remove.
 private struct ZoomTransition: ViewModifier {
     let focus: ObjectIdentifier?
     let inward: Bool
     @State private var scale: CGFloat = 1
     @State private var opacity: Double = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Whether the chart itself grows or shrinks. Only then is `scale` touched at all.
+    static func playsMovement(reduced: Bool, isPixel: Bool) -> Bool { !reduced && !isPixel }
+
+    /// The fade that accompanies the movement, or the plain cross-fade when movement is dropped.
+    /// Nil in the pixel look, which cuts.
+    static func animation(reduced: Bool, isPixel: Bool) -> Animation? {
+        if isPixel { return nil }
+        return reduced ? Motion.fade : Motion.meter(0.24, reduced: false, isPixel: false)
+    }
 
     func body(content: Content) -> some View {
-        content
+        let reduced = reduceMotion || Motion.reduced
+        let isPixel = ThemeStore.shared.isPixel
+        return content
             .scaleEffect(scale)
             .opacity(opacity)
             .onChange(of: focus) { old, new in
-                guard old != nil, new != nil, let animation = Motion.meter(0.24) else { return }
-                scale = inward ? 0.9 : 1.08
+                guard old != nil, new != nil,
+                      let animation = Self.animation(reduced: reduced, isPixel: isPixel) else { return }
+                if Self.playsMovement(reduced: reduced, isPixel: isPixel) {
+                    scale = inward ? 0.9 : 1.08
+                }
                 opacity = 0.35
                 withAnimation(animation) {
                     scale = 1

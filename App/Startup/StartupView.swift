@@ -8,53 +8,81 @@ struct StartupView: View {
     @State private var selectedID: StartupItem.ID?
     /// Half a screen stacks the tab filters and narrows the item list.
     @Environment(\.isCompactPage) private var compact
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// What the pane under the header shows. One value for the three states, so the pane is
+    /// asked to animate once per real change instead of two overlapping implicit animations
+    /// (tab, loading) fighting over the same subtree.
+    enum Pane: Equatable {
+        case background
+        case loading
+        case items
+    }
+
+    private var pane: Pane {
+        if model.tab == .background { return .background }
+        if model.loading && model.items.isEmpty { return .loading }
+        return .items
+    }
+
+    /// The pane change is a whole page's content being replaced: `pageIn`, whose outgoing state
+    /// leaves at once so two heavy panes (a list of hundreds of items, the background list) are
+    /// never composited on top of each other. Reduce Motion keeps the plain fade.
+    static func paneKind(reduced: Bool) -> Motion.TransitionKind { Motion.pageInKind(reduced: reduced) }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             ZStack {
-                if model.tab == .background {
-                    BackgroundItemsList(model: model)
-                        .transition(Motion.swap)
-                } else if model.loading && model.items.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    // Two panes: a compact list on the left, everything about the selected item on the right.
-                    HStack(spacing: 0) {
-                        List(selection: $selectedID) {
-                            ForEach(StartupItem.Scope.allCases, id: \.self) { scope in
-                                let group = model.visible.filter { $0.scope == scope }
-                                if !group.isEmpty {
-                                    Section {
-                                        ForEach(group) { item in compactRow(item).tag(item.id) }
-                                    } header: {
-                                        Text(scope.title).font(.mh(size: 12, weight: .semibold)).foregroundStyle(Palette.textMuted)
+                // The group is always on screen, so it is the one that owns the transaction that
+                // plays the pane replace.
+                Group {
+                    switch pane {
+                    case .background:
+                        BackgroundItemsList(model: model)
+                    case .loading:
+                        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    case .items:
+                        // Two panes: a compact list on the left, everything about the selected item on the right.
+                        HStack(spacing: 0) {
+                            List(selection: $selectedID) {
+                                ForEach(StartupItem.Scope.allCases, id: \.self) { scope in
+                                    let group = model.visible.filter { $0.scope == scope }
+                                    if !group.isEmpty {
+                                        Section {
+                                            ForEach(group) { item in compactRow(item).tag(item.id) }
+                                        } header: {
+                                            Text(scope.title).font(.mh(size: 12, weight: .semibold)).foregroundStyle(Palette.textMuted)
+                                        }
                                     }
                                 }
                             }
-                        }
-                        .scrollContentBackground(.hidden)
-                        // Delete does what the row's own control does, after the same confirmation.
-                        .onDeleteCommand { deleteSelected() }
-                        .frame(minWidth: 200, idealWidth: 300, maxWidth: 440)
-                        Rectangle().fill(Palette.hairline).frame(width: 1)
-                        Group {
-                            if let item = model.items.first(where: { $0.id == selectedID }) {
-                                detail(item)
-                            } else {
-                                Text("Select an item to see what it runs and when.")
-                                    .font(.mhCallout).foregroundStyle(Palette.textMuted)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .scrollContentBackground(.hidden)
+                            // Delete does what the row's own control does, after the same confirmation.
+                            .onDeleteCommand { deleteSelected() }
+                            .frame(minWidth: 200, idealWidth: 300, maxWidth: 440)
+                            Rectangle().fill(Palette.hairline).frame(width: 1)
+                            Group {
+                                if let item = model.items.first(where: { $0.id == selectedID }) {
+                                    detail(item)
+                                } else {
+                                    Text("Select an item to see what it runs and when.")
+                                        .font(.mhCallout).foregroundStyle(Palette.textMuted)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
                             }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .transition(Motion.swap)
                 }
+                .transition(Self.paneKind(reduced: reduceMotion || Motion.reduced).anyTransition)
             }
             .frame(maxHeight: .infinity)
-            .animatesStates(model.tab)
-            .animatesStates(model.loading && model.items.isEmpty)
+            // The tab and the first load end in different panes, but they are the same replacement:
+            // one animation keyed on the pane, so a refresh that finishes while the tab changes
+            // does not animate twice. `animatesStateChanges`, so Reduce Motion still cross-fades
+            // the panes rather than cutting between them.
+            .animatesStateChanges(pane)
             .actionBar {
                 if let m = model.message { Text(m).font(.mhCaption).foregroundStyle(Theme.orange).lineLimit(2) }
                 Spacer(minLength: 8)
@@ -104,6 +132,10 @@ struct StartupView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+            // The tab switch replaces the filter beside it; cross-fade the new one in place so the
+            // header does not widen and narrow in a single frame. One key for the tab and the
+            // refresh spinner, so the two never run over the header at once.
+            .animatesStateChanges(headerChangeKey)
         } else {
             HStack(spacing: 10) {
                 viewPicker
@@ -113,8 +145,12 @@ struct StartupView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+            .animatesStateChanges(headerChangeKey)
         }
     }
+
+    /// What the header's two conditional views show, so one change is one animation.
+    private var headerChangeKey: String { "\(model.tab)|\(model.refreshing)" }
 
     private var viewPicker: some View {
         Picker("View", selection: $model.tab) {
@@ -125,17 +161,25 @@ struct StartupView: View {
     }
 
     @ViewBuilder private var filterToggle: some View {
-        if model.tab == .launchd {
-            Toggle("Only items whose program is missing", isOn: $model.onlyBroken).toggleStyle(.checkbox)
-        } else {
-            Toggle("Show disabled", isOn: $model.showDisabledBackground).toggleStyle(.checkbox)
+        // The group is always on screen, so it is the one that owns the transaction that plays the
+        // replace of one filter with the other when the tab changes.
+        Group {
+            if model.tab == .launchd {
+                Toggle("Only items whose program is missing", isOn: $model.onlyBroken).toggleStyle(.checkbox)
+            } else {
+                Toggle("Show disabled", isOn: $model.showDisabledBackground).toggleStyle(.checkbox)
+            }
         }
+        .transition(Motion.stateSwap)
     }
 
     @ViewBuilder private var refreshingHint: some View {
-        if model.refreshing {
-            ProgressView().controlSize(.small).help("Updating startup items…")
+        Group {
+            if model.refreshing {
+                ProgressView().controlSize(.small).help("Updating startup items…")
+            }
         }
+        .transition(Motion.stateSwap)
     }
 
     /// Delete acts like the item's own control, after the same confirmation: Remove… for your own

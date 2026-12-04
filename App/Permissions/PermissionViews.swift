@@ -36,12 +36,18 @@ struct PermissionStatusBadge: View {
                 .font(.mhCaption.weight(.semibold))
                 .foregroundStyle(item.state == .notApplicable ? Palette.textMuted : color)
                 .lineLimit(1)
+                // The state in words replaces itself in place while a check runs (checking →
+                // granted, needs approval, …): cross-fade the glyphs and keep the capsule width.
+                .contentTransition(.opacity)
+                .animation(Motion.stateChange, value: text)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(color.opacity(0.12), in: SurfaceShape.capsule)
         .fixedSize()
-        .contentTransition(.opacity)
+        // The dot takes the new tone on the same curve as the word beside it, so a badge that
+        // changes state never reads as half updated.
+        .animation(Motion.stateChange, value: item.state)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "Status: \(text)"))
     }
@@ -289,7 +295,10 @@ struct PermissionsSettingsView: View {
         .task { await PermissionCenter.shared.watch() }
         .task { await flow.followHelperApproval() }
         .sheet(item: $prePrompt) { id in PermissionPrePromptSheet(id: id) }
-        .animation(Motion.stateChange, value: center.items.map(\.state))
+        // Rows move between the three sections as features are turned on and off. One animation for
+        // the whole form, keyed on the states, so a row that moves and a row that changes its badge
+        // do both on the same curve instead of two animations of different lengths.
+        .animatesStateChanges(center.items.map(\.state))
     }
 
     @ViewBuilder private func rows(_ items: [PermissionCenter.Item]) -> some View {
@@ -351,8 +360,11 @@ struct PermissionRow: View {
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 8)
                 PermissionActionButton(item: item, prominent: item.isRequired, presentPrePrompt: presentPrePrompt)
+                // A rotating chevron is the one control on this row; the row's other content is not
+                // animated. The rotation uses the press spring so the arrow answers the click at
+                // once and settles, and it is a rotation rather than a scale so nothing reflows.
                 Button {
-                    withAnimation(Motion.stateChange) { isExpanded.toggle() }
+                    withAnimation(Motion.press ?? Motion.fade) { isExpanded.toggle() }
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.mhCaption.weight(.semibold))
@@ -365,13 +377,21 @@ struct PermissionRow: View {
                 .help(isExpanded ? "Hide details" : "Show details")
                 .accessibilityLabel(isExpanded ? "Hide details" : "Show details")
             }
-            if isExpanded {
-                PermissionFacts(info: item.info)
-                    .padding(.leading, 34)
-                    .padding(.top, 2)
-                    .transition(Motion.stateSwap)
+            // The group is always on screen, so it is the one that owns the transaction that plays
+            // the insert and removal of the facts under the row.
+            Group {
+                if isExpanded {
+                    PermissionFacts(info: item.info)
+                        .padding(.leading, 34)
+                        .padding(.top, 2)
+                }
             }
+            .transition(Motion.stateSwap)
         }
         .padding(.vertical, 2)
+        // The three facts appear under the row: the row is one Form cell, so the closed rows below
+        // it step down once. The swap rises the new content a few points, and Reduce Motion keeps
+        // a plain fade, so the row never jumps.
+        .animatesStateChanges(isExpanded)
     }
 }
