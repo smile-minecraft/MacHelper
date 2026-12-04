@@ -105,9 +105,14 @@ public struct RetryingTelemetryTransport<Base: TelemetryTransport>: TelemetryTra
     public func send(_ envelope: TelemetryEnvelope) async throws {
         var attempt = 0
         while true {
+            // A cancelled task must not put another envelope on the wire.
+            try Task.checkCancellation()
             do {
                 try await base.send(envelope)
                 return
+            } catch is CancellationError {
+                // Cancellation is not a transport failure: never retry it, and never swallow it.
+                throw CancellationError()
             } catch {
                 guard attempt < policy.delays.count, Self.isRetryable(error) else {
                     transportLogger.warning("Telemetry send gave up after \(attempt + 1) attempt(s): \(error.localizedDescription, privacy: .private)")
@@ -116,6 +121,9 @@ public struct RetryingTelemetryTransport<Base: TelemetryTransport>: TelemetryTra
                 transportLogger.notice("Telemetry send failed, retrying: \(error.localizedDescription, privacy: .private)")
                 await sleep(policy.delays[attempt])
                 attempt += 1
+                // The delay may have been interrupted by cancellation; the next attempt must not
+                // run after it.
+                try Task.checkCancellation()
             }
         }
     }
