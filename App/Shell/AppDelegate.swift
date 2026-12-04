@@ -32,21 +32,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let updater: UpdaterController?
 
     override init() {
-        self.updater = CommandLine.arguments.contains("--measure-pages") || DemoData.snapshot ? nil : UpdaterController.shared
+        self.updater = Self.isNonSessionLaunch(CommandLine.arguments) ? nil : UpdaterController.shared
         super.init()
     }
+
+    /// Launch arguments that belong to a diagnostic or one-shot run instead of a session. Such a
+    /// run must not start Sparkle (an update check or an install would outlive its work) and must
+    /// not install the Finder menu channel (nothing in it would ever consume the held click).
+    /// These are the flags this target already treats as automated: the snapshot and export aids,
+    /// the measurement and tweak-only modes, the diagnostics that print and quit, and the Helper
+    /// self-test.
+    nonisolated static func isNonSessionLaunch(_ args: [String]) -> Bool {
+        args.contains { argument in
+            argument.hasPrefix("--snapshot") || argument.hasPrefix("--export-")
+                || nonSessionFlags.contains(argument)
+        }
+    }
+
+    private static let nonSessionFlags: Set<String> = [
+        "--measure-pages", "--launch-timing", "--tweaks-only",
+        "--dump-window-menu", "--dump-mission-control",
+        "--selftest", "--accessibility-probe",
+    ]
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // The demo screenshot run stays out of the Dock and keeps its pages "visible" itself.
         if DemoData.snapshot {
             NSApp.setActivationPolicy(.accessory)
-            return
+        } else {
+            observeWindowVisibility()
+            AppModel.prepareDockPreference()
         }
-        observeWindowVisibility()
-        AppModel.prepareDockPreference()
         // A Finder menu click that launches MacHelper arrives as a URL before launch finishes; the
-        // channel holds it until the tweak engine starts.
-        FinderMenuChannel.shared.install()
+        // channel holds it until the tweak engine starts. A diagnostic or one-shot run never starts
+        // that engine, so it would hold the click for the life of the process.
+        if !Self.isNonSessionLaunch(CommandLine.arguments) {
+            FinderMenuChannel.shared.install()
+        }
     }
 
     /// Re-evaluates the Dock mode whenever an ordinary window opens, closes, or leaves the Dock.
