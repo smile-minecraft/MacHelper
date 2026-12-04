@@ -225,7 +225,7 @@ private struct Thermometer: View {
                 Capsule().fill(color.gradient)
                     .frame(width: tube * 0.56, height: max(tubeBottom - fillTop + tube * 0.56, tube * 0.56))
                     .position(x: bulb / 2, y: (fillTop + tubeBottom) / 2)
-                    .animation(animatesReadings ? Motion.meter(0.5) : nil, value: fraction)
+                    .animation(MonitorPanelMotion.meter(0.5, animates: animatesReadings), value: fraction)
                 Circle().fill(color.gradient)
                     .frame(width: bulb * 0.72, height: bulb * 0.72)
                     .position(x: bulb / 2, y: geo.size.height - bulb / 2)

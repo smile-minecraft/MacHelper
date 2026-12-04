@@ -40,7 +40,7 @@ enum PanelRange: String, CaseIterable, Identifiable {
 }
 
 /// One line of a trend chart. Secondary series are scaled onto the trailing axis.
-struct TrendSeries: Identifiable {
+struct TrendSeries: Identifiable, Equatable {
     let id: String
     let name: String
     let color: Color
@@ -162,15 +162,25 @@ struct PanelTrendChart: View {
 
     private func domain(stackedMax: Double) -> ClosedRange<Double> {
         if let primaryDomain { return primaryDomain }
-        let peak = stacked
-            ? stackedMax
-            : (series.filter { !$0.secondary }.flatMap(\.points).map(\.value).max() ?? 0)
+        let peak = stacked ? stackedMax : Self.peak(series)
         return 0...max(peak * 1.18, minimumMax)
     }
 
-    private var xDomain: ClosedRange<Date> {
-        let now = Date()
-        return now.addingTimeInterval(-range.seconds)...now
+    /// Ends at the newest sample instead of `Date()` on every body evaluation, so an unrelated
+    /// redraw does not move the whole chart or force a new scale computation.
+    static func xDomain(for series: [TrendSeries], range: PanelRange, now: Date) -> ClosedRange<Date> {
+        let end = series.compactMap(\.points.last?.date).max() ?? now
+        return end.addingTimeInterval(-range.seconds)...end
+    }
+
+    private var xDomain: ClosedRange<Date> { Self.xDomain(for: series, range: range, now: Date()) }
+
+    private static func peak(_ series: [TrendSeries]) -> Double {
+        var peak = 0.0
+        for s in series where !s.secondary {
+            for p in s.points where p.value > peak { peak = p.value }
+        }
+        return peak
     }
 
     /// Maps a secondary value onto the primary scale.
@@ -194,6 +204,9 @@ struct PanelTrendChart: View {
         let layout = stackedLayout
         let d = domain(stackedMax: layout.maxY)
         let yTicks = ticks(in: d)
+        // Gap splitting is needed both for the marks and for hover snapping; do it once per body
+        // instead of allocating the same runs twice inside the Chart content.
+        let plotted = series.map { (series: $0, runs: segments($0.points)) }
         Chart {
             if stacked {
                 ForEach(layout.bands) { band in
@@ -217,20 +230,20 @@ struct PanelTrendChart: View {
                     }
                 }
             } else {
-                ForEach(series) { s in
-                    ForEach(Array(segments(s.points).enumerated()), id: \.offset) { index, run in
-                        let key = "\(s.id)·\(index)"
+                ForEach(plotted, id: \.series.id) { item in
+                    ForEach(Array(item.runs.enumerated()), id: \.offset) { index, run in
+                        let key = "\(item.series.id)·\(index)"
                         ForEach(run, id: \.date) { p in
-                            let y = s.secondary ? scaled(p.value, in: d) : p.value
-                            if s.filled {
+                            let y = item.series.secondary ? scaled(p.value, in: d) : p.value
+                            if item.series.filled {
                                 AreaMark(x: .value("Time", p.date), yStart: .value("Base", d.lowerBound), yEnd: .value("Value", y),
                                          series: .value("Run", key))
-                                    .foregroundStyle(LinearGradient(colors: [s.color.opacity(0.42), s.color.opacity(0.03)],
+                                    .foregroundStyle(LinearGradient(colors: [item.series.color.opacity(0.42), item.series.color.opacity(0.03)],
                                                                     startPoint: .top, endPoint: .bottom))
                                     .interpolationMethod(.monotone)
                             }
                             LineMark(x: .value("Time", p.date), y: .value("Value", y), series: .value("Run", key))
-                                .foregroundStyle(s.color)
+                                .foregroundStyle(item.series.color)
                                 .interpolationMethod(.monotone)
                                 .lineStyle(StrokeStyle(lineWidth: 1.6))
                         }
@@ -471,8 +484,33 @@ struct LegendDot: View {
 enum PanelSeries {
     static func live(_ store: MonitorStore, _ key: SeriesKey, bucket: TimeInterval = PanelRange.live.bucket) -> [ChartPoint] {
         let cutoff = Date().addingTimeInterval(-PanelRange.live.seconds)
-        let points = (store.history[key] ?? []).filter { $0.date >= cutoff }
-        return average(points, bucket: bucket)
+        guard let points = store.history[key] else { return [] }
+        // One pass over the ring: older versions filtered into a second array and then averaged
+        // that copy. The ring is already chronological, so both steps can share the loop.
+        guard bucket > 0 else { return points.filter { $0.date >= cutoff } }
+        var out: [ChartPoint] = []
+        var bucketIndex: TimeInterval = 0
+        var started = false
+        var sum = 0.0
+        var count = 0
+        for p in points where p.date >= cutoff {
+            let idx = floor(p.date.timeIntervalSince1970 / bucket)
+            if !started {
+                bucketIndex = idx
+                started = true
+            } else if idx != bucketIndex, count > 0 {
+                out.append(ChartPoint(date: Date(timeIntervalSince1970: bucketIndex * bucket), value: sum / Double(count)))
+                bucketIndex = idx
+                sum = 0
+                count = 0
+            }
+            sum += p.value
+            count += 1
+        }
+        if count > 0 {
+            out.append(ChartPoint(date: Date(timeIntervalSince1970: bucketIndex * bucket), value: sum / Double(count)))
+        }
+        return out
     }
 
     static func average(_ points: [ChartPoint], bucket: TimeInterval) -> [ChartPoint] {

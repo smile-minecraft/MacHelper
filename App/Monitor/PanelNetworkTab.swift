@@ -32,10 +32,14 @@ struct PanelNetworkTabContent: View {
     @Binding var range: PanelRange
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Both the rate cards and the live chart draw the same two averaged series. Build them
+        // once per body; the old code did the ring scan twice and allocated two more arrays for
+        // the peak labels.
+        let live = range == .live ? (down: PanelSeries.live(store, .netIn), up: PanelSeries.live(store, .netOut)) : nil
+        return VStack(alignment: .leading, spacing: 10) {
             ConnectionCard(model: model)
-            rateCards
-            trendCard
+            rateCards(live: live)
+            trendCard(live: live)
             NetworkTrafficSources(snapshot: model.traffic)
             if let details = model.details {
                 HairlineHeader(text: "Interfaces")
@@ -46,21 +50,25 @@ struct PanelNetworkTabContent: View {
 
     // MARK: Rates
 
-    private var rateCards: some View {
-        let down = PanelSeries.live(store, .netIn)
-        let up = PanelSeries.live(store, .netOut)
+    private func rateCards(live: (down: [ChartPoint], up: [ChartPoint])?) -> some View {
+        let down = live?.down ?? []
+        let up = live?.up ?? []
+        // `max()` over a lazy view does not allocate a copy of the full ring.
+        let downPeak = (store.history[.netIn] ?? []).lazy.map(\.value).max()
+        let upPeak = (store.history[.netOut] ?? []).lazy.map(\.value).max()
         return HStack(spacing: 10) {
             RateCard(title: "Download", symbol: "arrow.down", color: Theme.blue,
-                     value: store.network?.inBytesPerSecond, peak: store.history[.netIn]?.map(\.value).max(), spark: down.map(\.value))
+                     value: store.network?.inBytesPerSecond, peak: downPeak, spark: down.map(\.value))
             RateCard(title: "Upload", symbol: "arrow.up", color: Theme.rose,
-                     value: store.network?.outBytesPerSecond, peak: store.history[.netOut]?.map(\.value).max(), spark: up.map(\.value))
+                     value: store.network?.outBytesPerSecond, peak: upPeak, spark: up.map(\.value))
         }
     }
 
     // MARK: Trend
 
-    private var trendCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func trendCard(live: (down: [ChartPoint], up: [ChartPoint])?) -> some View {
+        let series = trendSeries(live: live)
+        return VStack(alignment: .leading, spacing: 10) {
             PanelCardHeader(title: "Traffic", subtitle: "All interfaces") {
                 ChipBar(items: PanelRange.chips, selection: $range)
             }
@@ -68,17 +76,17 @@ struct PanelNetworkTabContent: View {
                 LegendDot(color: Theme.blue, title: String(localized: "Download"))
                 LegendDot(color: Theme.rose, title: String(localized: "Upload"))
             }
-            PanelTrendChart(series: trendSeries, range: range, format: { Fmt.rateLong($0) }, minimumMax: 64 * 1024)
+            PanelTrendChart(series: series, range: range, format: { Fmt.rateLong($0) }, minimumMax: 64 * 1024)
         }
         .padding(12)
         .surface(Palette.base)
     }
 
-    private var trendSeries: [TrendSeries] {
+    private func trendSeries(live: (down: [ChartPoint], up: [ChartPoint])?) -> [TrendSeries] {
         let down: [ChartPoint], up: [ChartPoint]
-        if range == .live {
-            down = PanelSeries.live(store, .netIn)
-            up = PanelSeries.live(store, .netOut)
+        if let live {
+            down = live.down
+            up = live.up
         } else {
             down = PanelSeries.history(history.samples, \.networkIn)
             up = PanelSeries.history(history.samples, \.networkOut)

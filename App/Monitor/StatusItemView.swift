@@ -20,42 +20,61 @@ struct MenuBarItemModel: Identifiable, Equatable {
 
 @MainActor
 extension MonitorStore {
+    /// The menu bar never draws more than the last 40 points (12 for columns). Copying the whole
+    /// hour-long ring into every model made the once-per-second cache comparison walk ~660 points
+    /// per visible module; keep only what the chosen style can actually paint.
+    private func menuBarSeries(_ key: SeriesKey, style: MenuBarStyle) -> [ChartPoint] {
+        let count: Int
+        switch style {
+        case .sparkline, .dual: count = 40
+        case .columns: count = 12
+        case .text, .bar, .ring, .blocks, .heat: return []
+        }
+        guard let points = history[key], !points.isEmpty else { return [] }
+        return Array(points.suffix(count))
+    }
+
     func menuBarItems() -> [MenuBarItemModel] {
         MonitorModule.allCases.compactMap { m in
             guard isActive(m), settings[m].inMenuBar else { return nil }
+            let style = settings[m].style
             switch m {
             case .cpu:
-                return .init(module: m, text: Fmt.percent(cpu?.total), secondary: nil, fraction: cpu?.total, series: history[.cpu] ?? [],
-                             level: StatusRules.fraction(cpu?.total))
+                return .init(module: m, text: Fmt.percent(cpu?.total), secondary: nil, fraction: cpu?.total,
+                             series: menuBarSeries(.cpu, style: style), level: StatusRules.fraction(cpu?.total))
             case .gpu:
-                return .init(module: m, text: Fmt.percent(gpu?.utilization), secondary: nil, fraction: gpu?.utilization, series: history[.gpu] ?? [],
-                             level: StatusRules.fraction(gpu?.utilization))
+                return .init(module: m, text: Fmt.percent(gpu?.utilization), secondary: nil, fraction: gpu?.utilization,
+                             series: menuBarSeries(.gpu, style: style), level: StatusRules.fraction(gpu?.utilization))
             case .memory:
                 let f = memory.map { Double($0.usedBytes) / Double(max($0.totalBytes, 1)) }
-                return .init(module: m, text: Fmt.percent(f), secondary: nil, fraction: f, series: history[.memory] ?? [],
-                             level: StatusRules.memory(memory)?.level)
+                return .init(module: m, text: Fmt.percent(f), secondary: nil, fraction: f,
+                             series: menuBarSeries(.memory, style: style), level: StatusRules.memory(memory)?.level)
             case .disk:
                 let used = disk.map { 1 - Double($0.availableBytes) / Double(max($0.totalBytes, 1)) }
                 return .init(module: m, text: disk.map { Fmt.compactBytes(Double($0.availableBytes)) } ?? "–",
                              secondary: nil, fraction: used, series: [], level: StatusRules.disk(freeBytes: diskFreeBytes)?.level)
             case .network:
                 return .init(module: m, text: "↑" + Fmt.rate(network?.outBytesPerSecond),
-                             secondary: "↓" + Fmt.rate(network?.inBytesPerSecond), fraction: nil, series: history[.netIn] ?? [],
-                             secondarySeries: history[.netOut])
+                             secondary: "↓" + Fmt.rate(network?.inBytesPerSecond), fraction: nil,
+                             series: menuBarSeries(.netIn, style: style),
+                             secondarySeries: style == .dual ? menuBarSeries(.netOut, style: .dual) : nil)
             case .battery:
-                return .init(module: m, text: Fmt.percent(battery?.charge), secondary: nil, fraction: battery?.charge, series: history[.battery] ?? [],
-                             level: StatusRules.battery(battery?.charge))
+                return .init(module: m, text: Fmt.percent(battery?.charge), secondary: nil, fraction: battery?.charge,
+                             series: menuBarSeries(.battery, style: style), level: StatusRules.battery(battery?.charge))
             case .accessories:
                 guard let low = accessories.map(\.charge).min() else { return nil }
                 return .init(module: m, text: Fmt.percent(low), secondary: nil, fraction: low,
-                             series: history[.accessory] ?? [], level: StatusRules.battery(low))
+                             series: menuBarSeries(.accessory, style: style), level: StatusRules.battery(low))
             case .temperature:
-                return .init(module: m, text: Fmt.celsius(cpuCelsius), secondary: nil, fraction: nil, series: history[.temperature] ?? [],
+                return .init(module: m, text: Fmt.celsius(cpuCelsius), secondary: nil, fraction: nil,
+                             series: menuBarSeries(.temperature, style: style),
                              level: StatusRules.temperature(cpuCelsius)?.level)
             case .fan:
-                return .init(module: m, text: Fmt.rpm(fans.first?.actualRPM), secondary: nil, fraction: nil, series: history[.fan] ?? [])
+                return .init(module: m, text: Fmt.rpm(fans.first?.actualRPM), secondary: nil, fraction: nil,
+                             series: menuBarSeries(.fan, style: style))
             case .power:
-                return .init(module: m, text: Fmt.watts(power?.systemWatts ?? power?.gpuWatts), secondary: nil, fraction: nil, series: history[.power] ?? [])
+                return .init(module: m, text: Fmt.watts(power?.systemWatts ?? power?.gpuWatts), secondary: nil, fraction: nil,
+                             series: menuBarSeries(.power, style: style))
             }
         }
     }
