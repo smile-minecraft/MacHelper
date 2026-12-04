@@ -262,6 +262,57 @@ import Testing
                 userData: ["Library/Application Support/Postman/Local Storage/leveldb/000015.log",
                            "Library/Application Support/Postman/Preferences",
                            "Documents/MyCollection.postman_collection.json"]),
+        AppRule(id: "dev.cursor", bundleIDs: ["com.todesktop.230313mzl4w4u92"],
+                caches: ["Library/Application Support/Cursor/Cache/Cache_Data/data_0",
+                         "Library/Application Support/Cursor/Code Cache/js/index",
+                         "Library/Application Support/Cursor/GPUCache/data_0",
+                         "Library/Application Support/Cursor/DawnGraphiteCache/data_1",
+                         "Library/Application Support/Cursor/DawnWebGPUCache/data_2",
+                         "Library/Application Support/Cursor/CachedData/x/y",
+                         "Library/Application Support/Cursor/CachedExtensionVSIXs/pkg.vsix",
+                         "Library/Application Support/Cursor/Crashpad/completed/report.dmp",
+                         "Library/Application Support/Cursor/logs/main.log"],
+                userData: ["Library/Application Support/Cursor/User/settings.json",
+                           "Library/Application Support/Cursor/User/keybindings.json",
+                           "Library/Application Support/Cursor/Local Storage/leveldb/000003.log",
+                           "Library/Application Support/Cursor/workspaceStorage/x/state.vscdb",
+                           "Documents/Project/main.swift"]),
+        AppRule(id: "dev.windsurf", bundleIDs: ["com.exafunction.windsurf"],
+                caches: ["Library/Application Support/Windsurf/Cache/Cache_Data/data_0",
+                         "Library/Application Support/Windsurf/Code Cache/js/index",
+                         "Library/Application Support/Windsurf/GPUCache/data_0",
+                         "Library/Application Support/Windsurf/DawnGraphiteCache/data_1",
+                         "Library/Application Support/Windsurf/DawnWebGPUCache/data_2",
+                         "Library/Application Support/Windsurf/CachedData/x/y",
+                         "Library/Application Support/Windsurf/CachedExtensionVSIXs/pkg.vsix",
+                         "Library/Application Support/Windsurf/Crashpad/completed/report.dmp",
+                         "Library/Application Support/Windsurf/logs/main.log",
+                         "Library/Caches/com.exafunction.windsurf/Cache/Cache_Data/data_3"],
+                userData: ["Library/Application Support/Windsurf/User/settings.json",
+                           "Library/Application Support/Windsurf/Local Storage/leveldb/000007.log",
+                           "Library/Application Support/Windsurf/workspaceStorage/x/state.vscdb",
+                           "Documents/Project/main.swift"]),
+        AppRule(id: "dev.docker-caches", bundleIDs: ["com.docker.docker", "com.docker.backend"],
+                caches: ["Library/Containers/com.docker.docker/Data/cache/data_0",
+                         "Library/Containers/com.docker.docker/Data/log/host/com.docker.backend.log",
+                         "Library/Containers/com.docker.docker/Data/tmp/scratch.bin",
+                         "Library/Caches/com.docker.docker/Cache/Cache_Data/data_1"],
+                userData: ["Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw",
+                           "Library/Containers/com.docker.docker/Data/database/com.docker.driver.amd64-linux/settings.json",
+                           "Library/Group Containers/group.com.docker/settings-store.json",
+                           "Library/Containers/com.docker.docker/Data/vms/0/config/hypervisor.json"]),
+        AppRule(id: "dev.jetbrains-caches",
+                bundleIDs: ["com.jetbrains.intellij", "com.jetbrains.intellij.ce", "com.jetbrains.intellij-EAP",
+                            "com.jetbrains.WebStorm", "com.jetbrains.pycharm", "com.jetbrains.pycharm.ce",
+                            "com.jetbrains.CLion", "com.jetbrains.goland", "com.jetbrains.rider",
+                            "com.jetbrains.PhpStorm", "com.jetbrains.rubymine", "com.jetbrains.AppCode",
+                            "com.jetbrains.datagrip"],
+                caches: ["Library/Caches/JetBrains/IntelliJIdea2024.1/caches/content.dat",
+                         "Library/Caches/JetBrains/IntelliJIdea2024.1/index/stubs.dat",
+                         "Library/Logs/JetBrains/IntelliJIdea2024.1/idea.log"],
+                userData: ["Library/Application Support/JetBrains/IntelliJIdea2024.1/options/keymap.xml",
+                           "Library/Application Support/JetBrains/IntelliJIdea2024.1/projects/Project/.idea/workspace.xml",
+                           "Documents/Project/main.swift"]),
     ]
 
     /// Old enough for the largest age condition among the built-in rules (7 days).
@@ -272,9 +323,9 @@ import Testing
                                       "Session Storage", "Preferences", "Group Containers", "Keychains"]
 
     /// Folder names a rule's paths may end at, or the roots whose whole content is a cache.
-    static let cacheFolders = ["*", "cache2", "Cache", "Caches", "Code Cache", "GPUCache",
+    static let cacheFolders = ["cache", "cache2", "Cache", "Caches", "Code Cache", "GPUCache",
                                "DawnGraphiteCache", "DawnWebGPUCache", "Crashpad", "completed",
-                               "logs", "Logs", "tmp", "CachedData", "CachedExtensionVSIXs"]
+                               "log", "logs", "Logs", "tmp", "CachedData", "CachedExtensionVSIXs"]
 
     // MARK: Helpers
 
@@ -377,16 +428,20 @@ import Testing
     func rulePausesWhileItsAppRuns(_ item: AppRule) throws {
         let t = try home(item.caches)
         let guarded = try syntheticRule(item.id, home: t, keepGuards: true)
-        let table: FakeRunningApplications
-        if let bundleID = item.bundleIDs.first {
-            table = FakeRunningApplications(bundleIDs: [bundleID])
-        } else {
-            table = FakeRunningApplications(processNames: Set(item.processNames))
-        }
         #expect(!item.bundleIDs.isEmpty || !item.processNames.isEmpty, "\(item.id) has no guard at all")
-        let busy = CleanScanner(rules: [guarded], safety: safety(t), running: table.source).scan().results[0]
-        #expect(busy.candidates.isEmpty && busy.skippedReason != nil,
-                "\(item.id) kept working while its app runs")
+        // Every identifier the rule declares has to stop it, so a typo in a long list cannot pass.
+        var guards: [(String, FakeRunningApplications)] = item.bundleIDs.map {
+            ($0, FakeRunningApplications(bundleIDs: [$0]))
+        }
+        if !item.processNames.isEmpty {
+            guards.append((item.processNames.joined(separator: ", "),
+                           FakeRunningApplications(processNames: Set(item.processNames))))
+        }
+        for (name, table) in guards {
+            let busy = CleanScanner(rules: [guarded], safety: safety(t), running: table.source).scan().results[0]
+            #expect(busy.candidates.isEmpty && busy.skippedReason != nil,
+                    "\(item.id) kept working while \(name) runs")
+        }
 
         // Without the app running the same rule finds the same files, so the emptiness above is the
         // guard's doing and not a broken path.
@@ -417,9 +472,11 @@ import Testing
                     #expect(!Self.forbiddenComponents.contains(component),
                             "\(item.id): \(path) names \(component)")
                 }
-                let last = try #require(components.last)
+                // The last named folder has to be a cache folder; the wildcard after it only says
+                // “everything inside”. A path that ends at an app folder would offer the app itself.
+                let marker = try #require(components.last { $0 != "*" }, "\(item.id): \(path) names no folder")
                 #expect(path.hasPrefix("~/Library/Caches/") || path.hasPrefix("~/Library/Logs/")
-                        || Self.cacheFolders.contains(last), "\(item.id): \(path) is not a cache folder")
+                        || Self.cacheFolders.contains(marker), "\(item.id): \(path) is not a cache folder")
             }
             // Cleaning policy agrees: nothing here is personal data or another app's container.
             let cleaning = PathSafety.forCleaning(whitelist: [])

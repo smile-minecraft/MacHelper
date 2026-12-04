@@ -5232,6 +5232,170 @@
         }
       }
     },
+    "rule.dev.cursor.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor’s web, code, GPU and shader caches, compiled extension data, downloaded extension packages, finished crash reports and old logs. Settings, extensions, conversations and open workspaces are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código, de GPU y de shaders de Cursor, datos compilados de extensiones, paquetes de extensiones descargados, informes de fallos ya completados y registros antiguos. Los ajustes, las extensiones, las conversaciones y los espacios de trabajo abiertos no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor のウェブ、コード、GPU、シェーダーのキャッシュ、コンパイル済みの拡張機能データ、ダウンロード済みの拡張機能パッケージ、完了済みのクラッシュレポート、古いログです。設定、拡張機能、会話、開いているワークスペースは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor의 웹, 코드, GPU, 셰이더 캐시와 컴파일된 확장 프로그램 데이터, 내려받은 확장 프로그램 패키지, 완료된 충돌 보고서, 오래된 로그입니다. 설정, 확장 프로그램, 대화, 열린 작업 공간은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor 的网页、代码、GPU 与着色器缓存、已编译的扩展数据、已下载的扩展包、已完成的崩溃报告和旧日志。设置、扩展、对话和已打开的工作区不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor 的網頁、程式碼、GPU 與著色器快取、已編譯的擴充功能資料、已下載的擴充功能套件、已完成的當機報告和舊日誌。設定、擴充功能、對話和已開啟的工作區不受影響。"
+          }
+        }
+      }
+    },
+    "rule.dev.cursor.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Cursor"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.dev.docker-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop’s cache folder, its logs and temporary files. Images, containers, volumes and the disk image that holds them are not touched; MacHelper still only reports their size."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carpeta de caché de Docker Desktop, sus registros y archivos temporales. Las imágenes, los contenedores, los volúmenes y la imagen de disco que los contiene no se tocan; MacHelper sigue limitándose a informar de su tamaño."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop のキャッシュフォルダ、ログ、一時ファイルです。イメージ、コンテナ、ボリューム、およびそれらを格納するディスクイメージには触れません。MacHelper は引き続きサイズを表示するだけです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop의 캐시 폴더, 로그, 임시 파일입니다. 이미지, 컨테이너, 볼륨과 이들을 담는 디스크 이미지는 건드리지 않으며, MacHelper는 계속 크기만 알려 줍니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop 的缓存文件夹、日志和临时文件。镜像、容器、卷以及存放它们的磁盘映像都不会被触碰，MacHelper 仍只会报告它们的大小。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop 的快取資料夾、日誌和暫存檔案。映像、容器、卷以及存放它們的磁碟映像都不會被觸碰，MacHelper 仍只會回報它們的大小。"
+          }
+        }
+      }
+    },
+    "rule.dev.docker-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Docker Desktop"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker Desktop 快取和日誌"
+          }
+        }
+      }
+    },
     "rule.dev.gh.description": {
       "extractionState": "manual",
       "localizations": {
@@ -5556,6 +5720,88 @@
           "stringUnit": {
             "state": "translated",
             "value": "Homebrew 下載快取"
+          }
+        }
+      }
+    },
+    "rule.dev.jetbrains-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache and index folders of JetBrains IDEs together with their logs. Projects, settings and plug-ins are not affected; the next start re-indexes the projects, which takes a while."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las carpetas de caché e índices de los IDE de JetBrains junto con sus registros. Los proyectos, los ajustes y los complementos no se ven afectados; el siguiente inicio vuelve a indexar los proyectos, lo que tarda un rato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE のキャッシュとインデックスのフォルダ、およびそのログです。プロジェクト、設定、プラグインは影響を受けません。次回の起動時にプロジェクトを再インデックスするため、しばらく時間がかかります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE의 캐시 및 인덱스 폴더와 로그입니다. 프로젝트, 설정, 플러그인은 영향을 받지 않으며, 다음 실행 때 프로젝트를 다시 인덱싱하므로 시간이 걸립니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE 的缓存与索引文件夹及其日志。项目、设置和插件不受影响；下次启动会重新为项目建立索引，需要一段时间。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE 的快取與索引資料夾及其日誌。專案、設定和外掛不受影響；下次啟動會重新為專案建立索引，需要一段時間。"
+          }
+        }
+      }
+    },
+    "rule.dev.jetbrains-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de los IDE de JetBrains"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JetBrains IDE 快取和日誌"
           }
         }
       }
@@ -6376,6 +6622,88 @@
           "stringUnit": {
             "state": "translated",
             "value": "VS Code 快取與日誌"
+          }
+        }
+      }
+    },
+    "rule.dev.windsurf.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf’s web, code, GPU and shader caches, compiled extension data, downloaded extension packages, finished crash reports and old logs. Settings, extensions, conversations and open workspaces are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código, de GPU y de shaders de Windsurf, datos compilados de extensiones, paquetes de extensiones descargados, informes de fallos ya completados y registros antiguos. Los ajustes, las extensiones, las conversaciones y los espacios de trabajo abiertos no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf のウェブ、コード、GPU、シェーダーのキャッシュ、コンパイル済みの拡張機能データ、ダウンロード済みの拡張機能パッケージ、完了済みのクラッシュレポート、古いログです。設定、拡張機能、会話、開いているワークスペースは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf의 웹, 코드, GPU, 셰이더 캐시와 컴파일된 확장 프로그램 데이터, 내려받은 확장 프로그램 패키지, 완료된 충돌 보고서, 오래된 로그입니다. 설정, 확장 프로그램, 대화, 열린 작업 공간은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf 的网页、代码、GPU 与着色器缓存、已编译的扩展数据、已下载的扩展包、已完成的崩溃报告和旧日志。设置、扩展、对话和已打开的工作区不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf 的網頁、程式碼、GPU 與著色器快取、已編譯的擴充功能資料、已下載的擴充功能套件、已完成的當機報告和舊日誌。設定、擴充功能、對話和已開啟的工作區不受影響。"
+          }
+        }
+      }
+    },
+    "rule.dev.windsurf.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Windsurf"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windsurf 快取和日誌"
           }
         }
       }

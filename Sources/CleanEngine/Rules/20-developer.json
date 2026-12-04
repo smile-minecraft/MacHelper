@@ -324,6 +324,93 @@
       "skipIfRunning": [
         "com.apple.dt.Xcode"
       ]
+    },
+    {
+      "id": "dev.cursor",
+      "title": "Cursor caches and logs",
+      "description": "Cursor’s web, code, GPU and shader caches, compiled extension data, downloaded extension packages, finished crash reports and old logs. Settings, extensions, conversations and open workspaces are not affected.",
+      "category": "developer",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Cursor/Cache/*",
+        "~/Library/Application Support/Cursor/Code Cache/*",
+        "~/Library/Application Support/Cursor/GPUCache/*",
+        "~/Library/Application Support/Cursor/DawnGraphiteCache/*",
+        "~/Library/Application Support/Cursor/DawnWebGPUCache/*",
+        "~/Library/Application Support/Cursor/CachedData/*",
+        "~/Library/Application Support/Cursor/CachedExtensionVSIXs/*",
+        "~/Library/Application Support/Cursor/Crashpad/completed/*",
+        "~/Library/Application Support/Cursor/logs/*"
+      ],
+      "skipIfRunning": [
+        "com.todesktop.230313mzl4w4u92"
+      ]
+    },
+    {
+      "id": "dev.windsurf",
+      "title": "Windsurf caches and logs",
+      "description": "Windsurf’s web, code, GPU and shader caches, compiled extension data, downloaded extension packages, finished crash reports and old logs. Settings, extensions, conversations and open workspaces are not affected.",
+      "category": "developer",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Windsurf/Cache/*",
+        "~/Library/Application Support/Windsurf/Code Cache/*",
+        "~/Library/Application Support/Windsurf/GPUCache/*",
+        "~/Library/Application Support/Windsurf/DawnGraphiteCache/*",
+        "~/Library/Application Support/Windsurf/DawnWebGPUCache/*",
+        "~/Library/Application Support/Windsurf/CachedData/*",
+        "~/Library/Application Support/Windsurf/CachedExtensionVSIXs/*",
+        "~/Library/Application Support/Windsurf/Crashpad/completed/*",
+        "~/Library/Application Support/Windsurf/logs/*",
+        "~/Library/Caches/com.exafunction.windsurf/*"
+      ],
+      "skipIfRunning": [
+        "com.exafunction.windsurf"
+      ]
+    },
+    {
+      "id": "dev.docker-caches",
+      "title": "Docker Desktop caches and logs",
+      "description": "Docker Desktop’s cache folder, its logs and temporary files. Images, containers, volumes and the disk image that holds them are not touched; MacHelper still only reports their size.",
+      "category": "developer",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.docker.docker/Data/cache/*",
+        "~/Library/Containers/com.docker.docker/Data/log/*",
+        "~/Library/Containers/com.docker.docker/Data/tmp/*",
+        "~/Library/Caches/com.docker.docker/*"
+      ],
+      "skipIfRunning": [
+        "com.docker.docker",
+        "com.docker.backend"
+      ]
+    },
+    {
+      "id": "dev.jetbrains-caches",
+      "title": "JetBrains IDE caches and logs",
+      "description": "Cache and index folders of JetBrains IDEs together with their logs. Projects, settings and plug-ins are not affected; the next start re-indexes the projects, which takes a while.",
+      "category": "developer",
+      "risk": "medium",
+      "paths": [
+        "~/Library/Caches/JetBrains/*",
+        "~/Library/Logs/JetBrains/*"
+      ],
+      "skipIfRunning": [
+        "com.jetbrains.intellij",
+        "com.jetbrains.intellij.ce",
+        "com.jetbrains.intellij-EAP",
+        "com.jetbrains.WebStorm",
+        "com.jetbrains.pycharm",
+        "com.jetbrains.pycharm.ce",
+        "com.jetbrains.CLion",
+        "com.jetbrains.goland",
+        "com.jetbrains.rider",
+        "com.jetbrains.PhpStorm",
+        "com.jetbrains.rubymine",
+        "com.jetbrains.AppCode",
+        "com.jetbrains.datagrip"
+      ],
+      "selectedByDefault": false
     }
   ]
 }
