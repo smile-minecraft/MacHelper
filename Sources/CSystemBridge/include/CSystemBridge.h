@@ -75,6 +75,8 @@ IOHIDEventSystemClientRef _Nullable IOHIDEventSystemClientCreateWithType(CFAlloc
 int IOHIDEventSystemClientSetMatching(IOHIDEventSystemClientRef _Nonnull client, CFDictionaryRef _Nonnull match);
 CFArrayRef _Nullable IOHIDEventSystemClientCopyServices(IOHIDEventSystemClientRef _Nonnull client) CF_RETURNS_RETAINED;
 CFTypeRef _Nullable IOHIDServiceClientCopyProperty(IOHIDServiceClientRef _Nonnull service, CFStringRef _Nonnull key) CF_RETURNS_RETAINED;
+/// A sensor's registry ID (a CFNumber), which identifies the sensor across calls.
+CFTypeRef _Nullable IOHIDServiceClientGetRegistryID(IOHIDServiceClientRef _Nonnull service) CF_RETURNS_NOT_RETAINED;
 IOHIDEventRef _Nullable IOHIDServiceClientCopyEvent(IOHIDServiceClientRef _Nonnull service, int64_t type, int32_t options, int64_t timestamp) CF_RETURNS_RETAINED;
 double IOHIDEventGetFloatValue(IOHIDEventRef _Nonnull event, int32_t field);
 

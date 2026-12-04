@@ -2,6 +2,11 @@ import Foundation
 import Metrics
 import SMCKit
 
+if CommandLine.arguments.dropFirst().first == "bench" {
+    runMetricsBench(Array(CommandLine.arguments.dropFirst().dropFirst()))
+    exit(0)
+}
+
 // Read-only hardware probe. Validates the SMC / IOHID / IOReport stack on the current machine.
 // Usage: mhprobe            summary
 //        mhprobe keys [P]   dump all SMC keys (optionally only those starting with P)

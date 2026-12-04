@@ -18,14 +18,59 @@ struct InterfaceListEntry: Sendable, Hashable {
 /// The only sysctl boundary for the interface list. Both throughput and link details read
 /// the same buffer, so there is one parser instead of two copies.
 enum InterfaceListReader {
+    /// The two `sysctl` calls a read makes: one size query (nil data) then one copy into it.
+    typealias SysctlCall = (_ mib: inout [Int32], _ data: UnsafeMutableRawPointer?, _ size: inout Int) -> Int32
+
+    /// Runs `body` on the bytes of one `NET_RT_IFLIST2` dump, using a buffer that is reused
+    /// between calls. A round pays for the data the kernel returns, not a fresh copy of it.
+    static func withBuffer<T>(_ body: (UnsafeRawBufferPointer) -> T?) -> T? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let count = fill(&buffer) else { return nil }
+        return buffer.withUnsafeBytes { raw in
+            body(UnsafeRawBufferPointer(start: raw.baseAddress, count: count))
+        }
+    }
+
+    /// Copies one dump into `buffer` and returns the number of bytes the kernel wrote.
+    ///
+    /// The routing table can grow between the size query and the copy. The kernel then fails with
+    /// `ENOMEM` and reports the size it now needs, so one retry with a buffer that big covers it.
+    static func fill(_ buffer: inout [UInt8], call: SysctlCall = InterfaceListReader.systemCall) -> Int? {
+        for _ in 0..<2 {
+            var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
+            var length = 0
+            guard call(&mib, nil, &length) == 0, length > 0 else { return nil }
+            if buffer.count < length { buffer = [UInt8](repeating: 0, count: length) }
+            var size = buffer.count
+            let status = buffer.withUnsafeMutableBytes { raw in
+                call(&mib, raw.baseAddress, &size)
+            }
+            if status == 0 { return min(size, buffer.count) }
+            // Only a table that outgrew the buffer is worth measuring again.
+            guard errno == ENOMEM, size > buffer.count else { return nil }
+            buffer = [UInt8](repeating: 0, count: size)
+        }
+        return nil
+    }
+
+    /// The real `sysctl`, matching `SysctlCall`.
+    static func systemCall(_ mib: inout [Int32], _ data: UnsafeMutableRawPointer?, _ size: inout Int) -> Int32 {
+        sysctl(&mib, u_int(mib.count), data, &size, nil, 0)
+    }
+
+    /// The array form, kept for callers (and tests) that need a value outliving the buffer.
     static func read() -> (buffer: [UInt8], length: Int)? {
         var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
         var length = 0
         guard sysctl(&mib, 6, nil, &length, nil, 0) == 0, length > 0 else { return nil }
-        var buffer = [UInt8](repeating: 0, count: length)
-        guard sysctl(&mib, 6, &buffer, &length, nil, 0) == 0 else { return nil }
-        return (buffer, length)
+        var copy = [UInt8](repeating: 0, count: length)
+        guard sysctl(&mib, 6, &copy, &length, nil, 0) == 0 else { return nil }
+        return (copy, length)
     }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var buffer: [UInt8] = []
 }
 
 /// Pure parser for the `NET_RT_IFLIST2` buffer. Tests inject synthetic bytes and a name
@@ -41,53 +86,62 @@ enum InterfaceListParser {
     static func parse(_ buffer: [UInt8],
                       length: Int,
                       resolveName: (UInt16) -> String? = systemInterfaceName) -> [InterfaceListEntry] {
-        var entries: [InterfaceListEntry] = []
-        let count = min(length, buffer.count)
         buffer.withUnsafeBytes { raw in
-            var offset = 0
-            while offset + preludeSize <= count {
-                let messageLength = Int(raw.loadUnaligned(
-                    fromByteOffset: offset + messageLengthOffset, as: UInt16.self
-                ))
-                let messageType = raw.loadUnaligned(
-                    fromByteOffset: offset + messageTypeOffset, as: UInt8.self
-                )
-                // A message shorter than the shared prelude cannot be advanced safely;
-                // stop instead of reading the next message's bytes as a header.
-                guard messageLength >= preludeSize else { break }
-                // A truncated tail cannot be advanced either; stop before reading past
-                // the buffer.
-                guard offset + messageLength <= count else { break }
-                // The dump interleaves RTM_NEWADDR and RTM_NEWMADDR2 records, which are
-                // shorter than if_msghdr. Skip anything that is not a complete interface
-                // record, then advance by the message's own length.
-                if Int32(messageType) == RTM_IFINFO2,
-                   messageLength >= MemoryLayout<if_msghdr2>.size,
-                   offset + MemoryLayout<if_msghdr2>.size <= count {
-                    let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
-                    if let name = resolveName(message.ifm_index) {
-                        entries.append(InterfaceListEntry(
-                            name: name,
-                            mtu: message.ifm_data.ifi_mtu,
-                            baudrate: message.ifm_data.ifi_baudrate,
-                            inBytes: message.ifm_data.ifi_ibytes,
-                            outBytes: message.ifm_data.ifi_obytes
-                        ))
-                    }
+            parse(raw, count: min(length, raw.count), resolveName: resolveName)
+        }
+    }
+
+    /// Walks the raw bytes directly. The throughput path uses this form so a round does not
+    /// allocate a copy of the sysctl dump just to read it once.
+    static func parse(_ raw: UnsafeRawBufferPointer,
+                      count: Int,
+                      resolveName: (UInt16) -> String? = systemInterfaceName) -> [InterfaceListEntry] {
+        var entries: [InterfaceListEntry] = []
+        var offset = 0
+        while offset + preludeSize <= count {
+            let messageLength = Int(raw.loadUnaligned(
+                fromByteOffset: offset + messageLengthOffset, as: UInt16.self
+            ))
+            let messageType = raw.loadUnaligned(
+                fromByteOffset: offset + messageTypeOffset, as: UInt8.self
+            )
+            // A message shorter than the shared prelude cannot be advanced safely;
+            // stop instead of reading the next message's bytes as a header.
+            guard messageLength >= preludeSize else { break }
+            // A truncated tail cannot be advanced either; stop before reading past
+            // the buffer.
+            guard offset + messageLength <= count else { break }
+            // The dump interleaves RTM_NEWADDR and RTM_NEWMADDR2 records, which are
+            // shorter than if_msghdr. Skip anything that is not a complete interface
+            // record, then advance by the message's own length.
+            if Int32(messageType) == RTM_IFINFO2,
+               messageLength >= MemoryLayout<if_msghdr2>.size,
+               offset + MemoryLayout<if_msghdr2>.size <= count {
+                let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
+                if let name = resolveName(message.ifm_index) {
+                    entries.append(InterfaceListEntry(
+                        name: name,
+                        mtu: message.ifm_data.ifi_mtu,
+                        baudrate: message.ifm_data.ifi_baudrate,
+                        inBytes: message.ifm_data.ifi_ibytes,
+                        outBytes: message.ifm_data.ifi_obytes
+                    ))
                 }
-                offset += messageLength
             }
+            offset += messageLength
         }
         return entries
     }
 
     static func systemInterfaceName(index: UInt16) -> String? {
-        var buffer = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
-        guard if_indextoname(UInt32(index), &buffer) != nil else { return nil }
-        return String(
-            decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) },
-            as: UTF8.self
-        )
+        var name: String?
+        withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(IF_NAMESIZE)) { buffer in
+            guard let base = buffer.baseAddress, if_indextoname(UInt32(index), base) != nil else { return }
+            var length = 0
+            while length < Int(IF_NAMESIZE), base[length] != 0 { length += 1 }
+            name = String(decoding: UnsafeRawBufferPointer(start: base, count: length), as: UTF8.self)
+        }
+        return name
     }
 }
 
@@ -136,7 +190,9 @@ public final class NetworkSampler: @unchecked Sendable {
     }
 
     static func totals() -> (UInt64, UInt64)? {
-        totals(load: InterfaceListReader.read)
+        InterfaceListReader.withBuffer { raw in
+            totals(from: raw, count: raw.count)
+        }
     }
 
     /// Injectable buffer source so tests can cover the nil/valid buffer boundaries without sysctl.
@@ -150,7 +206,16 @@ public final class NetworkSampler: @unchecked Sendable {
     static func totals(from buffer: [UInt8],
                        length: Int,
                        resolveName: (UInt16) -> String? = InterfaceListParser.systemInterfaceName) -> (UInt64, UInt64) {
-        let entries = InterfaceListParser.parse(buffer, length: length, resolveName: resolveName)
+        buffer.withUnsafeBytes { raw in
+            totals(from: raw, count: min(length, raw.count), resolveName: resolveName)
+        }
+    }
+
+    /// The throughput path: sums the excluded interfaces out of the raw dump directly.
+    static func totals(from raw: UnsafeRawBufferPointer,
+                       count: Int,
+                       resolveName: (UInt16) -> String? = InterfaceListParser.systemInterfaceName) -> (UInt64, UInt64) {
+        let entries = InterfaceListParser.parse(raw, count: count, resolveName: resolveName)
         var totalIn: UInt64 = 0, totalOut: UInt64 = 0
         for entry in entries where !excludedPrefixes.contains(where: entry.name.hasPrefix) {
             totalIn &+= entry.inBytes
