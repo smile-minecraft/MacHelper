@@ -180,7 +180,9 @@ private func allNodes(_ root: DiskNode) -> [DiskNode] {
             ("garbage bytes", Data("definitely not json".utf8)),
             ("empty file", Data()),
             ("rootPath pointing elsewhere", Data(raw.replacingOccurrences(of: snapshot.rootPath, with: "/somewhere/else").utf8)),
-            ("unsupported schemaVersion", Data(raw.replacingOccurrences(of: #""schemaVersion":1"#, with: #""schemaVersion":999"#).utf8)),
+            ("unsupported schemaVersion", Data(raw.replacingOccurrences(
+                of: "\"schemaVersion\":\(ScanResultSnapshot.currentSchemaVersion)",
+                with: "\"schemaVersion\":999").utf8)),
         ]
         for (name, data) in variants {
             try data.write(to: file, options: .atomic)
