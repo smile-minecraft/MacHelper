@@ -89,12 +89,26 @@ struct FeaturePagesMotionTests {
                 "the navigation entry point the view animates around moved")
     }
 
+    /// The cable header's three states — refresh spinner, Live pill, nothing — must be three
+    /// different values. A merged `refreshing || isMonitoring` keeps its value when the pill
+    /// replaces the spinner, so that change was the one that never animated.
+    @Test func cableHeaderStatusSeparatesItsThreeStates() {
+        let spinner = CableView.statusKey(refreshing: true, isMonitoring: true)
+        let live = CableView.statusKey(refreshing: false, isMonitoring: true)
+        let idle = CableView.statusKey(refreshing: false, isMonitoring: false)
+        #expect(Set([spinner, live, idle]).count == 3,
+                "the header must tell the spinner (\(spinner)), the Live pill (\(live)) and neither (\(idle)) apart")
+        #expect(CableView.statusKey(refreshing: true, isMonitoring: false) == spinner,
+                "a refresh before the port is being watched is the same state: the spinner")
+    }
+
     /// A security row's state word is the only thing that changes: animating the whole row also
-    /// cross-faded the guard symbol and the detail line, which read as a double animation.
+    /// cross-faded the title, the guard symbol and the detail line, which read as a double
+    /// animation.
     @Test func securityRowAnimatesOnlyItsStateWord() throws {
         let lines = try FeaturePagesSource.lines(of: "Health/SecuritySection.swift")
-        let animated = lines.indices.filter { lines[$0].contains(".animatesTextChanges(") }
-        #expect(animated.count == 1, "SecuritySection must animate one text, not \(animated.count)")
+        let animated = lines.indices.filter { lines[$0].contains(".animatesTextChanges(text.state)") }
+        #expect(animated.count == 1, "the state word must be animated once, not \(animated.count) times")
         let stateText = try #require(FeaturePagesSource.index(of: "Text(text.state)", in: lines))
         let detail = try #require(FeaturePagesSource.index(of: "Text(text.detail)", in: lines))
         let target = try #require(animated.first)

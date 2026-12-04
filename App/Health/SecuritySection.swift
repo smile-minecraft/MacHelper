@@ -65,6 +65,9 @@ private struct SecurityRow: View {
                 HStack(spacing: 8) {
                     Text(text.title).font(.mhBody.weight(.medium)).foregroundStyle(Palette.text)
                     Text(text.state).font(.mhCallout).foregroundStyle(check.state == .off || check.state == .partial ? Theme.amber : Palette.textMuted)
+                        // Only the state word changes here. Animating the whole row cross-faded the
+                        // title, the detail line and the guard symbol as well, on two curves at once.
+                        .animatesTextChanges(text.state)
                 }
                 Text(text.detail).font(.mhCallout).foregroundStyle(Palette.textMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -75,9 +78,8 @@ private struct SecurityRow: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .accessibilityElement(children: .combine)
-        // The state word and its color change together when macOS settings change: cross-fade the
-        // glyphs and let the guard symbol take the new tone on the shared state curve.
-        .animatesTextChanges(text.state)
+        // The guard symbol takes the new tone on the shared state curve; the state word above
+        // cross-fades its own glyphs, so the row is not animated as one block.
         .animation(Motion.stateChange, value: check.state)
     }
 
