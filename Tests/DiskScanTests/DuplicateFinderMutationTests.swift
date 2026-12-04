@@ -14,39 +14,44 @@ import Testing
     // MARK: Files that change while the search reads them
 
     @Test func truncatedFileIsNotReportedAsDuplicate() throws {
-        let fixture = try MutationFixture(contents: Self.middleDifference(size: 200_000))
-        defer { fixture.remove() }
-        // Two files that agree on their opening 4 KB and their last 64 KB and differ in the middle:
-        // only a full digest tells them apart. Truncate both to zero bytes just before that digest —
-        // what is left is not what the search measured, so the two must not become a group.
-        let truncated = HookCounter()
-        fixture.onFileRead(.digest) { url in
-            truncated.next()
-            guard truncated.takeOnce(for: url.path) else { return }
-            let fd = open(url.path, O_WRONLY | O_TRUNC)
-            if fd >= 0 { close(fd) }
+        try HookScope.hold {
+            let fixture = try MutationFixture(contents: Self.middleDifference(size: 200_000))
+            defer { fixture.remove() }
+            // Two files that agree on their opening 4 KB and their last 64 KB and differ in the middle:
+            // only a full digest tells them apart. Truncate both to zero bytes just before that digest —
+            // what is left is not what the search measured, so the two must not become a group.
+            let truncated = HookCounter()
+            fixture.onFileRead(.digest) { url in
+                truncated.next()
+                guard truncated.takeOnce(for: url.path) else { return }
+                let fd = open(url.path, O_WRONLY | O_TRUNC)
+                if fd >= 0 { close(fd) }
+            }
+            let result = try DuplicateFinder.findChecked(paths: fixture.paths, minSize: 0)
+            #expect(truncated.count == fixture.paths.count)
+            #expect(result.groups.isEmpty)
+            #expect(result.unreadableFiles == fixture.paths.count)
         }
-        let result = try DuplicateFinder.findChecked(paths: fixture.paths, minSize: 0)
-        #expect(truncated.count == fixture.paths.count)
-        #expect(result.groups.isEmpty)
-        #expect(result.unreadableFiles == fixture.paths.count)
     }
 
     @Test func replacedFileIsNotReportedAsDuplicate() throws {
-        let fixture = try MutationFixture(contents: Self.middleDifference(size: 200_000))
-        defer { fixture.remove() }
-        // Put a's bytes over b in one atomic write: b's content now matches a, but the inode the
-        // search measured is gone. Pairing them would report a group that did not exist when the
-        // path was examined.
-        let replacement = try Data(contentsOf: fixture.url("a"))
-        fixture.onFileRead(.digest) { url in
-            guard url.lastPathComponent == "b" else { return }
-            try? replacement.write(to: url, options: .atomic)
+        try HookScope.hold {
+
+            let fixture = try MutationFixture(contents: Self.middleDifference(size: 200_000))
+            defer { fixture.remove() }
+            // Put a's bytes over b in one atomic write: b's content now matches a, but the inode the
+            // search measured is gone. Pairing them would report a group that did not exist when the
+            // path was examined.
+            let replacement = try Data(contentsOf: fixture.url("a"))
+            fixture.onFileRead(.digest) { url in
+                guard url.lastPathComponent == "b" else { return }
+                try? replacement.write(to: url, options: .atomic)
+            }
+            let result = try DuplicateFinder.findChecked(paths: fixture.paths, minSize: 0)
+            // A file whose identity changed is left out, so a is alone with its content.
+            #expect(result.groups.isEmpty)
+            #expect(result.unreadableFiles == 1)
         }
-        let result = try DuplicateFinder.findChecked(paths: fixture.paths, minSize: 0)
-        // A file whose identity changed is left out, so a is alone with its content.
-        #expect(result.groups.isEmpty)
-        #expect(result.unreadableFiles == 1)
     }
 
     /// Two files of `size` bytes that share their opening 4 KB and their last 64 KB but differ in
@@ -62,40 +67,67 @@ import Testing
     // MARK: Entry points
 
     @Test func callerCanForwardItsOwnNonEscapingCheck() throws {
-        // A search never asks for cancellation after it returns, so a caller can pass a closure whose
-        // lifetime it does not hand over — the shape every caller had before this parameter grew a
-        // public `@escaping`. Forwarding a non-escaping closure only compiles while that holds.
-        func checked(_ isCancelled: @Sendable () -> Bool) throws -> DuplicateSearchResult {
-            try DuplicateFinder.findChecked(paths: [], minSize: 0, isCancelled: isCancelled)
+        try HookScope.hold {
+
+            var block = Data(count: 200_000)
+            block.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
+            let fixture = try MutationFixture(contents: [("a", block), ("b", block), ("c", block)])
+            defer { fixture.remove() }
+            // A search never asks for cancellation after it returns, so a caller can pass a closure whose
+            // lifetime it does not hand over — the shape every caller had before this parameter grew a
+            // public `@escaping`. Forwarding a non-escaping closure only compiles while that holds.
+            func checked(_ isCancelled: @Sendable () -> Bool) throws -> DuplicateSearchResult {
+                try DuplicateFinder.findChecked(paths: fixture.paths, minSize: 0, isCancelled: isCancelled)
+            }
+            func plain(_ isCancelled: @Sendable () -> Bool) -> [DuplicateGroup] {
+                DuplicateFinder.find(paths: fixture.paths, minSize: 0, isCancelled: isCancelled)
+            }
+            // Repeated searches: the reader threads are released just after the search returns, which is
+            // where a borrowed check would be reported as having escaped.
+            for _ in 0..<5 {
+                #expect(try checked { false }.groups.count == 1)
+                #expect(plain { false }.count == 1)
+            }
         }
-        func plain(_ isCancelled: @Sendable () -> Bool) -> [DuplicateGroup] {
-            DuplicateFinder.find(paths: [], minSize: 0, isCancelled: isCancelled)
-        }
-        #expect(try checked { false }.groups.isEmpty)
-        #expect(plain { false }.isEmpty)
     }
 
     // MARK: Cancellation
 
     @Test func cancelledSearchStartsNoLaterStage() throws {
-        // Identical copies, well past the small-file shortcut: every stage has work to do, and the
-        // files read before the cancellation already share their content.
-        let fixture = try MutationFixture((0..<12).map { ("f\($0)", 20_000) }, identical: true)
-        defer { fixture.remove() }
-        let stages = StageRecorder()
-        DuplicateSearchHook.install { stage, path in
-            stages.record(stage)
-            if !path.isEmpty { stages.noteFile(stage) }
-            // Cancel once the opening-block stage has read two files, so what it found so far is a
-            // group and the stages behind it still have something to read.
-            if stage == .prefix, stages.files(in: .prefix) == 2 { stages.cancel() }
+        try HookScope.hold {
+
+            // Identical copies, well past the small-file shortcut: every stage has work to do, and the
+            // files read before the cancellation already share their content.
+            let fixture = try MutationFixture((0..<12).map { ("f\($0)", 20_000) }, identical: true)
+            defer { fixture.remove() }
+            // Other suites run searches of their own at the same time, so the record keeps what this
+            // search did: stages announced on the thread that started it, files from this folder only.
+            let stages = StageRecorder(watching: fixture.root.path)
+            DuplicateSearchHook.install { stage, path in
+                stages.announce(stage, path: path)
+                // Cancel once the opening-block stage has read more than one file, so what it found so far is a
+                // group and the stages behind it still have something to read.
+                if stage == .prefix, stages.files(in: .prefix) >= 2 { stages.cancel() }
+            }
+            let result = try DuplicateFinder.findChecked(paths: fixture.paths, minSize: 0) { stages.isCancelled }
+            // A cancelled search stops where it is: the stages after the one that noticed never start,
+            // so no thread is opened for them and nothing is read in full.
+            #expect(stages.entered == [.probe, .prefix])
+            #expect(result.groups.isEmpty)
+            #expect(result.unreadableFiles == 0)
         }
-        let result = try DuplicateFinder.findChecked(paths: fixture.paths, minSize: 0) { stages.isCancelled }
-        // A cancelled search stops where it is: the stages after the one that noticed never start,
-        // so no thread is opened for them and nothing is read in full.
-        #expect(stages.entered == [.probe, .prefix])
-        #expect(result.groups.isEmpty)
-        #expect(result.unreadableFiles == 0)
+    }
+}
+
+/// The test seam is process-wide, so the tests that install a hook take turns: a search of one test
+/// must not find the hook of another.
+private enum HookScope {
+    private static let lock = NSLock()
+
+    static func hold<T>(_ body: () throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
     }
 }
 
@@ -157,21 +189,28 @@ private final class MutationFixture {
     }
 }
 
-/// Which stages a search started and how many files each stage read, shared with its threads.
+/// Which stages one search started and how many files each stage read.
 private final class StageRecorder: @unchecked Sendable {
     private let lock = NSLock()
+    private let root: String
+    /// The thread that started the search: a stage is announced there, before the reading threads
+    /// are spawned, so it says nothing about the searches other suites run at the same time.
+    private let caller = UInt64(UInt(bitPattern: pthread_self()))
     private var order: [DuplicateSearchHook.Stage] = []
     private var reads: [DuplicateSearchHook.Stage: Int] = [:]
     private var cancelled = false
 
-    func record(_ stage: DuplicateSearchHook.Stage) {
-        lock.withLock {
-            if !order.contains(stage) { order.append(stage) }
-        }
-    }
+    init(watching root: String) { self.root = root }
 
-    func noteFile(_ stage: DuplicateSearchHook.Stage) {
-        lock.withLock { reads[stage, default: 0] += 1 }
+    func announce(_ stage: DuplicateSearchHook.Stage, path: String) {
+        guard path.isEmpty ? UInt64(UInt(bitPattern: pthread_self())) == caller : path.hasPrefix(root + "/") else { return }
+        lock.withLock {
+            if path.isEmpty {
+                if !order.contains(stage) { order.append(stage) }
+            } else {
+                reads[stage, default: 0] += 1
+            }
+        }
     }
 
     func files(in stage: DuplicateSearchHook.Stage) -> Int { lock.withLock { reads[stage, default: 0] } }

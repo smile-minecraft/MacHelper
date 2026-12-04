@@ -61,10 +61,16 @@ public enum DuplicateFinder {
     public static func findChecked(paths: [String], minSize: UInt64 = 1 << 20,
                                    isCancelled: @Sendable () -> Bool = { false }) throws -> DuplicateSearchResult {
         try ThreadMaterializePolicy.withBan {
-            // The reader threads are all joined before the search returns (`read` waits on them), which
-            // is what lets a caller hand in a closure whose captures it owns.
             try withoutActuallyEscaping(isCancelled) { cancellable in
-                try search(paths: paths, minSize: minSize, isCancelled: cancellable)
+                // The reader threads are joined before the search returns, but their own closures are
+                // released a moment later, and Swift traps when an escaping view of a borrowed closure
+                // is still alive as the block ends. So the borrowed view spends the search in a box
+                // that gives it back before the end of the block; a reader that asks afterwards — only
+                // possible if it was still running — reads as cancelled.
+                let cancellation = CancellationCheck()
+                cancellation.hold(cancellable)
+                defer { cancellation.hold(nil) }
+                return try search(paths: paths, minSize: minSize, isCancelled: cancellation.isCancelled)
             }
         }
     }
@@ -456,6 +462,18 @@ private struct ContentFingerprint {
         x ^= x >> 31
         return x
     }
+}
+
+/// The borrowed cancellation check of one search, lent to its reader threads. A check that has been
+/// given back reads as cancelled, so a reader that somehow outlives the search stops instead of
+/// touching a closure the caller no longer owns.
+private final class CancellationCheck: @unchecked Sendable {
+    private let lock = NSLock()
+    private var check: (@Sendable () -> Bool)?
+
+    func hold(_ new: (@Sendable () -> Bool)?) { lock.withLock { check = new } }
+
+    func isCancelled() -> Bool { lock.withLock { check }?() ?? true }
 }
 
 /// Test seam. A search reads every file several times, in widening stages, so a test that wants to
