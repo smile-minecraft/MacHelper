@@ -19,7 +19,8 @@ import Foundation
 public struct AccessibilityProbe: Equatable, Sendable {
     public enum Phase: Equatable, Sendable {
         case idle
-        case probing(generation: UInt64)
+        /// A probe is running. `previous` is what the last finished probe said (false when none ran).
+        case probing(generation: UInt64, previous: Bool)
         case answered(fresh: Bool)
     }
 
@@ -28,10 +29,15 @@ public struct AccessibilityProbe: Equatable, Sendable {
 
     public init() {}
 
-    /// What the last finished probe said, false while one is running or none ran.
+    /// What the last finished probe said. The answer stays published while a new probe runs: the
+    /// engine re-runs this check every few seconds and the state must not flicker twice a minute
+    /// (which would rebuild every tweak and hide why the tweak is not running).
     public var lastAnswer: Bool {
-        if case .answered(let fresh) = phase { return fresh }
-        return false
+        switch phase {
+        case .answered(let fresh): return fresh
+        case .probing(_, let previous): return previous
+        case .idle: return false
+        }
     }
 
     public var isProbing: Bool {
@@ -49,7 +55,7 @@ public struct AccessibilityProbe: Equatable, Sendable {
     public mutating func begin() -> UInt64? {
         guard case .probing = phase else {
             generation &+= 1
-            phase = .probing(generation: generation)
+            phase = .probing(generation: generation, previous: lastAnswer)
             return generation
         }
         return nil
@@ -59,7 +65,7 @@ public struct AccessibilityProbe: Equatable, Sendable {
     /// arrived, or the tweak was turned off), which must be discarded rather than published.
     @discardableResult
     public mutating func finish(generation: UInt64, fresh: Bool) -> Bool {
-        guard case .probing(let current) = phase, current == generation else { return false }
+        guard case .probing(let current, _) = phase, current == generation else { return false }
         phase = .answered(fresh: fresh)
         return true
     }

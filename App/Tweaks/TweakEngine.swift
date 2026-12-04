@@ -185,7 +185,9 @@ final class TweakEngine {
     private var needsAccessibility: Bool { TweakActivation.needsAccessibility(settings) }
 
     private var accessibilityGrant: AccessibilityGrant {
-        AccessibilityGrant(inProcess: granted, freshProcess: probe.isProbing ? nil : probe.lastAnswer)
+        // The answer of the last finished probe stays published while a new one runs, so a re-check
+        // never makes the state flicker back to "not granted".
+        AccessibilityGrant(inProcess: granted, freshProcess: probe.lastAnswer)
     }
 
     /// Only runs while a tweak waits for Accessibility, since each check starts a process.
