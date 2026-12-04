@@ -3,6 +3,7 @@
 ## App/Permissions/PermissionCenter.swift
 - Row states: `.checking` before the first read, then `PermissionResolver.state(for:snapshot:requirements:)`.
 - Center states: unloaded (`hasLoaded == false`) → loaded; `refresh()` performs one read pass, `apply` rebuilds rows.
+- Seams: `source` (a `PermissionSource`, live `SystemPermissionSource`), `requirements` (live `currentRequirements()`) and `accessibilityPrompt` (live `AccessibilityAuthority.requestPrompt()`) are parameters with live defaults, so the read pass and one row action run in tests without TCC, `SMAppService` or the Helper. The activation observer is only installed for the live source.
 - Transitions: `request(id)` acts per permission; `.openAtLogin` toggles (`.granted` → `setOpenAtLogin(false)`, else → `true`).
 - Transition: `watch()` starts one shared poller while guidance screens are visible; the last watcher leaving cancels it.
 - Invariant: `items` is rebuilt from a single snapshot and ordered by `PermissionOrder.sorted` (required+missing first).
