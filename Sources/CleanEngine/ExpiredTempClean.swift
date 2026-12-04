@@ -189,7 +189,13 @@ public enum ExpiredTempClean {
 
     /// Whether a top-level name belongs to something the sweep must leave alone.
     static func isProtected(_ name: String) -> Bool {
-        protectedPrefixes.contains { name == $0 || name.hasPrefix($0) }
+        // The temp folder lives on a case-insensitive volume, so `COM.APPLE.*` is the same entry
+        // as `com.apple.*`. Compare the folded name; `com.apple` without the dot stays eligible.
+        let folded = name.lowercased()
+        return protectedPrefixes.contains { prefix in
+            let needle = prefix.lowercased()
+            return folded == needle || folded.hasPrefix(needle)
+        }
     }
 
     public static func run(options: Options = Options()) -> ExpiredTempCleanResult {
