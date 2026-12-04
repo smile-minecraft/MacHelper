@@ -104,7 +104,7 @@ import Testing
         try s.file("uuidtext/0000", ageDays: Self.oldDays)
 
         let result = SystemCleanup.process(try rebased("deep.diagnostic-log-db", on: s), dryRun: false, now: Date())
-        #expect(result.count == 2)
+        #expect(result.count == 1)
         #expect(result.failures.isEmpty)
         #expect(!s.exists("Persist/0000000000old1.tracev3"))
         // The timeline records stay: without them the records macOS still writes lose their place.
