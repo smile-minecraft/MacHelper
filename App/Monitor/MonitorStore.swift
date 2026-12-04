@@ -278,6 +278,18 @@ final class MonitorStore {
         processWatchers
     }
 
+    #if DEBUG
+    /// Test seam: feeds a process snapshot through the same stabilisation the live sampler uses.
+    func testing_stabilizeProcesses(_ snapshot: ProcessSnapshot) {
+        processes = stabilized(snapshot)
+    }
+
+    /// Test seam: feeds a GPU process list through the same stabilisation the live sampler uses.
+    func testing_stabilizeGPUProcesses(_ list: [GPUProcessUsage]) {
+        gpuProcesses = stabilizedGPU(list)
+    }
+    #endif
+
     private init(settings: MonitorSettingsStore, modules: Set<MonitorModule>, history: MetricsHistory?) {
         self.settings = settings
         sources = nil

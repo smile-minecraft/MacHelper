@@ -36,6 +36,11 @@ final class DiskActivityModel {
         task = nil
     }
 
+    #if DEBUG
+    /// Test seam: whether a sampling task is running.
+    var testing_isSampling: Bool { task != nil }
+    #endif
+
     /// Runs the sampling loop until the caller's task is cancelled. The page awaits this from its
     /// `.task`, so leaving the page or closing the panel ends the loop.
     func run(interval: Duration = .seconds(2)) async {
