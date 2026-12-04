@@ -166,13 +166,14 @@ struct PanelTrendChart: View {
         return 0...max(peak * 1.18, minimumMax)
     }
 
-    /// Always ends at the current bucket, even when the newest sample is older. A stopped sampler
-    /// must leave the recent part of the window visibly empty instead of looking live.
+    /// Always ends at the current bucket, rounded up so a large bucket cannot clip the newest
+    /// sample, even when the newest sample is older. A stopped sampler leaves the recent part of
+    /// the window visibly empty instead of looking live.
     static func xDomain(for series: [TrendSeries], range: PanelRange, now: Date) -> ClosedRange<Date> {
         // The series is deliberately ignored: samples never move the right edge away from now.
         _ = series
         let bucket = range.bucket > 0 ? range.bucket : 1
-        let end = Date(timeIntervalSince1970: floor(now.timeIntervalSince1970 / bucket) * bucket)
+        let end = Date(timeIntervalSince1970: ceil(now.timeIntervalSince1970 / bucket) * bucket)
         return end.addingTimeInterval(-range.seconds)...end
     }
 

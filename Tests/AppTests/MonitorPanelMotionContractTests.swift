@@ -13,16 +13,16 @@ import Testing
 @Suite("MonitorPanel motion contracts")
 @MainActor
 struct MonitorPanelMotionContractTests {
-    @Test func chartDomainStaysNearNowWhenSamplingStops() {
+    @Test func chartDomainRoundsUpSoALargeBucketKeepsTheNewestSample() {
         let now = Date(timeIntervalSince1970: 1_800_000_123.4)
         let lastSample = now.addingTimeInterval(-600)
-        let series = [TrendSeries(id: "cpu", name: "CPU", color: .blue,
+        let series = [TrendSeries(id: "power", name: "Power", color: .blue,
                                  points: [ChartPoint(date: lastSample, value: 1)])]
-        let domain = PanelTrendChart.xDomain(for: series, range: .live, now: now)
-        let distanceFromNow = now.timeIntervalSince(domain.upperBound)
-        #expect(distanceFromNow >= 0)
-        #expect(distanceFromNow <= PanelRange.live.bucket)
-        #expect(domain.upperBound.timeIntervalSince(domain.lowerBound) == PanelRange.live.seconds)
+        let domain = PanelTrendChart.xDomain(for: series, range: .day, now: now)
+        let distanceFromNow = abs(now.timeIntervalSince(domain.upperBound))
+        #expect(distanceFromNow <= PanelRange.day.bucket)
+        #expect(domain.contains(lastSample))
+        #expect(domain.upperBound.timeIntervalSince(domain.lowerBound) == PanelRange.day.seconds)
     }
 
     @Test func chartDomainDoesNotMoveWithinTheSameBucket() {
