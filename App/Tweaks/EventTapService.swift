@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Tweaks
 
 /// One session-level tap shared by every event-driven tweak.
 ///
