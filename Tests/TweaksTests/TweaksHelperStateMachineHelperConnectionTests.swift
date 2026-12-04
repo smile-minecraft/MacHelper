@@ -146,4 +146,17 @@ import Testing
         #expect(!staleTimeoutRetried)
         #expect(lifecycle.openGeneration == new)
     }
+
+    /// The same for a connection failure: the client reported it for the connection it was calling
+    /// on, and a repair or an update already opened another one. Clearing the cache unconditionally
+    /// would drop the connection in use and open a second one to the same daemon.
+    @Test func aConnectionFailureForAnOldGenerationIsIgnored() {
+        var lifecycle = Lifecycle()
+        let old = lifecycle.open()
+        lifecycle.drop()
+        let new = lifecycle.open()
+        let staleRetried = lifecycle.fail(.connection, generation: old)
+        #expect(!staleRetried)
+        #expect(lifecycle.openGeneration == new)
+    }
 }
