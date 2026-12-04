@@ -189,6 +189,15 @@ private struct AppDetail: View {
                         Text(app.path).font(.mhCaption2).foregroundStyle(Palette.textFaint).lineLimit(1).truncationMode(.middle)
                             .help(app.path)
                     }
+                    if let cask = model.homebrewCask, model.plan?.app.id == app.id {
+                        Label {
+                            Text("Will be removed with Homebrew (\(cask.token))")
+                        } icon: {
+                            Image(systemName: "shippingbox")
+                        }
+                        .font(.mhCaption)
+                        .foregroundStyle(Palette.textMuted)
+                    }
                 }
                 if let reason = app.protectedReason {
                     Label("Can’t uninstall: \(reason)", systemImage: "lock.fill").foregroundStyle(Palette.textMuted)
@@ -287,14 +296,60 @@ private struct AppDetail: View {
                             Text("\(Fmt.bytes(Int64(clamping: plan.selectedSize))) selected").monospacedDigit().foregroundStyle(Palette.text)
                             Button("Uninstall…") { confirm = true }
                                 .buttonStyle(.borderedProminent)
-                                .disabled(!app.canUninstall || app.isRunning || plan.selectedSize == 0)
+                                .disabled(!app.canUninstall || app.isRunning || model.isUninstalling || plan.selectedSize == 0)
                         }
                         .confirmationDialog("Uninstall \(app.name)?", isPresented: $confirm, titleVisibility: .visible) {
-                            Button("Move to Trash", role: .destructive) { Task { await model.uninstall() } }
+                            if model.homebrewCask != nil {
+                                Button("Remove with Homebrew", role: .destructive) { Task { await model.uninstall() } }
+                                    .disabled(model.isUninstalling)
+                            } else {
+                                Button("Move to Trash", role: .destructive) { Task { await model.uninstall() } }
+                                    .disabled(model.isUninstalling)
+                            }
                         } message: {
                             let systemCount = plan.systemItems.filter(model.systemSelection.contains).count
-                            Text("The \(plan.items.filter(\.selected).count) selected items (\(Fmt.bytes(Int64(clamping: plan.selectedSize)))) will be moved to the Trash, where you can get them back. App Store apps may ask for an administrator password.")
-                                + Text(systemCount > 0 ? "\n" + String(localized: "\(systemCount) system-level items are moved to the Trash by the Helper.") : "")
+                            let systemNote = systemCount > 0
+                                ? "\n" + String(localized: "\(systemCount) system-level items are moved to the Trash by the Helper.")
+                                : ""
+                            // confirmationDialog's message is Text, so both paths stay one concatenation.
+                            let body: Text = if let cask = model.homebrewCask {
+                                Text("Homebrew removes \(app.name) directly. The app does not go to the Trash, so you cannot get it back from there. The leftovers you checked are still moved to the Trash, where you can get them back.")
+                                    + Text(cask.stagedApps.count > 1
+                                           ? "\n" + String(localized: "This cask also installs \(cask.stagedApps.filter { $0 != (cask.artifactPath as NSString).lastPathComponent }.joined(separator: ", ")), which Homebrew removes at the same time.")
+                                           : "")
+                                    + Text("\n" + String(localized: "Homebrew will uninstall cask \(cask.token)."))
+                            } else {
+                                Text("The \(plan.items.filter(\.selected).count) selected items (\(Fmt.bytes(Int64(clamping: plan.selectedSize)))) will be moved to the Trash, where you can get them back. App Store apps may ask for an administrator password.")
+                            }
+                            body + Text(systemNote)
+                        }
+                        if let failure = model.homebrewFailure {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(Theme.orange)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    // The last line of brew's output carries the reason: show it whole, and
+                                    // let the person copy it instead of retyping it from a screenshot.
+                                    Text(failure)
+                                        .font(.mhCaption)
+                                        .foregroundStyle(Palette.text)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .textSelection(.enabled)
+                                    if let token = model.homebrewCask?.token {
+                                        Text("Homebrew can need an administrator for this cask. If it does, run this in Terminal: brew uninstall --cask \(token)")
+                                            .font(.mhCaption)
+                                            .foregroundStyle(Palette.textMuted)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .textSelection(.enabled)
+                                    }
+                                }
+                                Spacer(minLength: 8)
+                                Button("Remove without Homebrew") { Task { await model.removeWithoutHomebrew() } }
+                                    .disabled(!app.canUninstall || app.isRunning || model.isUninstalling || plan.selectedSize == 0)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 8)
+                            .background(Palette.inset, in: SurfaceShape(cornerRadius: Theme.cardRadius, style: .continuous))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
