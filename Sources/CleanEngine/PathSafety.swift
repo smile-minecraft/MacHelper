@@ -54,7 +54,7 @@ public struct PathSafety: Sendable {
 
     /// A copy that remembers parent symlink resolutions for the duration of one scan.
     /// Checks keep the same verdicts; only repeated `realpath`-like lookups are skipped.
-    public func withResolutionCache() -> PathSafety {
+    func withResolutionCache() -> PathSafety {
         var copy = self
         copy.resolutionCache = ParentResolutionCache()
         return copy
@@ -121,6 +121,8 @@ public struct PathSafety: Sendable {
         }
 
         let url = URL(fileURLWithPath: expanded).standardizedFileURL
+        // The root has no parent; joining its last component would produce "//".
+        if url.path == "/" { return normalizeAlias(resolved("/", cache: cache)) }
         let parentURL = url.deletingLastPathComponent()
         let parent = resolved(parentURL.path, cache: cache)
         // `resolvingSymlinksInPath` already normalized the parent; only the alias rewrite and the
@@ -141,7 +143,9 @@ public struct PathSafety: Sendable {
         // Glob output and rule paths are absolute and already free of dot components. Avoid the
         // URL round-trip for them; fall back to standardizing anything with a risky shape.
         if expanded.hasPrefix("/"), !expanded.contains("//"),
-           !expanded.contains("/./"), !expanded.contains("/../") {
+           !expanded.contains("/./"), !expanded.contains("/../"),
+           !expanded.hasSuffix("/."), !expanded.hasSuffix("/.."),
+           !expanded.hasSuffix("/./"), !expanded.hasSuffix("/../") {
             var p = expanded
             while p.count > 1 && p.hasSuffix("/") { p.removeLast() }
             return normalizeAlias(p)
