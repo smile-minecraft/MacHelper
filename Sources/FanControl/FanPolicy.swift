@@ -124,3 +124,23 @@ public struct FanAutoRule: Codable, Sendable, Hashable, Identifiable {
         rules.first { $0.matches(runningBundleIDs: runningBundleIDs, onBattery: onBattery) }
     }
 }
+
+/// Fixed-speed policies need a live app. Once the silence reaches the timeout, firmware takes over.
+public enum FanHeartbeatDecision {
+    public static func policy(afterSilence silence: TimeInterval, current: FanPolicy, timeout: TimeInterval) -> FanPolicy {
+        guard current.requiresHeartbeat, silence.isFinite, silence >= timeout else { return current }
+        return .automatic
+    }
+}
+
+/// When Fans is switched off, manual control has to go back to the firmware.
+public enum FanHandbackDecision {
+    public static func shouldSendAutomatic(cancelled: Bool, moduleEnabled: Bool, helperEnabled: Bool, policyIsAutomatic: Bool) -> Bool {
+        !cancelled && !moduleEnabled && helperEnabled && !policyIsAutomatic
+    }
+
+    /// The draft shows system control only after the Helper has accepted the hand-back.
+    public static func keepAutomaticDraft(sendSucceeded: Bool) -> Bool {
+        sendSucceeded
+    }
+}

@@ -36,12 +36,36 @@ public enum DeepCleanAuthorization {
     /// twist or a misleading prompt) must be replaced.
     static func isExpected(_ stored: [String: Any]) -> Bool {
         guard stored["class"] as? String == "rule", stored["k-of-n"] == nil else { return false }
+        // A right planted before the Helper's can keep the rule name and prompt but add a shared
+        // credential, a long timeout, root exemption, or a group. Those have to be rewritten.
+        if bool(stored["shared"]) == true { return false }
+        if bool(stored["allow-root"]) == true { return false }
+        if bool(stored["authenticate-user"]) == false { return false }
+        if stored["group"] != nil || stored["mechanisms"] != nil { return false }
+        if let timeout = seconds(stored["timeout"]), timeout > 30 { return false }
         let ruleMatches: Bool
         if let rule = stored["rule"] as? String { ruleMatches = rule == ruleName }
         else if let rules = stored["rule"] as? [String] { ruleMatches = rules == [ruleName] }
         else { ruleMatches = false }
         guard ruleMatches else { return false }
         return (stored["default-prompt"] as? [String: String]) == (definition["default-prompt"] as? [String: String])
+    }
+
+    private static func bool(_ value: Any?) -> Bool? {
+        switch value {
+        case let flag as Bool: return flag
+        case let number as NSNumber: return number.boolValue
+        default: return nil
+        }
+    }
+
+    private static func seconds(_ value: Any?) -> Double? {
+        switch value {
+        case let number as Int: return Double(number)
+        case let number as Double: return number
+        case let number as NSNumber: return number.doubleValue
+        default: return nil
+        }
     }
 
     // MARK: App side

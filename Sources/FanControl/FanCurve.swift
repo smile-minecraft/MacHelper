@@ -18,6 +18,20 @@ public struct FanCurve: Codable, Sendable, Hashable {
         self.points = points.sorted { $0.celsius < $1.celsius }
     }
 
+    private enum CodingKeys: String, CodingKey { case points }
+
+    /// Decoded policies are untrusted. Sorting here keeps the piecewise walk honest: synthesized
+    /// decoding would store the array as written, and an out-of-order curve reports the wrong speed.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(points: try container.decode([Point].self, forKey: .points))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(points, forKey: .points)
+    }
+
     /// Piecewise-linear interpolation; flat beyond the first and last points.
     public func fraction(at celsius: Double) -> Double {
         guard let first = points.first, let last = points.last else { return 0 }

@@ -146,11 +146,14 @@ final class FanControlEngine: @unchecked Sendable {
             }
         }
 
-        // Heartbeat guard.
-        if policy.requiresHeartbeat, now.timeIntervalSince(lastHeartbeat) > HelperTiming.heartbeatTimeout {
+        // Heartbeat guard. Silence of exactly the timeout already counts: the constant is the
+        // longest a fixed speed may stay up without the app.
+        let silenced = FanHeartbeatDecision.policy(
+            afterSilence: now.timeIntervalSince(lastHeartbeat), current: policy, timeout: HelperTiming.heartbeatTimeout)
+        if silenced != policy {
             lastError = "App heartbeat lost; fans returned to automatic"
             engineLog.notice("Heartbeat lost; reverting to automatic")
-            policy = .automatic
+            policy = silenced
             Self.savePolicy(policy)
         }
 

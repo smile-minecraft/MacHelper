@@ -25,3 +25,20 @@ public enum FanAutoSwitchDecision {
         return hasRuleContext || applied != nil
     }
 }
+
+/// The two facts the switcher keeps about a hand-applied policy versus the rule that is matching.
+public struct FanAutoSwitchMemory: Equatable, Sendable {
+    public var applied: FanPolicy?
+    public var activeRule: FanAutoRule?
+
+    public init(applied: FanPolicy? = nil, activeRule: FanAutoRule? = nil) {
+        self.applied = applied
+        self.activeRule = activeRule
+    }
+
+    /// The Helper just confirmed `policy`, whether or not a rule is matching. Remembering the old
+    /// rule policy here would hide that, and the next pass would not send the rule again.
+    public mutating func userApplied(_ policy: FanPolicy) {
+        applied = policy
+    }
+}

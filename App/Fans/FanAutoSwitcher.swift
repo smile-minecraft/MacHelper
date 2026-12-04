@@ -87,7 +87,12 @@ final class FanAutoSwitcher {
     /// The user applied a policy by hand: it becomes the base, and stays unless a rule matches.
     func userApplied(_ policy: FanPolicy) {
         Self.basePolicy = policy
-        applied = activeRule == nil ? policy : applied
+        var memory = FanAutoSwitchMemory(applied: applied, activeRule: activeRule)
+        memory.userApplied(policy)
+        applied = memory.applied
+        // A matching rule still wins. The memory now records what the Helper actually confirmed,
+        // so this pass sends the rule instead of assuming it is still in place.
+        if activeRule != nil { evaluate() }
     }
 
     static var onBattery: Bool {

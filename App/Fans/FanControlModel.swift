@@ -96,10 +96,17 @@ final class FanControlModel {
         do {
             let current = try await client.fanControlStatus()
             status = current
-            guard !Task.isCancelled, !moduleEnabled else { return }
-            if case .automatic = current.policy.mode { return }
-            mode = .automatic
-            await send(.automatic, recordsUserChoice: false)
+            let policyIsAutomatic: Bool
+            if case .automatic = current.policy.mode { policyIsAutomatic = true } else { policyIsAutomatic = false }
+            guard FanHandbackDecision.shouldSendAutomatic(
+                cancelled: Task.isCancelled, moduleEnabled: moduleEnabled,
+                helperEnabled: client.status == .enabled, policyIsAutomatic: policyIsAutomatic
+            ) else { return }
+            // Leave the draft alone until the Helper accepts. A failed send must not claim the
+            // fans are back on system control while the previous policy is still running.
+            if FanHandbackDecision.keepAutomaticDraft(sendSucceeded: await send(.automatic, recordsUserChoice: false)) {
+                mode = .automatic
+            }
         } catch {
             message = "\(error)"
         }
@@ -214,7 +221,8 @@ final class FanControlModel {
         await send(.automatic)
     }
 
-    private func send(_ policy: FanPolicy, recordsUserChoice: Bool = true) async {
+    @discardableResult
+    private func send(_ policy: FanPolicy, recordsUserChoice: Bool = true) async -> Bool {
         isApplying = true
         defer { isApplying = false }
         do {
@@ -222,8 +230,10 @@ final class FanControlModel {
             if recordsUserChoice { onUserApplied?(policy) }
             message = String(localized: "Applied")
             await refresh()
+            return true
         } catch {
             message = "\(error)"
+            return false
         }
     }
 }
