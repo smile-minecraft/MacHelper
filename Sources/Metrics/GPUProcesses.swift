@@ -30,7 +30,6 @@ public struct GPUProcessUsage: Sendable, Hashable, Codable, Identifiable {
 public final class GPUProcessSampler: @unchecked Sendable {
     private let lock = NSLock()
     private var last: (at: UInt64, times: [Int32: UInt64])?
-    private var names: [Int32: String] = [:]
 
     public init() {}
 
@@ -42,15 +41,12 @@ public final class GPUProcessSampler: @unchecked Sendable {
         defer { last = (now, times) }
         guard let last else { return [] }
         let usage = Self.usage(previous: last.times, current: times, elapsedNanos: now &- last.at)
-        // Names are cached per pid; the registry's creator name is cut to 16 characters.
-        names = names.filter { times[$0.key] != nil }
+        // One identity lookup per row: the path and name come from the process cache, so a
+        // round does not call proc_pidpath twice for every visible process.
         return usage.prefix(top).map { pid, share in
-            let name = names[pid] ?? {
-                let n = ProcessSampler.path(pid).map { ($0 as NSString).lastPathComponent } ?? creatorNames[pid] ?? "pid \(pid)"
-                names[pid] = n
-                return n
-            }()
-            return GPUProcessUsage(pid: pid, name: name, path: ProcessSampler.path(pid), gpu: share)
+            let identity = ProcessIdentityStore.shared.identity(pid: pid)
+            let name = identity.path != nil ? identity.name : (creatorNames[pid] ?? "pid \(pid)")
+            return GPUProcessUsage(pid: pid, name: name, path: identity.path, gpu: share)
         }
     }
 
@@ -84,6 +80,20 @@ public final class GPUProcessSampler: @unchecked Sendable {
         return entries.reduce(0) { $0 &+ ((($1["accumulatedGPUTime"] as? NSNumber)?.uint64Value) ?? 0) }
     }
 
+    /// `accumulatedGPUTime` summed over a client's `AppUsage` entries. The property arrives as a
+    /// CFArray of CFDictionaries; reading it through the toll-free NSArray/NSDictionary view avoids
+    /// the deep Swift-collection bridging the registry walk used to pay for every round.
+    private static func accumulatedTime(ofRegistryProperty value: CFTypeRef?) -> UInt64 {
+        guard let entries = value as? NSArray else { return 0 }
+        var total: UInt64 = 0
+        for case let entry as NSDictionary in entries {
+            if let number = entry["accumulatedGPUTime"] as? NSNumber {
+                total &+= number.uint64Value
+            }
+        }
+        return total
+    }
+
     /// pid → total GPU nanoseconds, plus the registry's (short) creator names.
     static func readRegistry() -> ([Int32: UInt64], [Int32: String]) {
         var times: [Int32: UInt64] = [:]
@@ -99,9 +109,9 @@ public final class GPUProcessSampler: @unchecked Sendable {
             defer { IOObjectRelease(children) }
             while case let client = IOIteratorNext(children), client != 0 {
                 defer { IOObjectRelease(client) }
-                guard let creator = property(client, "IOUserClientCreator") as? String,
-                      let (pid, name) = parseCreator(creator) else { continue }
-                let t = accumulatedTime(property(client, "AppUsage"))
+                guard let creatorRef = property(client, creatorKey) as? String,
+                      let (pid, name) = parseCreator(creatorRef) else { continue }
+                let t = accumulatedTime(ofRegistryProperty: property(client, appUsageKey))
                 times[pid, default: 0] &+= t
                 if names[pid] == nil, !name.isEmpty { names[pid] = name }
             }
@@ -109,7 +119,10 @@ public final class GPUProcessSampler: @unchecked Sendable {
         return (times, names)
     }
 
-    private static func property(_ entry: io_registry_entry_t, _ key: String) -> Any? {
-        IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+    nonisolated(unsafe) private static let creatorKey = "IOUserClientCreator" as CFString
+    nonisolated(unsafe) private static let appUsageKey = "AppUsage" as CFString
+
+    private static func property(_ entry: io_registry_entry_t, _ key: CFString) -> CFTypeRef? {
+        IORegistryEntryCreateCFProperty(entry, key, kCFAllocatorDefault, 0)?.takeRetainedValue()
     }
 }

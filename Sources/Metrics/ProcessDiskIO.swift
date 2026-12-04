@@ -63,6 +63,8 @@ struct ProcessDiskReading: Sendable, Hashable {
 public final class ProcessDiskIOSampler: @unchecked Sendable {
     private let lock = NSLock()
     private var previous: (readings: [Int32: ProcessDiskReading], time: Date)?
+    /// A recycled reading dictionary: one round's baseline becomes the next round's buffer.
+    private var spare: [Int32: ProcessDiskReading]?
     private let listPIDs: @Sendable () -> [Int32]?
     private let read: @Sendable (Int32) -> (read: UInt64, write: UInt64, start: UInt64, name: String)?
     private let resolvePath: @Sendable (Int32) -> String?
@@ -71,7 +73,7 @@ public final class ProcessDiskIOSampler: @unchecked Sendable {
     public init() {
         listPIDs = Self.allPIDs
         read = Self.read
-        resolvePath = { ProcessSampler.path($0) }
+        resolvePath = { ProcessIdentityStore.shared.identity(pid: $0).path }
         now = { Date() }
     }
 
@@ -88,12 +90,19 @@ public final class ProcessDiskIOSampler: @unchecked Sendable {
 
     /// Forgets the previous snapshot, so the next rates are not computed across a long pause.
     public func reset() {
-        lock.withLock { previous = nil }
+        lock.withLock {
+            previous = nil
+            spare = nil
+        }
     }
 
     public func sample() -> ProcessDiskIOSnapshot? {
         guard let pids = listPIDs() else { return nil }
-        var current: [Int32: ProcessDiskReading] = [:]
+        var current: [Int32: ProcessDiskReading] = lock.withLock {
+            defer { spare = nil }
+            return spare ?? [:]
+        }
+        current.removeAll(keepingCapacity: true)
         var hidden = 0
         for pid in pids where pid > 0 {
             guard let r = read(pid) else {
@@ -109,8 +118,12 @@ public final class ProcessDiskIOSampler: @unchecked Sendable {
             defer { previous = (current, time) }
             return previous
         }
-        return Self.snapshot(current: current, previous: prev, now: time,
-                             hiddenCount: hidden, resolvePath: resolvePath)
+        let snapshot = Self.snapshot(current: current, previous: prev, now: time,
+                                     hiddenCount: hidden, resolvePath: resolvePath)
+        if let prev {
+            lock.withLock { spare = prev.readings }
+        }
+        return snapshot
     }
 
     /// Groups processes by app and computes rates against the previous snapshot. A process that
@@ -142,11 +155,14 @@ public final class ProcessDiskIOSampler: @unchecked Sendable {
                 writeRate = reading.writeBytes >= old.writeBytes ? Double(reading.writeBytes - old.writeBytes) / dt : 0
             }
             let path = resolvePath(pid)
-            let appPath = path.flatMap(ProcessGrouping.outermostApp)
+            // The app name goes through FileManager; grouping(for:) memoizes it per path so a
+            // round does not ask the system again for every process.
+            let grouping = path.map(ProcessGrouping.grouping(for:)) ?? (appPath: nil, appName: nil)
+            let appPath = grouping.appPath
             let key = appPath ?? "\(reading.name).\(pid)"
-            var g = groups[key] ?? Group(name: appPath.map(ProcessGrouping.appName)
-                                            ?? path.map { ($0 as NSString).lastPathComponent } ?? reading.name,
-                                         path: path, appPath: appPath)
+            var g = groups[key] ?? Group(name: grouping.appName
+                                            ?? path.map(ProcessGrouping.lastPathComponent) ?? reading.name,
+                                          path: path, appPath: appPath)
             g.count += 1
             g.readRate += readRate
             g.writeRate += writeRate
@@ -181,14 +197,21 @@ public final class ProcessDiskIOSampler: @unchecked Sendable {
     }
 
     private static func read(_ pid: Int32) -> (read: UInt64, write: UInt64, start: UInt64, name: String)? {
-        var info = rusage_info_v4()
+        // RUSAGE_INFO_V2 is the smallest flavor that carries the disk-I/O counters; V4 costs
+        // several times more per pid for fields this sampler never reads.
+        var info = rusage_info_v2()
         let ok = withUnsafeMutablePointer(to: &info) { p in
-            p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+            p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V2, $0) }
         }
-        guard ok == 0 else { return nil }
+        guard ok == 0 else {
+            ProcessIdentityStore.shared.record(start: nil, for: pid)
+            return nil
+        }
         let readBytes = info.ri_diskio_bytesread
         let writeBytes = info.ri_diskio_byteswritten
-        let name = (readBytes > 0 || writeBytes > 0) ? ProcessSampler.name(pid) : ""
+        let name = (readBytes > 0 || writeBytes > 0)
+            ? ProcessIdentityStore.shared.identity(pid: pid, start: info.ri_proc_start_abstime).name
+            : ""
         return (readBytes, writeBytes, info.ri_proc_start_abstime, name)
     }
 }

@@ -46,6 +46,21 @@ public struct HistoryDiskUsage: Equatable, Sendable {
     }
 }
 
+/// The settings a management view reads together: retention and both collection switches.
+/// One read transaction covers all three, so the view cannot show a retention from one moment
+/// and a switch from another.
+public struct HistorySettings: Equatable, Sendable {
+    public var retention: HistoryRetention
+    public var processCollectionEnabled: Bool
+    public var seriesCollectionEnabled: Bool
+
+    public init(retention: HistoryRetention, processCollectionEnabled: Bool, seriesCollectionEnabled: Bool) {
+        self.retention = retention
+        self.processCollectionEnabled = processCollectionEnabled
+        self.seriesCollectionEnabled = seriesCollectionEnabled
+    }
+}
+
 /// Errors for read-only misuse.
 public enum HistoryStoreError: Error {
     case readOnly
@@ -98,11 +113,24 @@ public struct HistoryStore: Sendable {
     /// The retention currently stored in the database.
     public func retention() throws -> HistoryRetention {
         try pool.read { db in
-            let stored: String? = try String.fetchOne(db, sql: "SELECT value FROM history_setting WHERE key = 'retentionSeconds'")
-            guard let stored, let seconds = Double(stored) else { return .default }
-            let days = Int(seconds / 86_400)
-            return HistoryRetention(rawValue: days) ?? .default
+            try Self.storedRetention(db)
         }
+    }
+
+    /// Retention and both collection switches in one read.
+    public func settings() throws -> HistorySettings {
+        try pool.read { db in
+            HistorySettings(retention: try Self.storedRetention(db),
+                            processCollectionEnabled: try HistorySetting.processCollectionEnabled(db),
+                            seriesCollectionEnabled: try HistorySetting.seriesCollectionEnabled(db))
+        }
+    }
+
+    private static func storedRetention(_ db: Database) throws -> HistoryRetention {
+        let stored: String? = try String.fetchOne(db, sql: "SELECT value FROM history_setting WHERE key = 'retentionSeconds'")
+        guard let stored, let seconds = Double(stored) else { return .default }
+        let days = Int(seconds / 86_400)
+        return HistoryRetention(rawValue: days) ?? .default
     }
 
     /// Stores the retention that every process uses when it next prunes.

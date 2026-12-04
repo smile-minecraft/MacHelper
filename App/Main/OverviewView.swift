@@ -599,6 +599,12 @@ struct PixelButtonStyle: ButtonStyle {
         let configuration: Configuration
         let color: Color
         @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        /// The 3 pt block: the shadow peeks out below at rest, and the label drops into it when
+        /// pressed. With Reduce Motion neither moves — the press is then a colour-only state.
+        private var shadowOffset: CGFloat { reduceMotion || configuration.isPressed ? 0 : 3 }
+        private var labelOffset: CGFloat { reduceMotion ? 0 : (configuration.isPressed ? 3 : 0) }
 
         var body: some View {
             let shape = SurfaceShape(cornerRadius: 6)
@@ -606,9 +612,9 @@ struct PixelButtonStyle: ButtonStyle {
                 .foregroundStyle(color.isDarkForeground(in: colorScheme) ? Color.white : Color.black)
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(shape.fill(color))
-                .background(shape.fill(Color.black.opacity(0.35)).offset(y: configuration.isPressed ? 0 : 3))
-                .offset(y: configuration.isPressed ? 3 : 0)
-                .animation(.easeOut(duration: 0.06), value: configuration.isPressed)
+                .background(shape.fill(Color.black.opacity(0.35)).offset(y: shadowOffset))
+                .offset(y: labelOffset)
+                .animation(Motion.pixelPress, value: configuration.isPressed)
         }
     }
 }
@@ -770,20 +776,20 @@ struct HealthScoreRing: View {
                     .stroke(color, style: StrokeStyle(lineWidth: max(lineWidth - 2, 4), lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .shadow(color: color.opacity(0.28), radius: 2, y: 1)
-                    .animation(Motion.meter(0.6), value: fraction)
+                    .animation(animatesReadings ? Motion.meter(0.6) : nil, value: fraction)
             } else {
                 Circle().stroke(Palette.inset, lineWidth: lineWidth)
                 Circle()
                     .trim(from: 0, to: max(fraction, 0.001))
                     .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(Motion.meter(0.6), value: fraction)
+                    .animation(animatesReadings ? Motion.meter(0.6) : nil, value: fraction)
             }
             Text(verbatim: "\(score.value)")
                 .font(.display(size * 0.36, weight: .bold).monospacedDigit())
                 .foregroundStyle(Palette.text)
                 .contentTransition(animatesReadings && Motion.meter(0.3) != nil ? .numericText(value: Double(score.value)) : .identity)
-                .animation(Motion.meter(0.3), value: score.value)
+                .animation(animatesReadings ? Motion.meter(0.3) : nil, value: score.value)
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
@@ -803,6 +809,7 @@ struct HealthScoreBadge: View {
             VStack(spacing: 6) {
                 HealthScoreRing(score: score)
                 Text("Health score").font(.mhCaption).foregroundStyle(hovering ? Palette.text : Palette.textMuted)
+                    .animation(Motion.hover, value: hovering)
             }
         }
         .buttonStyle(.plain)

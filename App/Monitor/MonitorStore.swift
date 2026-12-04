@@ -134,6 +134,10 @@ final class LiveSeries {
         let cutoff = date.addingTimeInterval(-window)
         while let first = ring.first, first.date < cutoff { ring.removeFirst() }
     }
+
+    func suffix(_ maxCount: Int) -> [ChartPoint] { ring.suffix(maxCount) }
+
+    func maxValue() -> Double? { ring.maxValue() }
 }
 
 /// Fixed-capacity ring of chart points. Appending is O(1) and never shifts or copies
@@ -167,6 +171,26 @@ private struct ChartRingBuffer {
 
     var first: ChartPoint? { count > 0 ? storage[head] : nil }
 
+    /// The newest `maxCount` points in chronological order, read directly from the ring.
+    func suffix(_ maxCount: Int) -> [ChartPoint] {
+        guard count > 0, maxCount > 0 else { return [] }
+        let taken = min(maxCount, count)
+        return (0..<taken).compactMap { offset in
+            storage[(head + count - taken + offset) % storage.count]
+        }
+    }
+
+    /// The largest value in the ring, without materialising the ordered array.
+    func maxValue() -> Double? {
+        guard count > 0 else { return nil }
+        var maximum: Double?
+        for offset in 0..<count {
+            guard let point = storage[(head + offset) % storage.count] else { continue }
+            if maximum == nil || point.value > maximum! { maximum = point.value }
+        }
+        return maximum
+    }
+
     var ordered: [ChartPoint] {
         (0..<count).compactMap { storage[(head + $0) % storage.count] }
     }
@@ -179,6 +203,17 @@ struct LiveHistory {
     subscript(key: SeriesKey) -> [ChartPoint]? {
         guard let points = series[key]?.points, !points.isEmpty else { return nil }
         return points
+    }
+
+    /// The newest points without copying the whole ring through `subscript`.
+    func suffix(_ key: SeriesKey, maxCount: Int) -> [ChartPoint] {
+        guard maxCount > 0 else { return [] }
+        return series[key]?.suffix(maxCount) ?? []
+    }
+
+    /// The largest value in the series without materialising every point.
+    func maxValue(_ key: SeriesKey) -> Double? {
+        series[key]?.maxValue()
     }
 }
 
@@ -278,6 +313,16 @@ final class MonitorStore {
         processWatchers
     }
 
+    /// Test seam: feeds a process snapshot through the same stabilisation the live sampler uses.
+    func testing_stabilizeProcesses(_ snapshot: ProcessSnapshot) {
+        processes = stabilized(snapshot)
+    }
+
+    /// Test seam: feeds a GPU process list through the same stabilisation the live sampler uses.
+    func testing_stabilizeGPUProcesses(_ list: [GPUProcessUsage]) {
+        gpuProcesses = stabilizedGPU(list)
+    }
+
     private init(settings: MonitorSettingsStore, modules: Set<MonitorModule>, history: MetricsHistory?) {
         self.settings = settings
         sources = nil
@@ -363,7 +408,11 @@ final class MonitorStore {
         func rank(_ items: [ProcessUsage], previous: [ProcessUsage]?, value: (ProcessUsage) -> Double, margin: Double) -> [ProcessUsage] {
             let incumbents = Set(previous?.map(\.pid) ?? [])
             func score(_ p: ProcessUsage) -> Double { incumbents.contains(p.pid) ? value(p) * 1.25 + margin : value(p) }
-            let position = Dictionary(uniqueKeysWithValues: (previous ?? []).enumerated().map { ($1.pid, $0) })
+            // A sampler can report the same pid twice (a process that ends between two reads).
+            // The first position wins, so a duplicate never traps the dictionary and never moves
+            // a row that was already on screen.
+            let position = Dictionary((previous ?? []).enumerated().map { ($1.pid, $0) },
+                                      uniquingKeysWith: { first, _ in first })
             return Array(items.sorted { a, b in
                 let sa = score(a), sb = score(b)
                 if abs(sa - sb) < margin, let pa = position[a.pid], let pb = position[b.pid] { return pa < pb }
@@ -385,7 +434,8 @@ final class MonitorStore {
     /// order is kept only between rows less than one percentage point apart, so a clearly busier
     /// process always moves up.
     private func stabilizedGPU(_ new: [GPUProcessUsage]) -> [GPUProcessUsage] {
-        let position = Dictionary(uniqueKeysWithValues: (gpuProcesses ?? []).enumerated().map { ($1.pid, $0) })
+        let position = Dictionary((gpuProcesses ?? []).enumerated().map { ($1.pid, $0) },
+                                  uniquingKeysWith: { first, _ in first })
         return Array(new.filter { $0.gpu >= 0.005 }.sorted { a, b in
             if abs(a.gpu - b.gpu) < 0.01, let pa = position[a.pid], let pb = position[b.pid] { return pa < pb }
             return a.gpu > b.gpu

@@ -7,8 +7,9 @@ struct Duplicates: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Find files with identical content (read-only).",
         discussion: """
-        Compares size, then the first/last 64 KB, then a full SHA-256. Hard links are one file; APFS clones \
-        share storage and are marked, since deleting one of them frees almost nothing.
+        Compares size, then the opening 4 KB, then the first and last 64 KB, then a full SHA-256, which \
+        alone decides a group. Hard links are one file; APFS clones share storage and are marked, since \
+        deleting one of them frees almost nothing.
         """
     )
 

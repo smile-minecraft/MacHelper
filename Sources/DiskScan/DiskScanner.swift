@@ -274,7 +274,25 @@ public final class DiskScanner: @unchecked Sendable {
                     shared.append(SharedFile(kind: .hardLink, key: UInt64(UInt32(bitPattern: e.devID)) << 40 ^ e.fileID,
                                              full: alloc, unshared: 0, node: keep))
                 } else if e.cloneRefCount > 1, e.cloneID != 0 {
-                    shared.append(SharedFile(kind: .clone, key: e.cloneID, full: alloc, unshared: e.privateSize, node: keep))
+                    // The private size is not in the directory listing (asking for it there
+                    // doubles the listing cost), so read it for the files that share blocks.
+                    var privateSize: UInt64 = 0
+                    var cloneID: UInt64 = 0
+                    var cloneRefCount: UInt32 = 0
+                    var status: Int32 = -1
+                    // A signal can interrupt the query too; that is worth one more try.
+                    for attempt in 0..<2 {
+                        status = withUnsafeBytes(of: e.name) { raw in
+                            mh_read_clone_info(fd, raw.baseAddress!.assumingMemoryBound(to: CChar.self),
+                                               &privateSize, &cloneID, &cloneRefCount)
+                        }
+                        if status == 0 || errno != EINTR || attempt == 1 { break }
+                    }
+                    // Without the private size the file still shares blocks, so counting all of
+                    // its allocation is the safe answer: never report less than is really used.
+                    let unshared = status == 0 ? min(privateSize, alloc) : alloc
+                    shared.append(SharedFile(kind: .clone, key: e.cloneID, full: alloc,
+                                             unshared: unshared, node: keep))
                 } else {
                     record(alloc, keep: keep, in: node)
                     bytes += alloc
