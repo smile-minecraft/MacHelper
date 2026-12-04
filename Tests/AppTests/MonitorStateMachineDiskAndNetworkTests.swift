@@ -176,7 +176,7 @@ struct MonitorStateMachineDiskAndNetworkTests {
         second.stop()
     }
 
-    @Test func aReadFailureDoesNotClaimOffline() async throws {
+    @Test func aReadFailureMarksOffline() async throws {
         let failed = NetworkDetailsSnapshot(capturedAt: now,
                                            interfaces: .unavailable(.readFailed),
                                            systemPrimaryIPv4: .none,
@@ -184,7 +184,7 @@ struct MonitorStateMachineDiskAndNetworkTests {
         let model = networkModel(details: failed)
         model.start()
         try await waitUntil { model.details != nil }
-        // `.none` for both families is what "offline" means; an unreadable interface list does not
+        // `.none` for both families is what "offline" means; the unreadable interface list does not
         // change the answer, and the model never invents a different one.
         #expect(model.isOffline)
         model.stop()
@@ -219,34 +219,5 @@ private final class MonitorStateMachineSampler: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return volumes
-    }
-}
-
-private enum MonitorStateMachineHarness {
-    struct SplitMix64: RandomNumberGenerator {
-        var state: UInt64
-        mutating func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
-    }
-
-    static func iterations(_ fallback: Int) -> Int {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_ITERATIONS"],
-           let value = Int(raw), value > 0 {
-            return value
-        }
-        return fallback
-    }
-
-    static func rootSeed() -> UInt64 {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_SEED"],
-           let value = UInt64(raw) {
-            return value
-        }
-        return 0x4D4F4E5354415445
     }
 }

@@ -15,7 +15,6 @@ struct MonitorStateMachineMonitorStoreTests {
         let duplicate = ProcessUsage(pid: 42, name: "first", path: nil, cpu: 0.5, memoryBytes: 100)
         let alsoSame = ProcessUsage(pid: 42, name: "second", path: nil, cpu: 0.4, memoryBytes: 90)
         let other = ProcessUsage(pid: 7, name: "other", path: nil, cpu: 0.9, memoryBytes: 900)
-        print("MONITOR_STATE_MACHINE duplicate-pid sequence [42, 42, 7]")
 
         // The sampler can report the same pid twice when a process ends between two reads. The
         // previous-list index lookup keys by pid, so the second pass over a duplicated list is
@@ -34,7 +33,6 @@ struct MonitorStateMachineMonitorStoreTests {
 
     @Test func duplicatePidsDoNotTrapTheGPUStabiliser() {
         let store = MonitorStore.makeForTests()
-        print("MONITOR_STATE_MACHINE duplicate-gpu sequence [42, 42]")
         store.testing_stabilizeGPUProcesses([
             GPUProcessUsage(pid: 42, name: "first", path: nil, gpu: 0.5),
             GPUProcessUsage(pid: 42, name: "second", path: nil, gpu: 0.3),
@@ -152,34 +150,5 @@ struct MonitorStateMachineMonitorStoreTests {
                 }
             }
         }
-    }
-}
-
-private enum MonitorStateMachineHarness {
-    struct SplitMix64: RandomNumberGenerator {
-        var state: UInt64
-        mutating func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
-    }
-
-    static func iterations(_ fallback: Int) -> Int {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_ITERATIONS"],
-           let value = Int(raw), value > 0 {
-            return value
-        }
-        return fallback
-    }
-
-    static func rootSeed() -> UInt64 {
-        if let raw = ProcessInfo.processInfo.environment["MONITOR_STATE_MACHINE_SEED"],
-           let value = UInt64(raw) {
-            return value
-        }
-        return 0x4D4F4E5354415445
     }
 }
