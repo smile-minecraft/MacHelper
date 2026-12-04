@@ -81,6 +81,7 @@ public enum DuplicateFinder {
         // Every path is examined even after a cancel, as before: a half-examined path list could pair
         // a file with a twin that was never looked at, and a cancelled search must never invent
         // groups. Nothing is read from the files themselves here.
+        DuplicateSearchHook.run(.probe)
         let probes = try read(Array(uniquePaths.indices), bufferBytes: 0, isCancelled: { false }) { index, _ in
             probe(uniquePaths[index], minSize: minSize)
         }
@@ -158,6 +159,7 @@ public enum DuplicateFinder {
                                _ indices: [Int], isCancelled: @escaping @Sendable () -> Bool)
         throws -> (survivors: [Int], unreadable: Int) {
         guard !indices.isEmpty else { return ([], 0) }
+        DuplicateSearchHook.run(sampling.stage)
         let reads = try read(indices, bufferBytes: sampling.bufferBytes, isCancelled: isCancelled) { index, buffer in
             fingerprint(of: candidates[index], sampling: sampling, buffer: buffer)
         }
@@ -172,6 +174,7 @@ public enum DuplicateFinder {
                                 isCancelled: @escaping @Sendable () -> Bool)
         throws -> (digests: [Int: String], unreadable: Int) {
         guard !indices.isEmpty else { return ([:], 0) }
+        DuplicateSearchHook.run(.digest)
         let reads = try read(indices, bufferBytes: hashBytes, isCancelled: isCancelled) { index, buffer in
             fullDigest(of: candidates[index].path, buffer: buffer, isCancelled: isCancelled)
         }
@@ -181,6 +184,7 @@ public enum DuplicateFinder {
     /// Fingerprint of the sampled bytes, or nil when the file cannot be read.
     private static func fingerprint(of candidate: DuplicateCandidate, sampling: Sampling,
                                     buffer: UnsafeMutableRawBufferPointer) -> UInt64? {
+        DuplicateSearchHook.run(sampling.stage, path: candidate.path)
         let fd = open(candidate.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
@@ -228,6 +232,7 @@ public enum DuplicateFinder {
     /// Full SHA-256, or nil when the file cannot be read or the search was cancelled.
     private static func fullDigest(of path: String, buffer: UnsafeMutableRawBufferPointer,
                                    isCancelled: @Sendable () -> Bool) -> String? {
+        DuplicateSearchHook.run(.digest, path: path)
         let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
@@ -371,6 +376,13 @@ private enum Sampling {
         case .edges: 64 << 10
         }
     }
+
+    var stage: DuplicateSearchHook.Stage {
+        switch self {
+        case .prefix: .prefix
+        case .edges: .edges
+        }
+    }
 }
 
 /// 64-bit content fingerprint for the cheap stages. It is a filter, never the decision: two files
@@ -412,6 +424,25 @@ private struct ContentFingerprint {
         x = x &* 0x94D0_49BB_1331_11EB
         x ^= x >> 31
         return x
+    }
+}
+
+/// Test seam. A search reads every file several times, in widening stages, so a test that wants to
+/// see which stage a cancelled search still starts — or what happens to a file that changes between
+/// two of them — needs a point inside the search to look. The reading threads announce a stage right
+/// before it starts and a file right before it is read; production never installs a hook.
+enum DuplicateSearchHook {
+    enum Stage: String, Sendable { case probe, prefix, edges, digest }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var hook: (@Sendable (Stage, String) -> Void)?
+
+    static func install(_ new: (@Sendable (Stage, String) -> Void)?) { lock.withLock { hook = new } }
+
+    /// `path` is empty for a stage announcement.
+    static func run(_ stage: Stage, path: String = "") {
+        let installed = lock.withLock { hook }
+        installed?(stage, path)
     }
 }
 
