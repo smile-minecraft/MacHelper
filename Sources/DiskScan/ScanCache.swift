@@ -200,7 +200,7 @@ public struct ScanResultSnapshot: Codable, Sendable {
     /// The tree as flat parallel arrays (see `FlatScanTree`).
     /// A snapshot with tens of thousands of nodes writes each field once instead of repeating ten
     /// keys per node, and reads one array at a time instead of opening a container per node;
-    /// measured on a 43,567-file tree that is ~3x cheaper to encode and ~1.5x cheaper to decode.
+    /// measured on a 43,567-file tree that is ~4x cheaper to encode and ~1.6x cheaper to decode.
     fileprivate let tree: FlatScanTree
 
     /// Captures `result`'s tree and scan metadata. Pure mapping with no I/O.
