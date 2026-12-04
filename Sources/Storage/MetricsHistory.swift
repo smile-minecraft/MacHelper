@@ -234,7 +234,41 @@ public final class MetricsHistory: Sendable {
                 }
             }
         }
+        m.registerMigration("v9") { db in
+            // The sensor charts ask for a few named series in a time window; without this index
+            // SQLite walks the whole table in time order and filters out the other series.
+            // `availableSeries` also becomes an index-only scan grouped by series.
+            try db.create(index: "series_sample_series_time", on: "series_sample",
+                          expressions: [Column("series"), Column("time")])
+        }
         return m
+    }
+
+    /// Executes one multi-row statement for `rows`, splitting it so a statement never binds more
+    /// parameters than SQLite's portable floor of 999. A minute with dozens of series and a
+    /// process snapshot with twenty names then commit as one statement each instead of one
+    /// statement per row.
+    private func executeBatched(_ db: Database, statementPrefix: String,
+                                conflictSuffix: String = "", parameterCount: Int,
+                                rows: [[any DatabaseValueConvertible]]) throws {
+        guard !rows.isEmpty else { return }
+        let pattern = "(" + Array(repeating: "?", count: parameterCount).joined(separator: ", ") + ")"
+        let batchSize = max(1, 900 / parameterCount)
+        var start = 0
+        while start < rows.count {
+            let end = min(start + batchSize, rows.count)
+            let chunk = rows[start..<end]
+            var arguments: [any DatabaseValueConvertible] = []
+            arguments.reserveCapacity(chunk.count * parameterCount)
+            for row in chunk {
+                arguments.append(contentsOf: row)
+            }
+            try db.execute(sql: statementPrefix + " VALUES "
+                           + Array(repeating: pattern, count: chunk.count).joined(separator: ", ")
+                           + conflictSuffix,
+                           arguments: StatementArguments(arguments))
+            start = end
+        }
     }
 
     /// Merge-by-column write for minute samples shared by the app and the background
@@ -255,31 +289,65 @@ public final class MetricsHistory: Sendable {
             let wasCleared = try HistorySetting.wasCleared(minute.time, kind: .minuteSamples, db)
             if !wasCleared {
                 try db.execute(sql: "INSERT OR IGNORE INTO sample (time) VALUES (?)", arguments: [minute.time])
+                // One read for the row and one for every accumulator of this minute replaces a
+                // select per column. The row is guaranteed to exist after the insert above.
+                let sampleRow = try Row.fetchOne(
+                    db,
+                    sql: "SELECT \(MetricSample.metricColumns.joined(separator: ", ")) FROM sample WHERE time = ?",
+                    arguments: [minute.time])
+                func hasLegacyValue(_ column: String) -> Bool {
+                    guard let sampleRow else { return false }
+                    let value: Double? = sampleRow[column]
+                    return value != nil
+                }
+                let accumulatorRows = try Row.fetchAll(
+                    db,
+                    sql: "SELECT column, total_sum, total_count FROM sample_accumulator WHERE time = ?",
+                    arguments: [minute.time])
+                var accumulators: [String: (sum: Double, count: Int64)] = [:]
+                accumulators.reserveCapacity(accumulatorRows.count)
+                for row in accumulatorRows {
+                    let column: String = row["column"]
+                    let sum: Double = row["total_sum"]
+                    let count: Int64 = row["total_count"]
+                    accumulators[column] = (sum, count)
+                }
+
+                var changedValues: [(column: String, value: Double)] = []
+                var accumulatorUpserts: [[any DatabaseValueConvertible]] = []
                 for column in MetricSample.metricColumns {
                     guard let totals = minute.totals[column], totals.count > 0 else { continue }
-                    let accumulator = try Row.fetchOne(
-                        db, sql: "SELECT total_sum, total_count FROM sample_accumulator WHERE time = ? AND column = ?",
-                        arguments: [minute.time, column])
-                    if let accumulator {
-                        let existingSum: Double = accumulator["total_sum"]
-                        let existingCount: Int64 = accumulator["total_count"]
-                        let mergedSum = existingSum + totals.sum
-                        let mergedCount = existingCount + Int64(totals.count)
-                        try db.execute(sql: "UPDATE sample_accumulator SET total_sum = ?, total_count = ? WHERE time = ? AND column = ?",
-                                       arguments: [mergedSum, mergedCount, minute.time, column])
-                        try db.execute(sql: "UPDATE sample SET \(column) = ? WHERE time = ?",
-                                       arguments: [mergedSum / Double(mergedCount), minute.time])
-                    } else {
+                    if let existing = accumulators[column] {
+                        // Add the new observations to the running totals and derive the average
+                        // from the merged totals, never from averaging averages.
+                        let mergedSum = existing.sum + totals.sum
+                        let mergedCount = existing.count + Int64(totals.count)
+                        changedValues.append((column, mergedSum / Double(mergedCount)))
+                        accumulatorUpserts.append([minute.time, column, totals.sum, Int64(totals.count)])
+                    } else if !hasLegacyValue(column) {
                         // A v1 row has an average but no sample count: keep the legacy value.
-                        let legacy: Double? = try Double.fetchOne(db, sql: "SELECT \(column) FROM sample WHERE time = ?",
-                                                                  arguments: [minute.time])
-                        if legacy == nil {
-                            try db.execute(sql: "INSERT INTO sample_accumulator (time, column, total_sum, total_count) VALUES (?, ?, ?, ?)",
-                                           arguments: [minute.time, column, totals.sum, totals.count])
-                            try db.execute(sql: "UPDATE sample SET \(column) = ? WHERE time = ?",
-                                           arguments: [totals.sum / Double(totals.count), minute.time])
-                        }
+                        changedValues.append((column, totals.average))
+                        accumulatorUpserts.append([minute.time, column, totals.sum, Int64(totals.count)])
                     }
+                }
+
+                try executeBatched(
+                    db,
+                    statementPrefix: "INSERT INTO sample_accumulator (time, column, total_sum, total_count)",
+                    conflictSuffix: """
+                         ON CONFLICT(time, column) DO UPDATE SET
+                             total_sum = sample_accumulator.total_sum + excluded.total_sum,
+                             total_count = sample_accumulator.total_count + excluded.total_count
+                        """,
+                    parameterCount: 4,
+                    rows: accumulatorUpserts)
+
+                if !changedValues.isEmpty {
+                    let sets = changedValues.map { "\($0.column) = ?" }.joined(separator: ", ")
+                    var arguments: [any DatabaseValueConvertible] = changedValues.map(\.value)
+                    arguments.append(minute.time)
+                    try db.execute(sql: "UPDATE sample SET \(sets) WHERE time = ?",
+                                   arguments: StatementArguments(arguments))
                 }
             }
             try db.execute(sql: "DELETE FROM sample WHERE time < ?", arguments: [cutoff])
@@ -325,18 +393,24 @@ public final class MetricsHistory: Sendable {
             guard enabled else { return }
             let wasCleared = try HistorySetting.wasCleared(minute.time, kind: .processSamples, db)
             if !wasCleared {
+                var rows: [[any DatabaseValueConvertible]] = []
+                rows.reserveCapacity(minute.processes.count)
                 for (name, totals) in minute.processes {
-                    try db.execute(sql: """
-                        INSERT INTO process_sample (time, name, cpu_sum, cpu_count, memory_sum, memory_count)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        ON CONFLICT(time, name) DO UPDATE SET
-                            cpu_sum = cpu_sum + excluded.cpu_sum,
-                            cpu_count = cpu_count + excluded.cpu_count,
-                            memory_sum = memory_sum + excluded.memory_sum,
-                            memory_count = memory_count + excluded.memory_count
-                        """, arguments: [minute.time, name, totals.cpu.sum, totals.cpu.count,
-                                        totals.memoryBytes.sum, totals.memoryBytes.count])
+                    rows.append([minute.time, name, totals.cpu.sum, totals.cpu.count,
+                                 totals.memoryBytes.sum, totals.memoryBytes.count])
                 }
+                try executeBatched(
+                    db,
+                    statementPrefix: "INSERT INTO process_sample (time, name, cpu_sum, cpu_count, memory_sum, memory_count)",
+                    conflictSuffix: """
+                         ON CONFLICT(time, name) DO UPDATE SET
+                             cpu_sum = process_sample.cpu_sum + excluded.cpu_sum,
+                             cpu_count = process_sample.cpu_count + excluded.cpu_count,
+                             memory_sum = process_sample.memory_sum + excluded.memory_sum,
+                             memory_count = process_sample.memory_count + excluded.memory_count
+                        """,
+                    parameterCount: 6,
+                    rows: rows)
                 try db.execute(sql: """
                     INSERT INTO process_sample_minute (time, hidden_count) VALUES (?, ?)
                     ON CONFLICT(time) DO UPDATE SET hidden_count = MAX(hidden_count, excluded.hidden_count)
@@ -353,28 +427,28 @@ public final class MetricsHistory: Sendable {
 
     public func processUsage(since: Date, until: Date = Date(), top: Int = 10) throws -> ProcessUsageHistory {
         try db.read { db in
+            // Grouping in SQL keeps the per-minute rows out of Swift: a month of rankings is
+            // hundreds of thousands of rows but only a few hundred names. The average is still
+            // taken over each minute's own average, exactly as the in-memory loop did.
             let rows = try Row.fetchAll(db, sql: """
-                SELECT name, cpu_sum, cpu_count, memory_sum, memory_count
+                SELECT name,
+                       AVG(CASE WHEN cpu_count > 0 THEN cpu_sum / cpu_count ELSE 0 END) AS average_cpu,
+                       AVG(CASE WHEN memory_count > 0 THEN memory_sum / memory_count ELSE 0 END) AS average_memory,
+                       COUNT(*) AS minute_count
                 FROM process_sample WHERE time >= ? AND time < ?
+                GROUP BY name
                 """, arguments: [since, until])
-            var minutesByName: [String: [(Double, Double)]] = [:]
-            for row in rows {
-                let name: String = row["name"]
-                let cpuSum: Double = row["cpu_sum"]
-                let cpuCount: Int64 = row["cpu_count"]
-                let memorySum: Double = row["memory_sum"]
-                let memoryCount: Int64 = row["memory_count"]
-                let cpuAverage = cpuCount > 0 ? cpuSum / Double(cpuCount) : 0
-                let memoryAverage = memoryCount > 0 ? memorySum / Double(memoryCount) : 0
-                minutesByName[name, default: []].append((cpuAverage, memoryAverage))
-            }
             var cpuRanks: [ProcessUsageRank] = []
             var memoryRanks: [ProcessUsageRank] = []
-            for (name, minutes) in minutesByName {
-                let averageCPU = minutes.map(\.0).reduce(0, +) / Double(minutes.count)
-                let averageMemory = minutes.map(\.1).reduce(0, +) / Double(minutes.count)
+            cpuRanks.reserveCapacity(rows.count)
+            memoryRanks.reserveCapacity(rows.count)
+            for row in rows {
+                let name: String = row["name"]
+                let averageCPU: Double = row["average_cpu"]
+                let averageMemory: Double = row["average_memory"]
+                let minuteCount: Int = row["minute_count"]
                 let rank = ProcessUsageRank(name: name, averageCPU: averageCPU,
-                                           averageMemoryBytes: averageMemory, minuteCount: minutes.count)
+                                            averageMemoryBytes: averageMemory, minuteCount: minuteCount)
                 cpuRanks.append(rank)
                 memoryRanks.append(rank)
             }
@@ -414,16 +488,24 @@ public final class MetricsHistory: Sendable {
             guard enabled else { return }
             let wasCleared = try HistorySetting.wasCleared(minute.time, kind: .seriesSamples, db)
             if !wasCleared {
-                for (series, totals) in minute.totals {
-                    guard totals.count > 0 else { continue }
-                    try db.execute(sql: """
-                        INSERT INTO series_sample (time, series, value_sum, value_count)
-                        VALUES (?, ?, ?, ?)
-                        ON CONFLICT(time, series) DO UPDATE SET
-                            value_sum = value_sum + excluded.value_sum,
-                            value_count = value_count + excluded.value_count
-                        """, arguments: [minute.time, series, totals.sum, totals.count])
+                // One statement per minute instead of one per sensor: a machine can report
+                // dozens of sensors, and each statement would otherwise pay its own bind and
+                // step cost inside the same transaction.
+                var rows: [[any DatabaseValueConvertible]] = []
+                rows.reserveCapacity(minute.totals.count)
+                for (series, totals) in minute.totals where totals.count > 0 {
+                    rows.append([minute.time, series, totals.sum, totals.count])
                 }
+                try executeBatched(
+                    db,
+                    statementPrefix: "INSERT INTO series_sample (time, series, value_sum, value_count)",
+                    conflictSuffix: """
+                         ON CONFLICT(time, series) DO UPDATE SET
+                             value_sum = series_sample.value_sum + excluded.value_sum,
+                             value_count = series_sample.value_count + excluded.value_count
+                        """,
+                    parameterCount: 4,
+                    rows: rows)
             }
 
             try db.execute(sql: "DELETE FROM series_sample WHERE time < ?", arguments: [cutoff])

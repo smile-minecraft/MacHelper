@@ -35,6 +35,11 @@ struct DiskCapacityHistorySeries: Equatable, Sendable {
     /// Points for `volumeID` inside `windowStart...windowEnd`, oldest first.
     let points: [VolumeCapacityPoint]
     let segments: [Segment]
+    /// Extrema of `points`, computed once with the filter. The chart body asks for them
+    /// repeatedly (header, domain, and every area mark), so they must not walk the points
+    /// again per access.
+    let lowestFree: Double?
+    let highestFree: Double?
 
     init(points: [VolumeCapacityPoint],
          volumeID: String,
@@ -49,14 +54,14 @@ struct DiskCapacityHistorySeries: Equatable, Sendable {
         self.windowStart = start
         self.windowEnd = now
         self.points = filtered
+        self.lowestFree = filtered.map(\.free).min()
+        self.highestFree = filtered.map(\.free).max()
         self.segments = HistorySegments.split(filtered, time: \.time, maxGap: maxGap)
             .enumerated()
             .map { Segment(id: $0.offset, points: $0.element) }
     }
 
     var latest: VolumeCapacityPoint? { points.last }
-    var lowestFree: Double? { points.map(\.free).min() }
-    var highestFree: Double? { points.map(\.free).max() }
 
     var state: State {
         if points.isEmpty { return .empty }
@@ -178,16 +183,17 @@ struct DiskCapacityHistoryChart: View {
                                                now: now,
                                                window: window,
                                                maxGap: maxGap)
+        let domain = series.freeDomain
         VStack(alignment: .leading, spacing: 8) {
             header(series)
             switch series.state {
             case .empty:
                 emptyState
             case .single:
-                chart(series)
+                chart(series, domain: domain)
                 singleReadingNote
             case .series:
-                chart(series)
+                chart(series, domain: domain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,7 +219,7 @@ struct DiskCapacityHistoryChart: View {
         }
     }
 
-    private func chart(_ series: DiskCapacityHistorySeries) -> some View {
+    private func chart(_ series: DiskCapacityHistorySeries, domain: ClosedRange<Double>?) -> some View {
         Chart {
             ForEach(series.segments) { segment in
                 if segment.points.count == 1, let point = segment.points.first {
@@ -226,7 +232,7 @@ struct DiskCapacityHistoryChart: View {
                 } else {
                     ForEach(segment.points, id: \.time) { point in
                         AreaMark(x: .value("Time", point.time),
-                                 yStart: .value("Base", series.freeDomain?.lowerBound ?? 0),
+                                 yStart: .value("Base", domain?.lowerBound ?? 0),
                                  yEnd: .value("Free space", point.free),
                                  series: .value("Segment", segment.id))
                             .foregroundStyle(LinearGradient(
@@ -248,7 +254,7 @@ struct DiskCapacityHistoryChart: View {
         // window and the axis values stay unchanged.
         .chartXScale(domain: series.windowStart...series.windowEnd,
                      range: .plotDimension(padding: 10))
-        .chartYScale(domain: series.freeDomain ?? 0...1)
+        .chartYScale(domain: domain ?? 0...1)
         .chartXAxis {
             AxisMarks(values: .stride(by: .day, count: 2)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Palette.chartGridLine)
