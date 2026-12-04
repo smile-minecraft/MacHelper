@@ -213,6 +213,14 @@ public enum HomebrewUpdates {
                  dependency: brew.map(BrewDependency.installed) ?? .missing)
     }
 
+    /// The line the text list prints under its rows. The list reads the catalog Homebrew already
+    /// has on disk, so without `--refresh` it can be older than the newest cask definitions. JSON
+    /// output keeps a fixed shape and gets no line.
+    public static func catalogHint(refresh: Bool, json: Bool) -> String? {
+        guard !refresh, !json else { return nil }
+        return "The catalog on disk may be old; add --refresh to fetch the newest one."
+    }
+
     /// The same decision with the Homebrew dependency named explicitly. `.missing` is rejected
     /// before anything can run: tests cover the not-installed path here without a fallback that
     /// could execute the machine's Homebrew.

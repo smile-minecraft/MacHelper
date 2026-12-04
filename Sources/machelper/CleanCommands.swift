@@ -347,6 +347,10 @@ struct Updates: ParsableCommand {
                     Output.line("\(Output.pad(c.token, 28)) \(Output.pad(c.installedVersion, 14)) → \(Output.pad(c.currentVersion, 14))\(notes.isEmpty ? "" : " (" + notes.joined(separator: ", ") + ")")")
                 }
                 if casks.isEmpty { Output.line("All Homebrew apps are up to date.") }
+                // The list read the catalog already on disk, so name how to get a fresher one.
+                if let hint = HomebrewUpdates.catalogHint(refresh: refresh, json: output.json) {
+                    Output.line(hint)
+                }
             }
         }
     }
