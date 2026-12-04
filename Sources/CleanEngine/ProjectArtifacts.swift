@@ -79,18 +79,21 @@ public struct ArtifactScanner: Sendable {
     /// - Parameter safety: defaults to `PathSafety.forArtifacts(roots:)`; injectable for tests.
     public func scan(roots: [String], safety: PathSafety? = nil) -> ArtifactScanResult {
         let roots = roots.map { PathSafety.normalize(expandTilde($0)) }
-        let safety = safety ?? PathSafety.forArtifacts(roots: roots)
+        let safety = (safety ?? PathSafety.forArtifacts(roots: roots)).withResolutionCache()
         // Never descend into dependency trees; other artifact names (build, vendor, bin…) are only
         // skipped where they were actually identified as a project's artifact.
         let neverDescend: Set<String> = ["node_modules"]
         var found: [(path: String, project: String, detector: String)] = []
         var skipped: [ArtifactSkip] = []
         var seen = Set<String>()
+        let git = ProjectGitIndex()
 
         // Breadth-first walk; artifact directories and hidden directories are never descended.
         var queue: [(String, Int)] = roots.map { ($0, 0) }
-        while !queue.isEmpty {
-            let (dir, depth) = queue.removeFirst()
+        var cursor = 0
+        while cursor < queue.count {
+            let (dir, depth) = queue[cursor]
+            cursor += 1
             guard let entries = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
             let entrySet = Set(entries)
 
@@ -99,7 +102,7 @@ public struct ArtifactScanner: Sendable {
                     let path = dir + "/" + name
                     guard !seen.contains(path), isRealDirectory(path) else { continue }
                     seen.insert(path)
-                    if let reason = refusal(path, project: dir, safety: safety) {
+                    if let reason = refusal(path, project: dir, safety: safety, git: git) {
                         skipped.append(ArtifactSkip(path: path, reason: reason))
                     } else {
                         found.append((path, dir, d.id))
@@ -143,11 +146,11 @@ public struct ArtifactScanner: Sendable {
         }
     }
 
-    private func refusal(_ path: String, project: String, safety: PathSafety) -> String? {
+    private func refusal(_ path: String, project: String, safety: PathSafety, git: ProjectGitIndex) -> String? {
         let verdict = safety.check(path)
         guard verdict == .allowed else { return "safety: \(verdict)" }
         if FileManager.default.fileExists(atPath: path + "/.git") { return "contains a nested git repository" }
-        if gitTracksFiles(in: path, project: project) { return "contains git-tracked files" }
+        if git.tracks((path as NSString).lastPathComponent, in: project) { return "contains git-tracked files" }
         return nil
     }
 
@@ -168,17 +171,70 @@ public struct ArtifactScanner: Sendable {
         return newest
     }
 
-    private func gitTracksFiles(in path: String, project: String) -> Bool {
-        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/git") else { return false }
+}
+
+/// One `git ls-files` per project instead of one subprocess per artefact. The original check asked
+/// whether a pathspec naming the artefact matched tracked files; the list of tracked files gives the
+/// same answer by comparing the artefact with each tracked path's first component.
+private final class ProjectGitIndex {
+    private var trackedNames: [String: Set<String>] = [:]
+    private var repositoryBelow: [String: Bool] = [:]
+    private let fm = FileManager.default
+
+    func tracks(_ artifact: String, in project: String) -> Bool {
+        guard hasRepository(project) else { return false }
+        let names: Set<String>
+        if let cached = trackedNames[project] {
+            names = cached
+        } else {
+            names = Self.lsFiles(in: project)
+            trackedNames[project] = names
+        }
+        return names.contains(artifact)
+    }
+
+    /// A project may be a subdirectory of a repository, so look upwards as `git -C` would.
+    ///
+    /// Only the directories actually walked decide the answer, so their entries are written once the
+    /// walk ends: memoising the intermediate "no `.git` here" verdicts of the first project made
+    /// every sibling project under the same monorepo look untracked.
+    private func hasRepository(_ project: String) -> Bool {
+        var dir = URL(fileURLWithPath: project).resolvingSymlinksInPath().path
+        var visited: [String] = []
+        var found = false
+        while true {
+            if let cached = repositoryBelow[dir] {
+                found = cached
+                break
+            }
+            visited.append(dir)
+            if fm.fileExists(atPath: dir + "/.git") {
+                found = true
+                break
+            }
+            let parent = (dir as NSString).deletingLastPathComponent
+            if parent == dir { break }
+            dir = parent
+        }
+        for d in visited { repositoryBelow[d] = found }
+        return found
+    }
+
+    private static func lsFiles(in project: String) -> Set<String> {
+        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/git") else { return [] }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        p.arguments = ["-C", project, "ls-files", "--", (path as NSString).lastPathComponent]
+        p.arguments = ["-C", project, "ls-files", "-z"]
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return false }
+        do { try p.run() } catch { return [] }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        return p.terminationStatus == 0 && !data.isEmpty
+        guard p.terminationStatus == 0 else { return [] }
+        return Set(String(decoding: data, as: UTF8.self).split(separator: "\0").compactMap { path in
+            guard let first = path.split(separator: "/", omittingEmptySubsequences: false).first else { return nil }
+            return first.isEmpty ? nil : String(first)
+        })
     }
 }
