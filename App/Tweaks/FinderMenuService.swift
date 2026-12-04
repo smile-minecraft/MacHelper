@@ -44,7 +44,11 @@ enum FinderMenuService {
                 guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
                       isDirectory.boolValue else { return false }
                 return FileManager.default.isWritableFile(atPath: path)
-            })
+            },
+            // Symlinks are resolved here so a link a person created inside their own folder cannot
+            // stand in for the system folder it points at. `resolvingSymlinksInPath` also rewrites
+            // /var into /private/var, which the textual alias table already handles.
+            canonical: { path in URL(fileURLWithPath: path).resolvingSymlinksInPath().path })
     }
 
     private static func openTerminal(with paths: [String], settings: TweakSettings) {

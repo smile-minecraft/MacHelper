@@ -14,8 +14,7 @@ final class TweakEngine {
     private var settings = TweakSettings()
     private var granted = false
     /// A new process sees the grant although this one does not (see `AccessibilityGrant`).
-    private var grantedInFreshProcess = false
-    private var probingGrant = false
+    private var probe = AccessibilityProbe()
     private var frontmostBundleID: String?
     private var eventTap: EventTapService?
     private var observers: [NSObjectProtocol] = []
@@ -40,16 +39,6 @@ final class TweakEngine {
     private let trafficLights = TrafficLightBehavior()
     private let switcher = WindowSwitcherMenu()
     private let missionControl = MissionControlOverlay()
-
-    /// Only the event types an enabled behaviour looks at reach the tap: with just the quit guard
-    /// on, mouse events never pass through MacHelper at all.
-    private static func eventMask(keys: Bool, clicks: Bool) -> CGEventMask {
-        func bit(_ t: CGEventType) -> CGEventMask { CGEventMask(1) << CGEventMask(t.rawValue) }
-        var mask: CGEventMask = 0
-        if keys { mask |= bit(.keyDown) | bit(.keyUp) | bit(.flagsChanged) }
-        if clicks { mask |= bit(.leftMouseDown) | bit(.leftMouseUp) }
-        return mask
-    }
 
     func start() {
         guard observers.isEmpty else { return }
@@ -134,27 +123,22 @@ final class TweakEngine {
         settings = latest
         granted = nowGranted
         // Probes stop once no enabled tweak needs the grant, so their last answer is dropped too.
-        if granted || !needsAccessibility { grantedInFreshProcess = false }
+        if granted || !needsAccessibility { probe.reset() }
 
-        let quitEnabled = latest.isEnabled(.inputQuitGuard)
-        let dockEnabled = latest.isEnabled(.dockClickAction)
-        let trafficEnabled = latest.isEnabled(.windowTrafficLights)
-        let cutPasteEnabled = latest.isEnabled(.finderCutPaste)
-        let newFileEnabled = latest.isEnabled(.finderNewFile)
+        let activation = currentActivation
         let frontmost = NSWorkspace.shared.frontmostApplication
         // Configure the behaviours before the tap can deliver anything to them.
         music.configure(enabled: latest.isEnabled(.musicBlockAutolaunch), settings: latest)
         cmdTab.configure(enabled: granted && latest.isEnabled(.windowCmdTabRestore))
-        quitGuard.configure(enabled: quitEnabled, settings: latest, frontmostBundleID: frontmostBundleID)
-        dockClick.configure(enabled: dockEnabled, settings: latest, frontmost: frontmost)
-        finderCutPaste.configure(enabled: cutPasteEnabled, frontmost: frontmost)
-        finderNewFile.configure(enabled: newFileEnabled, settings: latest, frontmost: frontmost)
-        trafficLights.configure(enabled: granted && trafficEnabled, settings: latest,
+        quitGuard.configure(enabled: latest.isEnabled(.inputQuitGuard), settings: latest,
+                            frontmostBundleID: frontmostBundleID)
+        dockClick.configure(enabled: latest.isEnabled(.dockClickAction), settings: latest, frontmost: frontmost)
+        finderCutPaste.configure(enabled: latest.isEnabled(.finderCutPaste), frontmost: frontmost)
+        finderNewFile.configure(enabled: latest.isEnabled(.finderNewFile), settings: latest, frontmost: frontmost)
+        trafficLights.configure(enabled: granted && latest.isEnabled(.windowTrafficLights), settings: latest,
                                 ownBundleID: Bundle.main.bundleIdentifier ?? "com.machelper.MacHelper")
 
-        let wantsKeys = quitEnabled || cutPasteEnabled || newFileEnabled
-        let wantsClicks = dockEnabled || trafficEnabled
-        if granted && (wantsKeys || wantsClicks) {
+        if activation.wantsEventTap {
             if eventTap == nil {
                 // Runs on the tap's own thread: the behaviours are thread-safe and never wait on
                 // the main actor.
@@ -169,7 +153,7 @@ final class TweakEngine {
                         ?? .pass
                 }
             }
-            eventTap?.install(mask: Self.eventMask(keys: wantsKeys, clicks: wantsClicks))
+            eventTap?.install(mask: activation.eventTapMask)
         } else {
             eventTap?.remove()
             eventTap = nil
@@ -183,37 +167,41 @@ final class TweakEngine {
         missionControl.configure(enabled: granted && latest.isEnabled(.missionControlWindowButtons), settings: latest)
         publishStatus()
         // A tweak that was just turned on reports its permission without waiting a cycle.
-        if needsFinderStatus { refreshFinderStatus() }
+        if activation.wantsFinderStatus { refreshFinderStatus() }
         refreshFreshGrant()
     }
 
-    private var needsAccessibility: Bool {
-        TweakCatalog.all.contains {
-            $0.implemented && $0.permissions.contains(.accessibility) && settings.isEnabled($0.id)
-        }
+    /// The one decision of what runs, built from everything the engine has read.
+    private var currentActivation: TweakActivation {
+        TweakActivation(
+            settings: settings,
+            permission: TweakActivation.Permission(accessibilityGrant),
+            finder: TweakActivation.FinderStatus(
+                automationDenied: automation == .denied,
+                extensionEnabled: extensionEnabled),
+            switcherHotKeyProblem: switcher.hotKeyProblem)
     }
 
+    private var needsAccessibility: Bool { TweakActivation.needsAccessibility(settings) }
+
     private var accessibilityGrant: AccessibilityGrant {
-        AccessibilityGrant(inProcess: granted, freshProcess: grantedInFreshProcess)
+        AccessibilityGrant(inProcess: granted, freshProcess: probe.isProbing ? nil : probe.lastAnswer)
     }
 
     /// Only runs while a tweak waits for Accessibility, since each check starts a process.
     private func refreshFreshGrant() {
-        guard !granted, needsAccessibility, !probingGrant else { return }
-        probingGrant = true
+        guard let generation = probe.shouldProbe(granted: granted, needed: needsAccessibility) ? probe.begin() : nil else {
+            return
+        }
         Task { [weak self] in
             let fresh = await AccessibilityAuthority.isGrantedInFreshProcess()
             guard let self else { return }
-            probingGrant = false
-            guard !granted, fresh != grantedInFreshProcess else { return }
-            grantedInFreshProcess = fresh
-            publishStatus()
+            guard !self.granted, self.probe.finish(generation: generation, fresh: fresh) else { return }
+            self.publishStatus()
         }
     }
 
-    private var needsFinderStatus: Bool {
-        settings.isEnabled(.finderNewFile) || settings.isEnabled(.finderContextMenu)
-    }
+    private var needsFinderStatus: Bool { TweakActivation.needsFinderStatus(settings) }
 
     private func slowChecksIfDue() {
         pollTick += 1
@@ -242,38 +230,16 @@ final class TweakEngine {
     func armFinderCut(changeCount: Int) { finderCutPaste.armCut(changeCount: changeCount) }
 
     private func publishStatus() {
-        var states: [String: TweakRuntimeStatus.TweakState] = [:]
-        for definition in TweakCatalog.all {
-            let enabled = settings.isEnabled(definition.id)
-            if !definition.implemented {
-                states[definition.id.rawValue] = .unavailable(definition.unavailableReason ?? "Coming soon")
-            } else if !enabled {
-                states[definition.id.rawValue] = .off
-            } else if definition.permissions.contains(.accessibility) && !granted {
-                states[definition.id.rawValue] = accessibilityGrant == .restartRequired
-                    ? .needsPermission("Restart MacHelper to use the \(AccessibilityGrant.settingsListName) permission")
-                    : .needsPermission
-            } else if definition.id == .windowSwitcherMenu, let problem = switcher.hotKeyProblem {
-                states[definition.id.rawValue] = TweakRuntimeStatus.TweakState(.active, reason: problem)
-            } else if definition.id == .finderNewFile && automation == .denied {
-                states[definition.id.rawValue] = .needsPermission(
-                    "Allow MacHelper to control Finder in System Settings › Privacy & Security › Automation")
-            } else if definition.id == .finderContextMenu && extensionEnabled == false {
-                states[definition.id.rawValue] = .needsPermission(
-                    "Enable the MacHelper Finder extension in System Settings › General › Login Items & Extensions")
-            } else {
-                states[definition.id.rawValue] = .active
-            }
-        }
+        let activation = currentActivation
         let status = TweakRuntimeStatus(
             appPID: Int32(ProcessInfo.processInfo.processIdentifier),
             accessibilityGranted: granted,
-            accessibilityRestartRequired: accessibilityGrant == .restartRequired,
+            accessibilityRestartRequired: activation.restartRequired,
             eventTapInstalled: eventTap?.isInstalled ?? false,
             // Nil until it was read: automation is only checked while a Finder tweak needs it.
             automationFinderGranted: automation == .unavailable ? nil : automation == .granted,
             finderExtensionEnabled: extensionEnabled,
-            tweaks: states)
+            tweaks: activation.states)
         try? status.write(to: store.statusURL)
     }
 }

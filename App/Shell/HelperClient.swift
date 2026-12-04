@@ -6,6 +6,7 @@ import PrivilegedOps
 import ServiceManagement
 import SMCKit
 import Storage
+import Tweaks
 
 enum HelperClientError: Error, CustomStringConvertible {
     case notEnabled(SMAppService.Status)
@@ -59,6 +60,10 @@ final class HelperClient: @unchecked Sendable {
     static let logger = Logger(subsystem: "com.machelper.MacHelper", category: "helper")
     private let lock = NSLock()
     private var connection: NSXPCConnection?
+    /// The connection lifecycle as a value: which generation is cached, and which late invalidation
+    /// may clear it. An invalidation handler belongs to the connection that installed it, so the
+    /// generation (not just "a connection exists") decides — see `HelperConnectionLifecycle`.
+    private var lifecycle = HelperConnectionLifecycle()
     private var cachedStatus: (value: SMAppService.Status, at: Date)?
 
     /// The registration status, reused for a second. SMAppService answers over IPC on the calling
@@ -431,6 +436,9 @@ final class HelperClient: @unchecked Sendable {
         lock.withLock {
             connection?.invalidate()
             connection = nil
+            // The generation moves on, so the invalidation that follows cannot clear a connection
+            // opened after this point.
+            lifecycle.drop()
         }
     }
 
@@ -478,7 +486,7 @@ final class HelperClient: @unchecked Sendable {
 
     private func currentConnection() throws -> NSXPCConnection {
         try lock.withLock {
-            if let connection { return connection }
+            if let connection, lifecycle.isOpen { return connection }
             // Pin the helper we are about to talk to: the binary embedded in our own bundle.
             let helperURL = Bundle.main.bundleURL.appending(path: "Contents/MacOS/\(HelperConstants.helperExecutableName)")
             guard let requirement = CodeSigning.requirement(
@@ -491,8 +499,16 @@ final class HelperClient: @unchecked Sendable {
             let conn = NSXPCConnection(machServiceName: HelperConstants.machServiceName, options: .privileged)
             conn.remoteObjectInterface = NSXPCInterface(with: HelperXPC.self)
             conn.setCodeSigningRequirement(requirement)
+            // The handler runs asynchronously on whatever thread the connection failed on, so it
+            // belongs to this connection's generation: without that check, the late failure of an old
+            // connection would drop the fresh one a repair or an update already opened, and the next
+            // call would open a second connection to the same daemon.
+            let generation = lifecycle.open()
             conn.invalidationHandler = { [weak self] in
-                self?.lock.withLock { self?.connection = nil }
+                self?.lock.withLock {
+                    guard let self, self.lifecycle.invalidate(generation: generation) else { return }
+                    self.connection = nil
+                }
             }
             conn.resume()
             connection = conn

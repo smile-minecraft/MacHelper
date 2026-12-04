@@ -72,137 +72,112 @@ private struct QuitGuardHUDView: View {
 
 /// Decides whether a ⌘Q / ⌘W key event is released or swallowed. It runs on the event tap's
 /// thread: configuration and timing state sit behind a lock, the hold timer runs on a private queue
-/// and only the HUD is drawn on the main queue.
+/// and only the HUD is drawn on the main queue. The decision itself is `QuitGuardMachine`, a value
+/// type, so the rules can be tested without an event tap.
 final class QuitGuardBehavior: @unchecked Sendable {
-    private struct Config {
-        var enabled = false
-        var doublePress = false
-        var holdSeconds: Double = 0.6
-        var guardCloseWindow = false
-        var excludedApps: [String] = []
-        var frontmostBundleID: String?
-    }
-
-    /// A swallowed key-down waiting for the hold to complete. `token` tells a late timer apart
-    /// from the press it was started for.
-    private struct Press {
-        let keyCode: UInt16
-        let event: CGEvent
-        let token: UInt64
-    }
-
-    private struct State {
-        var config = Config()
-        var press: Press?
-        var lastPress: (keyCode: UInt16, at: Date)?
-        var nextToken: UInt64 = 0
-        var frontmostPID: pid_t?
-    }
-
     private let lock = NSLock()
-    private var state = State()
+    private var machine = QuitGuardMachine()
     private let ownBundleID = Bundle.main.bundleIdentifier ?? "com.machelper.MacHelper"
-    private let doublePressInterval: TimeInterval = 0.4
     private let timerQueue = DispatchQueue(label: "MacHelper.quit-guard", qos: .userInteractive)
 
     func configure(enabled: Bool, settings: TweakSettings, frontmostBundleID: String?) {
-        lock.withLock {
-            if state.config.enabled && !enabled { state.press = nil; state.lastPress = nil }
-            state.config = Config(enabled: enabled,
-                                  doublePress: settings.string("mode", for: .inputQuitGuard) == "doublePress",
-                                  holdSeconds: settings.double("holdSeconds", for: .inputQuitGuard),
-                                  guardCloseWindow: settings.bool("guardCloseWindow", for: .inputQuitGuard),
-                                  excludedApps: settings.stringList("excludedApps", for: .inputQuitGuard),
-                                  frontmostBundleID: frontmostBundleID)
-        }
+        let config = QuitGuardMachine.Config(enabled: enabled, settings: settings,
+                                             frontmostBundleID: frontmostBundleID,
+                                             ownBundleID: ownBundleID)
+        lock.withLock { machine.configure(config) }
     }
 
     /// A pending press belongs to the app that was in front when ⌘Q went down; switching apps
     /// drops it, so the hold can never complete on a different app.
     /// Compared by process, so two apps without a bundle id still count as a switch.
     func updateFrontmost(_ bundleID: String?, pid: pid_t) {
-        lock.withLock {
-            if state.frontmostPID != pid { state.press = nil; state.lastPress = nil }
-            state.frontmostPID = pid
-            state.config.frontmostBundleID = bundleID
+        let output = lock.withLock {
+            machine.handle(.frontmostChanged(bundleID: bundleID, pid: pid), at: Date())
         }
+        report(output)
     }
 
-    func reset() { lock.withLock { state.press = nil; state.lastPress = nil } }
+    func reset() {
+        lock.withLock { _ = machine.handle(.reset, at: Date()) }
+    }
 
     /// Nil: not a guarded event, let the next behaviour look at it.
     func handle(_ type: CGEventType, _ event: CGEvent) -> EventTapService.Outcome? {
-        lock.lock()
-        defer { lock.unlock() }
-        let config = state.config
-        guard config.enabled else { return nil }
-        if type == .flagsChanged {
-            // Releasing ⌘, or adding ⇧/⌥/⌃, before the hold completes cancels the pending quit:
-            // the shortcut being held is no longer plain ⌘Q / ⌘W.
-            if let press = state.press,
-               !TweakRules.isGuardedKey(keyCode: press.keyCode, flags: event.flags.rawValue, guardCloseWindow: true) {
-                state.press = nil
-            }
+        let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        let input: QuitGuardMachine.Input
+        switch type {
+        case .flagsChanged:
+            input = .flagsChanged(flags: event.flags.rawValue)
+        case .keyDown:
+            input = .keyDown(keyCode: keyCode, flags: event.flags.rawValue,
+                             autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+        case .keyUp:
+            input = .keyUp(keyCode: keyCode)
+        default:
             return nil
         }
-        guard type == .keyDown || type == .keyUp else { return nil }
-        let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
-        // The release of a press still waiting means it was let go too early, whatever the
-        // modifiers or the frontmost app are by now.
-        if type == .keyUp, let press = state.press, press.keyCode == keyCode {
-            state.press = nil
-            showHint(keyCode: keyCode, doublePress: false)
-            return .suppress
-        }
-        guard TweakRules.isGuardedKey(keyCode: keyCode, flags: event.flags.rawValue, guardCloseWindow: config.guardCloseWindow),
-              TweakRules.shouldGuardQuit(bundleID: config.frontmostBundleID, excludedApps: config.excludedApps,
-                                         ownBundleID: ownBundleID) else { return nil }
-
-        if type == .keyUp { return nil }
-        // Auto-repeat is not a second deliberate press.
-        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return .suppress }
-
-        if config.doublePress {
-            let now = Date()
-            if let last = state.lastPress, last.keyCode == keyCode,
-               TweakRules.doublePressAllowed(previousPressAt: last.at, now: now, interval: doublePressInterval) {
-                state.lastPress = nil
-                return .pass
+        let (output, startedHold) = lock.withLock { () -> (QuitGuardMachine.Output, UInt64?) in
+            let wasHolding = machine.holding != nil
+            let output = machine.handle(input, at: Date())
+            guard let holding = machine.holding else {
+                // A press the machine dropped (let go too early, another app came in front, the
+                // guard was turned off) will never be reposted, so its copy goes with it.
+                postedEvents.removeAll()
+                return (output, nil)
             }
-            state.lastPress = (keyCode, now)
-            showHint(keyCode: keyCode, doublePress: true)
-            return .suppress
+            // A hold that just started needs its timer and a copy of the down it must repost; a
+            // second down while the first is still held keeps the first copy. The tap's event is
+            // only valid during the callback, so the copy happens here, and the token makes a late
+            // timer harmless.
+            guard !wasHolding, case .keyDown = input else { return (output, nil) }
+            if let copy = event.copy() { postedEvents[holding.token] = copy }
+            return (output, holding.token)
         }
-
-        if state.press != nil { return .suppress }
-        state.nextToken &+= 1
-        let token = state.nextToken
-        // The tap's event is only valid during the callback; keep a copy to post later.
-        guard let copy = event.copy() else { return nil }
-        state.press = Press(keyCode: keyCode, event: copy, token: token)
-        timerQueue.asyncAfter(deadline: .now() + max(config.holdSeconds, 0.2)) { [weak self] in
-            self?.holdElapsed(token: token)
+        if let token = startedHold {
+            let delay = lock.withLock { machine.holdDelay }
+            timerQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.holdElapsed(token: token)
+            }
         }
-        // The key-down is swallowed; once held long enough the same key-down is posted again.
-        return .suppress
+        report(output)
+        switch output {
+        case .pass: return nil
+        case .suppress, .repost: return .suppress
+        }
     }
 
     private func holdElapsed(token: UInt64) {
-        let event: CGEvent? = lock.withLock {
-            guard let press = state.press, press.token == token else { return nil }
-            state.press = nil
-            return press.event
+        let (output, event) = lock.withLock { () -> (QuitGuardMachine.Output, CGEvent?) in
+            let output = machine.handle(.holdElapsed(token: token), at: Date())
+            guard case .repost = output else {
+                // A timer for a hold the machine already forgot leaves nothing to repost.
+                if machine.holding == nil { postedEvents.removeAll() }
+                return (output, nil)
+            }
+            return (output, postedEvents.removeValue(forKey: token))
         }
-        if let event { EventTapService.post(event) }
+        report(output)
+        if case .repost = output, let event { EventTapService.post(event) }
     }
 
-    private func showHint(keyCode: UInt16, doublePress: Bool) {
-        let message = switch TweakRules.guardHint(keyCode: keyCode, doublePress: doublePress) {
-        case .holdToQuit: String(localized: "Hold ⌘Q to quit")
-        case .holdToClose: String(localized: "Hold ⌘W to close")
-        case .pressTwiceToQuit: String(localized: "Press ⌘Q twice to quit")
-        case .pressTwiceToClose: String(localized: "Press ⌘W twice to close")
+    /// The press each pending hold will repost, keyed by the token that identifies the hold. At most
+    /// one exists: a hold that ends without a repost takes its copy with it.
+    /// Guarded by `lock`.
+    private var postedEvents: [UInt64: CGEvent] = [:]
+
+    private func report(_ output: QuitGuardMachine.Output) {
+        switch output {
+        case .pass, .repost:
+            break
+        case .suppress(let hint):
+            guard let hint else { return }
+            let message = switch hint {
+            case .holdToQuit: String(localized: "Hold ⌘Q to quit")
+            case .holdToClose: String(localized: "Hold ⌘W to close")
+            case .pressTwiceToQuit: String(localized: "Press ⌘Q twice to quit")
+            case .pressTwiceToClose: String(localized: "Press ⌘W twice to close")
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { QuitGuardHUD.show(message) } }
         }
-        DispatchQueue.main.async { MainActor.assumeIsolated { QuitGuardHUD.show(message) } }
     }
 }
