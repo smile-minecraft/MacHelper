@@ -62,6 +62,7 @@ import Testing
         try s.file("Persist/000000000000a31f.tracev3", ageDays: Self.oldDays)
         try s.file("Special/0000000000008d05.tracev3", ageDays: Self.oldDays)
         try s.file("Signpost/0000000000002c01.tracev3", ageDays: Self.oldDays)
+        // A timeline record next to them: never a candidate, however old it is.
         try s.file("timesync/000000000000000d.timesync", ageDays: Self.oldDays)
         try s.file("Persist/000000000000a3ff.tracev3", ageDays: 0)
         // The database's structure, and names that only resemble a record file.
@@ -82,7 +83,6 @@ import Testing
             "/Persist/000000000000a31f.tracev3",
             "/Signpost/0000000000002c01.tracev3",
             "/Special/0000000000008d05.tracev3",
-            "/timesync/000000000000000d.timesync",
         ], "offered \(result.files.map(\.path))")
         // The folder itself, the structure folders and their files are never candidates.
         for name in ["", "/Persist", "/shared", "/uuidtext", "/logd"] {
@@ -107,7 +107,8 @@ import Testing
         #expect(result.count == 2)
         #expect(result.failures.isEmpty)
         #expect(!s.exists("Persist/0000000000old1.tracev3"))
-        #expect(!s.exists("timesync/000000000000000d.timesync"))
+        // The timeline records stay: without them the records macOS still writes lose their place.
+        #expect(s.exists("timesync/000000000000000d.timesync"))
         // Everything macOS reads the database through is still there, including the folders.
         for kept in ["Persist/0000000000new1.tracev3", "version.plist", "roles.plist", "shared/preferences.plist",
                      "uuidtext/0000"] {
@@ -152,6 +153,30 @@ import Testing
         #expect(!s.exists("Library/BatteryLife/Archives/powerlog_2026-11-29_D65E1377.PLSQL.gz"))
         #expect(s.exists("Library/BatteryLife/Archives/powerlog_2026-12-03_BBBBBBBB.PLSQL.gz"))
         #expect(s.exists("Library/BatteryLife/CurrentPowerlog.PLSQL"))
+    }
+
+    // MARK: Name tests
+
+    @Test func onlyTraceRecordsAreCandidates() throws {
+        // A record file the database can live without is a `.tracev3`. The `…timesync` files carry the
+        // timeline those records are read through, so they are part of the structure and never go.
+        #expect(SystemCleanup.isDiagnosticRecordName("000000000000a31f.tracev3"))
+        #expect(!SystemCleanup.isDiagnosticRecordName("000000000000000d.timesync"))
+        #expect(!SystemCleanup.isDiagnosticRecordName("000000000000000d.timesync.0"))
+        #expect(!SystemCleanup.isDiagnosticRecordName("version.plist"))
+        #expect(!SystemCleanup.isDiagnosticRecordName("logd.0.log"))
+    }
+
+    @Test func theLivePowerLogIsRecognisedInAnyCase() throws {
+        // The file macOS writes right now is `CurrentPowerlog.PLSQL`. A case variant would be the same
+        // file on a case-insensitive volume, so the live-database check cannot care about case either.
+        for live in ["CurrentPowerlog.PLSQL", "currentpowerlog.PLSQL", "CURRENTPOWERLOG.PLSQL",
+                     "CurrentPowerlog.PLSQL.gz", "currentpowerlog.PLSQL-wal"] {
+            #expect(!SystemCleanup.isArchivedPowerLogName(live), "\(live) must be kept")
+        }
+        for archive in ["powerlog_2026-11-29_D65E1377.PLSQL.gz", "powerlog_2025-01-01_AAAAAAAA.PLSQL"] {
+            #expect(SystemCleanup.isArchivedPowerLogName(archive), "\(archive) is an archive")
+        }
     }
 
     // MARK: Boundaries

@@ -9,7 +9,7 @@ import Testing
     /// The English strings the catalog asks for, and the key they are stored under.
     static let databaseText = [
         "Rotated diagnostic log files",
-        "Record files of the unified log database in /private/var/db/diagnostics untouched for 7 days: tracev3 and timesync. The database’s own structure and folders stay, and macOS keeps writing new records.",
+        "Record files of the unified log database in /private/var/db/diagnostics untouched for 7 days: tracev3. The database’s structure, its timeline and the folders stay, and macOS keeps writing new records.",
         "Archived power logs",
         "Archived power logs in /private/var/db/powerlog untouched for 7 days. The current powerlog database is kept, so battery history keeps recording.",
     ]

@@ -18,7 +18,9 @@ import Testing
     }
 
     static let newRules: [CoveredRule] = [
-        CoveredRule(id: "apple.siri-suggestions", files: ["Library/Suggestions/entities.db"]),
+        // Every file in ~/Library/Suggestions is part of a live database, so this rule offers
+        // nothing there; RuleCoverageDatabaseRuleTests holds that behaviour.
+        CoveredRule(id: "apple.siri-suggestions", files: []),
         CoveredRule(id: "apple.wallpaper-caches", files: [
             "Library/Containers/com.apple.wallpaper.agent/Data/Library/Caches/com.apple.wallpaper.agent/cache.db",
             "Library/Containers/com.apple.wallpaper.extension.aerials/Data/tmp/aerial.tmp",
