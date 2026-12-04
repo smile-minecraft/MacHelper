@@ -57,9 +57,9 @@ struct PanelNetworkTabContent: View {
     private func rateCards(live: (down: [ChartPoint], up: [ChartPoint])) -> some View {
         let down = live.down
         let up = live.up
-        // `max()` over a lazy view does not allocate a copy of the full ring.
-        let downPeak = (store.history[.netIn] ?? []).lazy.map(\.value).max()
-        let upPeak = (store.history[.netOut] ?? []).lazy.map(\.value).max()
+        // `maxValue` walks the ring directly, so the peaks never copy the full history first.
+        let downPeak = store.history.maxValue(.netIn)
+        let upPeak = store.history.maxValue(.netOut)
         return HStack(spacing: 10) {
             RateCard(title: "Download", symbol: "arrow.down", color: Theme.blue,
                      value: store.network?.inBytesPerSecond, peak: downPeak, spark: down.map(\.value))

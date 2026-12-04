@@ -20,9 +20,8 @@ struct MenuBarItemModel: Identifiable, Equatable {
 
 @MainActor
 extension MonitorStore {
-    /// The menu bar never draws more than the last 40 points (12 for columns). Copying the whole
-    /// hour-long ring into every model made the once-per-second cache comparison walk ~660 points
-    /// per visible module; keep only what the chosen style can actually paint.
+    /// The menu bar never draws more than the last 40 points (12 for columns). Reading the tail
+    /// directly from the ring avoids copying the whole hour-long series first.
     private func menuBarSeries(_ key: SeriesKey, style: MenuBarStyle) -> [ChartPoint] {
         let count: Int
         switch style {
@@ -30,8 +29,7 @@ extension MonitorStore {
         case .columns: count = 12
         case .text, .bar, .ring, .blocks, .heat: return []
         }
-        guard let points = history[key], !points.isEmpty else { return [] }
-        return Array(points.suffix(count))
+        return history.suffix(key, maxCount: count)
     }
 
     func menuBarItems() -> [MenuBarItemModel] {

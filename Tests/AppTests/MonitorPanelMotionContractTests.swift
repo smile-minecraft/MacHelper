@@ -62,6 +62,20 @@ struct MonitorPanelMotionContractTests {
         #expect(!actual.isEmpty)
     }
 
+    @Test func liveHistoryTailAndMaxMatchTheOrderedSeries() throws {
+        let store = MonitorStore.makeForTests(modules: [.network])
+        for index in 0..<30 {
+            store.seed(.network(NetworkReading(inBytesPerSecond: 8_500_000 + Double(index),
+                                               outBytesPerSecond: 1_250_000 + Double(index))))
+        }
+        let ordered = try #require(store.history[.netIn])
+        #expect(store.history.suffix(.netIn, maxCount: 12) == Array(ordered.suffix(12)))
+        #expect(store.history.suffix(.netIn, maxCount: 99) == ordered)
+        #expect(store.history.maxValue(.netIn) == ordered.map(\.value).max())
+        #expect(store.history.suffix(.cpu, maxCount: 12).isEmpty)
+        #expect(store.history.maxValue(.cpu) == nil)
+    }
+
     @Test func menuBarModelsKeepOnlyTheSamplesTheirStyleDraws() {
         let store = MonitorStore.makeForTests(modules: [.cpu, .memory, .network])
         var config = MonitorConfiguration.default
