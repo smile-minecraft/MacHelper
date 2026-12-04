@@ -55,6 +55,16 @@ struct CableView: View {
 
     // MARK: - Header
 
+    /// The header's state: a refresh spinner, the Live pill, or neither. Two of the three are
+    /// reachable in sequence (`refreshing` and `isMonitoring` can both be true and both false), so
+    /// a merged `refreshing || isMonitoring` never changes when the pill replaces the spinner and
+    /// the swap played as a cut. The three states are one value here, so every change animates.
+    static func statusKey(refreshing: Bool, isMonitoring: Bool) -> Int {
+        refreshing ? 0 : (isMonitoring ? 1 : 2)
+    }
+
+    private var statusKey: Int { Self.statusKey(refreshing: model.refreshing, isMonitoring: model.isMonitoring) }
+
     private var header: some View {
         PageHeader(
             section: .cable,
@@ -68,6 +78,7 @@ struct CableView: View {
                 Group {
                     if model.refreshing {
                         ProgressView().controlSize(.small)
+                        .transition(Motion.stateSwap)
                     } else if model.isMonitoring {
                         HStack(spacing: 6) {
                             Circle()
@@ -87,11 +98,11 @@ struct CableView: View {
                                 SurfaceShape.capsule.fill(Palette.inset)
                             }
                         }
+                        .transition(Motion.stateSwap)
                     }
                 }
-                .transition(Motion.stateSwap)
             }
-            .animatesStateChanges(model.refreshing || model.isMonitoring)
+            .animatesStateChanges(statusKey)
         }
     }
 
