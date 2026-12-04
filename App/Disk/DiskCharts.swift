@@ -142,8 +142,9 @@ private struct TooltipLayer: View {
     let total: UInt64
 
     var body: some View {
-        // The stack is always on screen, so it is the one that owns the transaction that plays the
-        // tooltip's insert and removal.
+        // The tooltip carries its own transition: on the stack below, which is on screen the whole
+        // time the chart is, a transition is never played and the card appeared as a cut. The stack
+        // only owns the transaction, which it sees because `model.hover` changes while it exists.
         ZStack(alignment: .topLeading) {
             if let info = model.hover, let p = point {
                 let flipX = p.x > bounds.width - 300, flipY = p.y > bounds.height - 90
@@ -152,9 +153,9 @@ private struct TooltipLayer: View {
                     .alignmentGuide(.leading) { d in flipX ? d.width + 14 - p.x : -p.x - 14 }
                     .alignmentGuide(.top) { d in flipY ? d.height + 14 - p.y : -p.y - 16 }
                     .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
+                    .transition(Motion.stateSwap)
             }
         }
-        .transition(Motion.stateSwap)
         // Only the appearance and disappearance fade. The card itself follows the pointer without
         // an animation, so it never trails behind the cursor while it crosses one arc after another.
         .animation(Motion.stateChange, value: model.hover != nil)
@@ -517,7 +518,7 @@ struct TreemapChart: View {
                 drawnFocus = ObjectIdentifier(f)
                 hoveredCell = nil
             }
-            .accessibilityLabel("Treemap: \(cells.first?.node?.name ?? focus.name), click a block to open it")
+            .accessibilityLabel("Treemap: \(focus.name), click a block to open it")
         }
     }
 

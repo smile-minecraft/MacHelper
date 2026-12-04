@@ -14,7 +14,8 @@ struct HelperRecoveryBanner: View {
 
     var body: some View {
         // The stack is always on screen, so it is the one that owns the transaction that plays the
-        // banner's insert and removal. A zero-height stack measures as 0 and takes no space.
+        // banner's insert and removal; the transition itself belongs to the card inside it. A
+        // zero-height stack measures as 0 and takes no space.
         VStack(alignment: .leading, spacing: 0) {
             if monitor.shouldShowBanner {
                 VStack(alignment: .leading, spacing: 10) {
@@ -72,9 +73,11 @@ struct HelperRecoveryBanner: View {
                         .accessibilityHidden(true)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+                // The card carries the transition; the stack around it is on screen the whole time,
+                // so a transition attached there is never played and the banner appeared as a cut.
+                .transition(Self.entryTransition)
             }
         }
-        .transition(Self.entryTransition)
         .animatesStateChanges(monitor.shouldShowBanner)
     }
 
