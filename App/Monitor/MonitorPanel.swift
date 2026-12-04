@@ -238,6 +238,7 @@ private struct QuickBar: View {
 }
 
 private struct QuickItemStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hover = false
     func makeBody(configuration: Configuration) -> some View {
         let soft = ThemeStore.shared.isSoft
@@ -254,9 +255,9 @@ private struct QuickItemStyle: ButtonStyle {
                     shape.fill(Palette.controlFill)
                 }
             }
-            .scaleEffect(configuration.isPressed ? (soft ? 0.97 : 0.95) : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? (soft ? 0.97 : 0.95) : 1)
             .animation(Motion.hover, value: hover)
-            .animation(Motion.press, value: configuration.isPressed)
+            .animation(Motion.press(reduced: reduceMotion), value: configuration.isPressed)
             .onHover { hover = $0 }
     }
 }
