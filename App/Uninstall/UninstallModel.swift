@@ -65,8 +65,11 @@ final class UninstallModel {
 
     private(set) var orphans: [UninstallItem]?
     private(set) var loadingOrphans = false
+    /// True while a removal runs. The buttons and the Delete key stay off until it ends, and a
+    /// late answer for an app the page has left is dropped instead of landing on another row.
+    private(set) var isUninstalling = false
     @ObservationIgnored private let homebrew: HomebrewCaskClient
-    @ObservationIgnored private let executor: @Sendable (UninstallPlan, HomebrewCaskClient?, Bool) throws -> CleanReport
+    @ObservationIgnored private let executor: @Sendable (UninstallPlan, HomebrewCaskClient?) throws -> CleanReport
 
     init(
         installedAppsLoader: @escaping @Sendable () -> [InstalledApp] = { AppUninstaller.installedApps() },
@@ -75,7 +78,7 @@ final class UninstallModel {
         },
         helperStatusProvider: @escaping @MainActor () -> Bool = { HelperClient.shared.status == .enabled },
         homebrew: HomebrewCaskClient = .system,
-        executor: @escaping @Sendable (UninstallPlan, HomebrewCaskClient?, Bool) throws -> CleanReport = { plan, homebrew, zap in
+        executor: @escaping @Sendable (UninstallPlan, HomebrewCaskClient?) throws -> CleanReport = { plan, homebrew in
             // NSWorkspace.recycle moves the bundle like Finder does, asking for an administrator
             // password when the app is owned by root (App Store apps).
             try AppUninstaller.execute(plan, dryRun: false, removeBundle: { url in
@@ -87,7 +90,7 @@ final class UninstallModel {
                 }
                 sem.wait()
                 if let error = box.error { throw error }
-            }, homebrew: homebrew, zap: zap)
+            }, homebrew: homebrew)
         }
     ) {
         self.installedAppsLoader = installedAppsLoader
@@ -102,7 +105,9 @@ final class UninstallModel {
     /// The condition that enables the Uninstall button for the selected app. The Delete key asks
     /// the same question, so it never opens the confirmation for an app the button would skip.
     var canUninstallSelected: Bool {
-        guard !loadingPlan, let app = selectedApp, let plan, plan.app.id == app.id else { return false }
+        guard !loadingPlan, !isUninstalling, let app = selectedApp, let plan, plan.app.id == app.id else {
+            return false
+        }
         return app.canUninstall && !app.isRunning && plan.selectedSize > 0
     }
 
@@ -269,25 +274,32 @@ final class UninstallModel {
     }
 
     func uninstall(useHomebrew: Bool = true) async {
-        guard let plan else { return }
+        guard !isUninstalling, let plan else { return }
+        let appID = plan.app.id
         let client = useHomebrew ? homebrew : nil
+        isUninstalling = true
         homebrewFailure = nil
+        defer { isUninstalling = false }
         let report: CleanReport
         do {
-            report = try await Task.detached(priority: .userInitiated) { [executor, includeUserData] in
-                try executor(plan, client, includeUserData)
+            report = try await Task.detached(priority: .userInitiated) { [executor] in
+                try executor(plan, client)
             }.value
         } catch {
-            let text = "\(error)"
-            // A cask that failed leaves the app and its leftovers untouched. Keep the plan so the
-            // page can offer the normal removal the user already had.
-            if useHomebrew, homebrewCask != nil {
-                homebrewFailure = String(localized: "Homebrew removal failed: \(text)")
+            // The page moved to another app while the removal ran: this error belongs to that app.
+            guard selectedAppID == appID else { return }
+            // Only a Homebrew failure may offer the non-Homebrew removal. A running or protected
+            // app failed before brew ran, and sending the user around Homebrew would skip that check.
+            if useHomebrew, homebrewCask != nil,
+               let uninstallError = error as? UninstallError, case .homebrew(let detail) = uninstallError {
+                homebrewFailure = String(localized: "Homebrew removal failed: \(detail)")
             } else {
-                message = text
+                message = "\(error)"
             }
             return
         }
+        // Everything below describes this app on screen; a late answer for another app is dropped.
+        guard selectedAppID == appID else { return }
         var failed = report.items.filter { $0.result == .failed || $0.result == .skipped }.map { $0.message ?? $0.path }
         let systemPaths = plan.systemItems.filter(systemSelection.contains)
         var systemMoved = 0
@@ -318,7 +330,13 @@ final class UninstallModel {
     }
 
     /// The fallback offered after a Homebrew failure: the same plan, without asking Homebrew again.
+    /// brew may have deleted part of the plan before it failed, so paths that are gone are dropped
+    /// instead of being handed to the normal removal and reported as failures.
     func removeWithoutHomebrew() async {
+        guard !isUninstalling, let plan else { return }
+        var fallback = plan
+        fallback.items = plan.items.filter { FileManager.default.fileExists(atPath: $0.path) }
+        self.plan = fallback
         await uninstall(useHomebrew: false)
     }
 

@@ -341,8 +341,7 @@ public enum AppUninstaller {
     /// an administrator password for root-owned App Store apps); the CLI uses the default.
     public static func execute(_ plan: UninstallPlan, dryRun: Bool, permanent: Bool = false,
                                removeBundle: (@Sendable (URL) throws -> Void)? = nil,
-                               homebrew: HomebrewCaskClient? = .system,
-                               zap: Bool = false) throws -> CleanReport {
+                               homebrew: HomebrewCaskClient? = .system) throws -> CleanReport {
         if let reason = plan.app.protectedReason { throw UninstallError.protected(reason) }
         if !dryRun, !NSRunningApplication.runningApplications(withBundleIdentifier: plan.app.bundleID).isEmpty {
             throw UninstallError.running(plan.app.name)
@@ -350,19 +349,22 @@ public enum AppUninstaller {
         let selected = plan.items.filter(\.selected)
         let source = "uninstall.\(plan.app.bundleID)"
         let bundle = selected.first { $0.kind == .appBundle }
+        // Homebrew deletes the bundle itself, so the same gate that guards a direct removal has to
+        // pass first: an app the person excluded, or one in a protected folder, never reaches brew.
+        let bundleAllowed = bundle.map { bundleSafety.check($0.path) == .allowed } ?? false
         // Homebrew owns the bundle when a cask staged this exact app. Decide and run before any
         // leftover is touched: a brew failure must leave the whole uninstall untouched.
-        let cask = !dryRun && bundle != nil ? homebrew?.managedCask(forAppAt: plan.app.path) : nil
+        let cask = !dryRun && bundleAllowed ? homebrew?.managedCask(forAppAt: plan.app.path) : nil
         if let cask, let homebrew {
             do {
-                try homebrew.uninstall(cask, zap: zap)
+                try homebrew.uninstall(cask)
             } catch {
                 let detail = String(describing: error)
                 throw UninstallError.homebrew(detail)
             }
         }
-        // `--zap` can remove leftovers MacHelper had selected. Keep the scan, but do not report
-        // files that are already gone as failures.
+        // brew removed the app and its Caskroom registration only; leftovers that vanished on their
+        // own are not reported as failures.
         let remaining = cask == nil ? selected : selected.filter {
             $0.kind == .appBundle || FileManager.default.fileExists(atPath: $0.path)
         }
@@ -385,16 +387,17 @@ public enum AppUninstaller {
 
         if let bundle = selected.first(where: { $0.kind == .appBundle }) {
             if let cask {
+                // `brew uninstall --cask` deletes the app. It does not move the bundle to the Trash.
                 let message = "Homebrew cask \(cask.token)"
                 outcomes.append(ItemOutcome(path: bundle.path, source: "homebrew.\(cask.token)",
-                                            bytes: bundle.size, result: .trashed, message: message))
+                                            bytes: bundle.size, result: .deleted, message: message))
                 OperationLog.shared.append([.init(time: Date(), command: "uninstall", path: bundle.path,
-                                                  source: source, bytes: bundle.size, result: "trashed",
+                                                  source: source, bytes: bundle.size, result: "deleted",
                                                   message: message)])
             } else if let removeBundle, !dryRun, !permanent {
                 // Custom remover still goes through the same safety check first.
                 let item = RemovalItem(path: bundle.path, source: source, bytes: bundle.size, action: .trash)
-                if bundleSafety.check(bundle.path) == .allowed {
+                if bundleAllowed {
                     do {
                         try removeBundle(URL(fileURLWithPath: bundle.path))
                         outcomes.append(ItemOutcome(path: bundle.path, source: item.source, bytes: bundle.size, result: .trashed, message: nil))

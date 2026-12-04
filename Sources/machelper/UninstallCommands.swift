@@ -9,7 +9,7 @@ struct Uninstall: ParsableCommand {
         Leftovers are matched by bundle identifier. Caches, logs, preferences and launch agents are selected;
         Application Support / Containers / Group Containers may hold your documents and are kept unless --with-data.
         Leftovers in /Library (system level) are listed for manual removal.
-        Apps installed with a Homebrew cask are removed with `brew uninstall --cask <token>`; --with-data adds --zap.
+        Apps installed with a Homebrew cask are removed with `brew uninstall --cask <token>`; the app is deleted, not moved to the Trash. Leftovers the person selected are still moved to the Trash.
         If Homebrew cannot remove it, rerun with --no-homebrew to remove the app directly.
         Examples:
           machelper uninstall --list --json
@@ -54,7 +54,7 @@ struct Uninstall: ParsableCommand {
         let homebrew: HomebrewCaskClient? = noHomebrew ? nil : .system
         let cask = homebrew?.managedCask(forAppAt: target.path)
         let report = try AppUninstaller.execute(plan, dryRun: !apply.shouldApply, permanent: permanent,
-                                                homebrew: homebrew, zap: withData)
+                                                homebrew: homebrew)
 
         if output.json {
             struct Out: Encodable {
@@ -67,7 +67,7 @@ struct Uninstall: ParsableCommand {
             try Output.json(Out(applied: apply.shouldApply, plan: plan, report: report, homebrewCask: cask))
         } else {
             Output.line("\(target.name) \(target.version ?? "")  (\(target.bundleID))")
-            if let cask { Output.line("Homebrew cask: \(cask.token)\(withData ? " (--zap)" : "")") }
+            if let cask { Output.line("Homebrew cask: \(cask.token)") }
             if let reason = target.protectedReason { Output.line("Cannot uninstall: \(reason)") }
             if target.isRunning { Output.line("\(target.name) is running: quit it before uninstalling.") }
             for i in plan.items {

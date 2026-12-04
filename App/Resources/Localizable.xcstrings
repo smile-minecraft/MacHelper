@@ -45403,13 +45403,31 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "Homebrew 將解除安裝 cask %@。" } }
       }
     },
-    "Homebrew will also remove the leftovers listed by the cask (--zap).": {
+    "Homebrew removes %@ directly. The app does not go to the Trash, so you cannot get it back from there. The leftovers you checked are still moved to the Trash, where you can get them back.": {
       "localizations": {
-        "es": { "stringUnit": { "state": "translated", "value": "Homebrew también eliminará los restos que enumera el cask (--zap)." } },
-        "ja": { "stringUnit": { "state": "translated", "value": "Homebrew は cask が列挙する残り物も削除します（--zap）。" } },
-        "ko": { "stringUnit": { "state": "translated", "value": "Homebrew가 cask에 나열된 잔여 항목도 제거합니다(--zap)." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Homebrew 也会移除 cask 列出的残留项目（--zap）。" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Homebrew 也會移除 cask 列出的殘留項目（--zap）。" } }
+        "es": { "stringUnit": { "state": "translated", "value": "Homebrew elimina %@ directamente. La app no va a la Papelera, así que no podrás recuperarla desde ahí. Los restos que marcaste sí se mueven a la Papelera, donde podrás recuperarlos." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Homebrew は %@ を直接削除します。ゴミ箱には入らないため、そこから戻すことはできません。チェックした残りはゴミ箱に入り、そこから戻せます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Homebrew가 %@을(를) 바로 제거합니다. 휴지통으로 이동하지 않으므로 휴지통에서 다시 꺼낼 수 없습니다. 선택한 잔여 항목은 계속 휴지통으로 이동하며 다시 꺼낼 수 있습니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Homebrew 会直接移除“%@”，不会放进废纸篓，因此无法从废纸篓拿回来。已勾选的残留仍会移到废纸篓，需要时可以拿回来。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Homebrew 會直接移除「%@」，不會放進垃圾桶，因此無法從垃圾桶拿回來。已勾選的殘留仍會移到垃圾桶，需要時可以拿回來。" } }
+      }
+    },
+    "This cask also installs %@, which Homebrew removes at the same time.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Este cask también instala %@, que Homebrew eliminará al mismo tiempo." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "この cask は %@ もインストールしており、Homebrew は同時に削除します。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 cask는 %@도 설치하며, Homebrew가 함께 제거합니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这个 cask 也会安装 %@，Homebrew 会一并移除。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這個 cask 也會安裝 %@，Homebrew 會一併移除。" } }
+      }
+    },
+    "Homebrew can need an administrator for this cask. If it does, run this in Terminal: brew uninstall --cask %@": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Homebrew puede necesitar un administrador para este cask. Si es el caso, ejecuta esto en Terminal: brew uninstall --cask %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "この cask では Homebrew に管理者権限が必要な場合があります。その場合はターミナルで次を実行してください: brew uninstall --cask %@" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 cask는 Homebrew에 관리자 권한이 필요할 수 있습니다. 그렇다면 터미널에서 다음을 실행하세요: brew uninstall --cask %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这个 cask 可能需要 Homebrew 使用管理员权限。若是如此，请在终端运行：brew uninstall --cask %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這個 cask 可能需要 Homebrew 使用管理員權限。若是如此，請在終端機執行：brew uninstall --cask %@" } }
       }
     }
   },
