@@ -271,21 +271,32 @@ public struct HomebrewCaskClient: Sendable {
             }
         }
 
+        // Set before the process starts: a command that exits at once can otherwise miss the
+        // handler and keep the caller waiting for the whole timeout.
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         guard (try? process.run()) != nil else {
+            process.terminationHandler = nil
             out.fileHandleForReading.readabilityHandler = nil
             err.fileHandleForReading.readabilityHandler = nil
             return RunResult(status: -1, stdout: "", stderr: "Couldn’t start \(tool)", signal: nil, timedOut: nil)
         }
 
-        let exited = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in exited.signal() }
         var timedOut: TimeInterval?
         if exited.wait(timeout: .now() + timeout) == .timedOut {
             timedOut = timeout
-            process.terminate()
+            // The command may have exited between the wait and this check, and signalling a pid
+            // that is already gone could reach an unrelated process that reused it.
+            if process.isRunning { process.terminate() }
             if exited.wait(timeout: .now() + killGrace) == .timedOut {
-                kill(process.processIdentifier, SIGKILL)
-                exited.wait()
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                // Bounded: a child that survives even SIGKILL must not hang the caller forever.
+                if exited.wait(timeout: .now() + 5) == .timedOut {
+                    out.fileHandleForReading.readabilityHandler = nil
+                    err.fileHandleForReading.readabilityHandler = nil
+                    return RunResult(status: -1, stdout: output.stdout, stderr: output.stderr,
+                                     signal: nil, timedOut: timedOut)
+                }
             }
         }
         process.terminationHandler = nil

@@ -338,6 +338,32 @@ private final class BrewUninstallRemover: @unchecked Sendable {
         #expect(BrewUninstallFixtures.logLines(log).isEmpty)
     }
 
+    @Test func aCommandThatExitsAtOnceIsNotReportedAsATimeout() throws {
+        let t = try BrewUninstallFixtures.temp()
+        let log = t.appending(path: "brew.log")
+        try Data().write(to: log)
+        let brew = try BrewUninstallFixtures.brew(at: t.appending(path: "brew"), mode: "fail", log: log)
+        // A long limit: only a command that is really waited on can reach it.
+        let client = HomebrewCaskClient(brew: brew, caskroomRoot: t.appending(path: "Caskroom"), timeout: 60)
+        let cask = HomebrewCask(token: "brew-fixture", version: "1.0", artifactPath: t.path)
+
+        let started = Date()
+        do {
+            _ = try client.uninstall(cask)
+            Issue.record("an immediately failing brew must throw")
+        } catch let error as HomebrewCaskError {
+            guard case .failed(let detail) = error else {
+                Issue.record("wrong error: \(error)")
+                return
+            }
+            #expect(Date().timeIntervalSince(started) < 2,
+                    "the exit ends the wait; it must not run to the 60 s limit")
+            #expect(!detail.contains("timed out"), "detail: \(detail)")
+            #expect(!detail.contains("signal"), "detail: \(detail)")
+            #expect(detail.contains("Cask 'brew-fixture' is not installed."), "detail: \(detail)")
+        }
+    }
+
     @Test func nonHomebrewAppStillUsesTheNormalBundleRemoval() throws {
         let t = try BrewUninstallFixtures.temp()
         let caskroom = t.appending(path: "Caskroom")
