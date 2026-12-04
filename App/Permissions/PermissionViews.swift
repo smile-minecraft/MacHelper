@@ -337,6 +337,13 @@ struct PermissionRow: View {
     let item: PermissionCenter.Item
     @Binding var isExpanded: Bool
     var presentPrePrompt: (PermissionID) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The one curve this row expands on: the chevron and the three facts it reveals move
+    /// together, on the shared state curve (a plain fade with Reduce Motion).
+    static func expandAnimation(reduced: Bool) -> Animation {
+        Motion.stateChange(reduced: reduced)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -360,11 +367,11 @@ struct PermissionRow: View {
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 8)
                 PermissionActionButton(item: item, prominent: item.isRequired, presentPrePrompt: presentPrePrompt)
-                // A rotating chevron is the one control on this row; the row's other content is not
-                // animated. The rotation uses the press spring so the arrow answers the click at
-                // once and settles, and it is a rotation rather than a scale so nothing reflows.
+                // A rotating chevron is the one control on this row. It is a rotation rather than
+                // a scale so nothing reflows, and it takes the row's expansion curve: wrapping the
+                // toggle in its own `withAnimation` played the expansion twice.
                 Button {
-                    withAnimation(Motion.press ?? Motion.fade) { isExpanded.toggle() }
+                    isExpanded.toggle()
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.mhCaption.weight(.semibold))
@@ -377,21 +384,19 @@ struct PermissionRow: View {
                 .help(isExpanded ? "Hide details" : "Show details")
                 .accessibilityLabel(isExpanded ? "Hide details" : "Show details")
             }
-            // The group is always on screen, so it is the one that owns the transaction that plays
-            // the insert and removal of the facts under the row.
-            Group {
-                if isExpanded {
-                    PermissionFacts(info: item.info)
-                        .padding(.leading, 34)
-                        .padding(.top, 2)
-                }
+            // The facts sit inside the `if` with their own transition: attached to a container that
+            // stays on screen, a transition is never played. The row below owns the animation.
+            if isExpanded {
+                PermissionFacts(info: item.info)
+                    .padding(.leading, 34)
+                    .padding(.top, 2)
+                    .transition(Motion.stateSwapKind(reduced: reduceMotion).anyTransition)
             }
-            .transition(Motion.stateSwap)
         }
         .padding(.vertical, 2)
         // The three facts appear under the row: the row is one Form cell, so the closed rows below
         // it step down once. The swap rises the new content a few points, and Reduce Motion keeps
         // a plain fade, so the row never jumps.
-        .animatesStateChanges(isExpanded)
+        .animation(Self.expandAnimation(reduced: reduceMotion), value: isExpanded)
     }
 }
