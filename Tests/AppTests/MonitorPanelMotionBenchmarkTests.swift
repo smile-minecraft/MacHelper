@@ -7,12 +7,14 @@ import Testing
 @testable import Storage
 
 /// CPU-time probe for the once-per-second menu bar work. It calls the production functions and
-/// writes the medians (one sample per process run) under the checkout's ignored `tmp/` folder so
-/// baseline and optimized runs can be compared without asserting machine-specific thresholds.
+/// writes the medians (one sample per process run) to the system temporary directory so baseline
+/// and optimized runs can be compared without asserting machine-specific thresholds.
 @Suite("MonitorPanelMotion benchmark")
 @MainActor
 struct MonitorPanelMotionBenchmarkTests {
-    @Test func sampleWorkPerSecond() throws {
+    // Benchmarking is opt-in so an ordinary test run never spends minutes in this probe.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["MACHELPER_RUN_MONITOR_BENCHMARKS"] == "1"))
+    func sampleWorkPerSecond() throws {
         let store = MonitorStore.makeForTests(modules: [.cpu, .memory, .network])
         var config = MonitorConfiguration.default
         config.modules[.cpu] = ModuleConfig(enabled: true, inMenuBar: true, style: .sparkline, interval: 1)
@@ -62,10 +64,8 @@ struct MonitorPanelMotionBenchmarkTests {
 
         #expect(checksum.isFinite)
 
-        let source = URL(fileURLWithPath: #filePath)
-        let root = source.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let output = root.appendingPathComponent("tmp").appendingPathComponent("monitor-panel-motion-benchmark.json")
-        try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("machelper-monitor-panel-motion-benchmark.json")
         let payload = """
         {"seriesNsPerCall":\(seriesNs),"itemsNsPerCall":\(itemsNs),"compareNsPerCall":\(compareNs),"pointsInModels":\(pointsInModels),"seriesIterations":\(seriesIterations),"itemIterations":\(itemIterations),"compareIterations":\(compareIterations)}
         """
