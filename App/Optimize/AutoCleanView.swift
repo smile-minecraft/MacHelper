@@ -29,17 +29,20 @@ struct AutoCleanView: View {
                          : "Items are deleted directly and free space immediately: caches, logs, and (if enabled) expired temporary files. In-use items and items managed by the system are never touched.")
                         .font(.mhCaption).foregroundStyle(Palette.textMuted)
                 }
-                if let scheduleError = model.scheduleMigrationError {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label("Background schedule update failed", systemImage: "exclamationmark.triangle")
-                            .font(.mhCaption).foregroundStyle(Theme.orange)
-                        Text(scheduleError).font(.mhCaption).foregroundStyle(Palette.textMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Retry schedule update") { model.retryScheduleMigration() }
-                            .controlSize(.small)
+                Group {
+                    if let scheduleError = model.scheduleMigrationError {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Background schedule update failed", systemImage: "exclamationmark.triangle")
+                                .font(.mhCaption).foregroundStyle(Theme.orange)
+                            Text(scheduleError).font(.mhCaption).foregroundStyle(Palette.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Retry schedule update") { model.retryScheduleMigration() }
+                                .controlSize(.small)
+                        }
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
                 }
+                .transition(Motion.stateSwap)
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Toggle("Clean expired temporary files", isOn: Binding(get: { model.tempClean },
@@ -93,15 +96,23 @@ struct AutoCleanView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if model.enabled && model.agentStatus == .requiresApproval {
-                HStack {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.orange)
-                    Text("The background schedule needs your approval in Login Items.")
-                    Button("Open Login Items") { PermissionFlow.shared.openGuided(.autoCleanSchedule) }
+            Group {
+                if model.enabled && model.agentStatus == .requiresApproval {
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.orange)
+                        Text("The background schedule needs your approval in Login Items.")
+                        Button("Open Login Items") { PermissionFlow.shared.openGuided(.autoCleanSchedule) }
+                    }
+                    .font(.mhCallout)
                 }
-                .font(.mhCallout)
             }
-            if let m = model.message { Text(m).font(.mhCaption).foregroundStyle(Palette.textMuted) }
+            .transition(Motion.stateSwap)
+            Group {
+                if let m = model.message {
+                    Text(m).font(.mhCaption).foregroundStyle(Palette.textMuted)
+                }
+            }
+            .transition(Motion.stateSwap)
 
             HStack {
                 Text("You can also run it from the command line: machelper autoclean --now").font(.mhCaption).foregroundStyle(Palette.textFaint).textSelection(.enabled)
@@ -113,6 +124,19 @@ struct AutoCleanView: View {
         }
         .padding(20)
         .frame(width: 520)
+        // One animation on the container that is always there: the transitions above are on the
+        // blocks that come and go, so they run even though those blocks are rebuilt from scratch.
+        .animatesStateChanges(AutoCleanStateChanges(
+            scheduleError: model.scheduleMigrationError,
+            needsLoginItemsApproval: model.enabled && model.agentStatus == .requiresApproval,
+            message: model.message))
         .onAppear { model.refresh() }
     }
+}
+
+/// Everything on this page that makes a conditional block appear or disappear.
+private struct AutoCleanStateChanges: Equatable {
+    var scheduleError: String?
+    var needsLoginItemsApproval: Bool
+    var message: String?
 }

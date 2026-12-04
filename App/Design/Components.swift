@@ -673,8 +673,12 @@ struct SkeletonRows: View, Equatable {
         .foregroundStyle(Palette.inset)
         .opacity(dim ? 0.55 : 1)
         .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(Motion.shimmer(duration: 0.9)) { dim = true }
+            withAnimation(Motion.shimmer(duration: 0.9, reduced: reduceMotion)) { dim = !reduceMotion }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            // A setting flipped while rows are loading must stop the repeating animation, not
+            // leave a render-server loop running until the placeholder disappears.
+            withAnimation(Motion.shimmer(duration: 0.9, reduced: reduced)) { dim = !reduced }
         }
         .accessibilityLabel("Loading")
     }

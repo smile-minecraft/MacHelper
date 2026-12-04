@@ -255,9 +255,18 @@ final class SlimeView: NSView {
     }
 
     private func tick() {
-        // Nothing to do while hidden, covered or with Reduce Motion on.
-        guard let window, window.isVisible, window.occlusionState.contains(.visible), !reduceMotion else { return }
+        // Nothing to do while hidden, covered or with Reduce Motion on; skipping the redraw here
+        // also keeps the timer's per-frame work to one cheap status check.
+        guard SlimeView.shouldRedraw(reduceMotion: reduceMotion,
+                                     isVisible: window?.isVisible ?? false,
+                                     isOccluded: !(window?.occlusionState.contains(.visible) ?? false)) else { return }
         if currentPose != shownPose { needsDisplay = true }
+    }
+
+    /// Pure redraw gate shared with the animation tests: scaled poses are only computed when the
+    /// mascot can actually be seen changing.
+    static func shouldRedraw(reduceMotion: Bool, isVisible: Bool, isOccluded: Bool) -> Bool {
+        !reduceMotion && isVisible && !isOccluded
     }
 
     private var currentPose: SlimePose {

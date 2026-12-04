@@ -9,6 +9,8 @@ struct Uninstall: ParsableCommand {
         Leftovers are matched by bundle identifier. Caches, logs, preferences and launch agents are selected;
         Application Support / Containers / Group Containers may hold your documents and are kept unless --with-data.
         Leftovers in /Library (system level) are listed for manual removal.
+        Apps installed with a Homebrew cask are removed with `brew uninstall --cask <token>`; the app is deleted, not moved to the Trash. Leftovers the person selected are still moved to the Trash.
+        If Homebrew cannot remove it, rerun with --no-homebrew to remove the app directly.
         Examples:
           machelper uninstall --list --json
           machelper uninstall "Some App"                 # preview
@@ -38,6 +40,9 @@ struct Uninstall: ParsableCommand {
     @Flag(name: .long, help: "Delete permanently instead of moving to the Trash.")
     var permanent = false
 
+    @Flag(name: .long, help: "Remove the app directly even when a Homebrew cask manages it.")
+    var noHomebrew = false
+
     func run() throws {
         if list { return try listApps() }
         if orphans { return try runOrphans() }
@@ -46,13 +51,23 @@ struct Uninstall: ParsableCommand {
         let apps = AppUninstaller.installedApps()
         let target = try AppUninstaller.find(app, in: apps)
         let plan = AppUninstaller.plan(for: target, includeUserData: withData, otherApps: apps)
-        let report = try AppUninstaller.execute(plan, dryRun: !apply.shouldApply, permanent: permanent)
+        let homebrew: HomebrewCaskClient? = noHomebrew ? nil : .system
+        let cask = homebrew?.managedCask(forAppAt: target.path)
+        let report = try AppUninstaller.execute(plan, dryRun: !apply.shouldApply, permanent: permanent,
+                                                homebrew: homebrew)
 
         if output.json {
-            struct Out: Encodable { let schemaVersion = 1; let applied: Bool; let plan: UninstallPlan; let report: CleanReport }
-            try Output.json(Out(applied: apply.shouldApply, plan: plan, report: report))
+            struct Out: Encodable {
+                let schemaVersion = 1
+                let applied: Bool
+                let plan: UninstallPlan
+                let report: CleanReport
+                let homebrewCask: HomebrewCask?
+            }
+            try Output.json(Out(applied: apply.shouldApply, plan: plan, report: report, homebrewCask: cask))
         } else {
             Output.line("\(target.name) \(target.version ?? "")  (\(target.bundleID))")
+            if let cask { Output.line("Homebrew cask: \(cask.token)") }
             if let reason = target.protectedReason { Output.line("Cannot uninstall: \(reason)") }
             if target.isRunning { Output.line("\(target.name) is running: quit it before uninstalling.") }
             for i in plan.items {
