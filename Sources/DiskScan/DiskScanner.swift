@@ -279,12 +279,20 @@ public final class DiskScanner: @unchecked Sendable {
                     var privateSize: UInt64 = 0
                     var cloneID: UInt64 = 0
                     var cloneRefCount: UInt32 = 0
-                    withUnsafeBytes(of: e.name) { raw in
-                        _ = mh_read_clone_info(fd, raw.baseAddress!.assumingMemoryBound(to: CChar.self),
+                    var status: Int32 = -1
+                    // A signal can interrupt the query too; that is worth one more try.
+                    for attempt in 0..<2 {
+                        status = withUnsafeBytes(of: e.name) { raw in
+                            mh_read_clone_info(fd, raw.baseAddress!.assumingMemoryBound(to: CChar.self),
                                                &privateSize, &cloneID, &cloneRefCount)
+                        }
+                        if status == 0 || errno != EINTR || attempt == 1 { break }
                     }
+                    // Without the private size the file still shares blocks, so counting all of
+                    // its allocation is the safe answer: never report less than is really used.
+                    let unshared = status == 0 ? min(privateSize, alloc) : alloc
                     shared.append(SharedFile(kind: .clone, key: e.cloneID, full: alloc,
-                                             unshared: min(privateSize, alloc), node: keep))
+                                             unshared: unshared, node: keep))
                 } else {
                     record(alloc, keep: keep, in: node)
                     bytes += alloc

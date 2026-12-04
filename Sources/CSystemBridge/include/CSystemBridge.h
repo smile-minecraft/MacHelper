@@ -134,6 +134,7 @@ int mh_read_dir_entries(int dirfd, MHDirEntry *_Nonnull out, int capacity);
 /// need the answer. `dirfd` and `name` identify the file relative to the directory being read.
 /// Fills `privateSize`, `cloneID` and `cloneRefCount`; attributes the volume does not report are
 /// left 0. Returns 0 on success, -1 with errno set otherwise.
-int mh_read_clone_info(int dirfd, const char *name, uint64_t *privateSize, uint64_t *cloneID, uint32_t *cloneRefCount);
+int mh_read_clone_info(int dirfd, const char *_Nonnull name, uint64_t *_Nonnull privateSize,
+                       uint64_t *_Nonnull cloneID, uint32_t *_Nonnull cloneRefCount);
 
 #endif

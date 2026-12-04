@@ -116,16 +116,22 @@ fileprivate struct FlatScanTree: Sendable {
     }
 
     /// True when every field has the same length and the parent indices describe one tree whose
-    /// root is the first node. Checked when a snapshot is read, so the walks below can trust it.
+    /// root is a directory first node. Checked when a snapshot is read, so the walks below can
+    /// trust it: a restored file that holds children, or a negative count, would otherwise show up
+    /// as a broken tree long after the snapshot was read.
     var isWellFormed: Bool {
         let count = names.count
         guard count > 0, isDirectory.count == count, modified.count == count, size.count == count,
               fileCount.count == count, smallFilesSize.count == count, smallFilesCount.count == count,
               readError.count == count, skippedCloudOnly.count == count, parentIndex.count == count,
-              parentIndex[0] == -1 else { return false }
-        for i in stride(from: count - 1, through: 1, by: -1) {
+              parentIndex[0] == -1, isDirectory[0] else { return false }
+        for i in 0..<count {
+            if fileCount[i] < 0 || smallFilesCount[i] < 0 { return false }
+            if i == 0 { continue }
             let parent = Int(parentIndex[i])
             if parent < 0 || parent >= i { return false }
+            // Only a directory can be someone's parent.
+            if !isDirectory[parent] { return false }
         }
         return true
     }
