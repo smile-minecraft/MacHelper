@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 /// An app that is running right now, reduced to what a folder name can be matched against.
-public struct RunningApp: Sendable, Hashable {
+public struct RunningOwner: Sendable, Hashable {
     /// Reverse-DNS identifier, when the app has one. Container folders are named by it.
     public let bundleID: String?
     /// The names the app may be filed under: its localized name and the Info.plist names
@@ -25,20 +25,20 @@ public struct RunningApp: Sendable, Hashable {
 /// is always filed under the full bundle identifier. Rules that cannot name every app they may match
 /// use this to stay away from a running app's data.
 public struct RunningOwners: Sendable {
-    public let apps: [RunningApp]
+    public let apps: [RunningOwner]
     private let entries: [Entry]
 
     /// One app with its keys precomputed, so a lookup walks a few small sets instead of re-deriving
     /// names per path.
     private struct Entry: Sendable {
-        let app: RunningApp
+        let app: RunningOwner
         /// Lowercased folder names a cache/log folder of this app may use.
         let nameKeys: Set<String>
         /// Lowercased bundle identifier only: container folders are never named after CFBundleName.
         let bundleIDKeys: Set<String>
     }
 
-    public init(_ apps: [RunningApp]) {
+    public init(_ apps: [RunningOwner]) {
         self.apps = apps
         self.entries = apps.map { app in
             var names = Set<String>()
@@ -59,7 +59,7 @@ public struct RunningOwners: Sendable {
     /// The folder directly below the known area is the owner key; a path deeper than that keeps the
     /// same owner (`~/Library/Application Support/Slack/Code Cache/x.bin` is Slack's), and the folder
     /// itself is owned too (`~/Library/Caches/com.foo.App` is foo's).
-    public func owner(of path: String, home: String) -> RunningApp? {
+    public func owner(of path: String, home: String) -> RunningOwner? {
         let base = home.hasSuffix("/") ? home : home + "/"
         for area in Self.areas {
             let prefix = base + area.suffix
@@ -99,7 +99,7 @@ public struct RunningOwners: Sendable {
                     if let value = info[key] as? String, !value.isEmpty, !names.contains(value) { names.append(value) }
                 }
             }
-            return RunningApp(bundleID: app.bundleIdentifier, names: names)
+            return RunningOwner(bundleID: app.bundleIdentifier, names: names)
         })
     }
 }

@@ -12,9 +12,9 @@ final class FakeRunningApplications: @unchecked Sendable {
     private let lock = NSLock()
     private var bundleIDs: Set<String>
     private var processNames: Set<String>
-    private var apps: [RunningApp]
+    private var apps: [RunningOwner]
 
-    init(processNames: Set<String> = [], bundleIDs: Set<String> = [], apps: [RunningApp] = []) {
+    init(processNames: Set<String> = [], bundleIDs: Set<String> = [], apps: [RunningOwner] = []) {
         self.processNames = processNames
         self.bundleIDs = bundleIDs
         self.apps = apps
@@ -40,7 +40,7 @@ final class FakeRunningApplications: @unchecked Sendable {
     }
 
     /// An app starts (or was already running) with the folders its data may live in.
-    func start(app: RunningApp) {
+    func start(app: RunningOwner) {
         locked { self.apps.append(app) }
     }
 

@@ -5,7 +5,7 @@ import Testing
 /// The owner guard: a wildcard rule stays away from the folders of an app that is running.
 @Suite struct RunningOwnerTests {
     private let staleDays: Double = 30
-    private let slack = RunningApp(bundleID: "com.tinyspeck.slackmacgap", names: ["Slack"])
+    private let slack = RunningOwner(bundleID: "com.tinyspeck.slackmacgap", names: ["Slack"])
 
     private func safety(_ t: TempDir) -> PathSafety {
         PathSafety(protectedPaths: [], whitelist: [], allowedRoots: [t.path], minimumDepth: 2)
@@ -22,7 +22,7 @@ import Testing
     }
 
     /// A fixed app list, for the tests that only need the guard to make a decision.
-    private func owners(_ apps: [RunningApp]) -> RunningApplications {
+    private func owners(_ apps: [RunningOwner]) -> RunningApplications {
         RunningApplications(bundleIDs: { [] }, processNames: { [] }, runningOwners: { RunningOwners(apps) })
     }
 
@@ -35,9 +35,9 @@ import Testing
 
     @Test func ownerLookupUsesNamesAndBundleIdentifiers() {
         let owners = RunningOwners([
-            RunningApp(bundleID: "com.tinyspeck.slackmacgap", names: ["Slack", "slack"]),
-            RunningApp(bundleID: "com.microsoft.VSCode", names: ["Code"]),
-            RunningApp(bundleID: nil, names: ["BackgroundOnly"]),
+            RunningOwner(bundleID: "com.tinyspeck.slackmacgap", names: ["Slack", "slack"]),
+            RunningOwner(bundleID: "com.microsoft.VSCode", names: ["Code"]),
+            RunningOwner(bundleID: nil, names: ["BackgroundOnly"]),
         ])
         let home = "/Users/someone"
 
@@ -203,14 +203,14 @@ import Testing
 
     /// One generated scan: what runs, and the folder names a wildcard rule expands to.
     fileprivate struct GeneratedCase {
-        var apps: [RunningApp]
+        var apps: [RunningOwner]
         var folders: [String]
     }
 
     /// What the guard must do, worked out from the rule's documented contract rather than from the
     /// implementation: a folder belongs to an app when its lowercased name equals one of the app's
     /// names, its bundle identifier, or that identifier's last segment.
-    private func ownerKeys(_ apps: [RunningApp]) -> Set<String> {
+    private func ownerKeys(_ apps: [RunningOwner]) -> Set<String> {
         var keys = Set<String>()
         for app in apps {
             for name in app.names where !name.isEmpty { keys.insert(name.lowercased()) }
@@ -278,7 +278,7 @@ private final class OwnerReadCounter: @unchecked Sendable {
         return count
     }
 
-    func source(owners: [RunningApp]) -> RunningApplications {
+    func source(owners: [RunningOwner]) -> RunningApplications {
         RunningApplications(bundleIDs: { [] }, processNames: { [] },
                             runningOwners: {
                                 self.lock.lock()
@@ -327,12 +327,12 @@ private enum RunningOwnerGenerator {
 
     static func `case`(using rng: inout SplitMix64) -> RunningOwnerTests.GeneratedCase {
         let appCount = rng.int(0..<4)
-        let apps = (0..<appCount).map { _ -> RunningApp in
+        let apps = (0..<appCount).map { _ -> RunningOwner in
             let product = rng.pick(productNames)
             var names = [rng.casing(product)]
             if rng.chance(2) { names.append(rng.casing(product) + " Helper") }
             let bundleID: String? = rng.chance(4) ? nil : "\(rng.pick(vendors)).\(rng.casing(product))"
-            return RunningApp(bundleID: bundleID, names: names)
+            return RunningOwner(bundleID: bundleID, names: names)
         }
         let folderCount = rng.int(1..<5)
         var folders: [String] = []
