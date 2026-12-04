@@ -10,12 +10,44 @@ public struct FanCurve: Codable, Sendable, Hashable {
             self.celsius = celsius
             self.fraction = min(max(fraction, 0), 1)
         }
+
+        private enum CodingKeys: String, CodingKey { case celsius, fraction }
+
+        /// A stored point is untrusted: a hand-edited settings domain or a corrupted policy file
+        /// must not hand the Helper a NaN temperature or a speed outside 0...1, where the fan math
+        /// would silently command nothing. Bad numbers are rejected; a stray fraction is clamped to
+        /// the range the curve can express.
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let celsius = try container.decode(Double.self, forKey: .celsius)
+            let fraction = try container.decode(Double.self, forKey: .fraction)
+            guard celsius.isFinite, fraction.isFinite else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: celsius.isFinite ? .fraction : .celsius, in: container,
+                    debugDescription: "curve point must be a finite temperature and speed")
+            }
+            self.init(celsius: celsius, fraction: fraction)
+        }
     }
 
     public private(set) var points: [Point]
 
     public init(points: [Point]) {
         self.points = points.sorted { $0.celsius < $1.celsius }
+    }
+
+    private enum CodingKeys: String, CodingKey { case points }
+
+    /// Decoded policies are untrusted. Sorting here keeps the piecewise walk honest: synthesized
+    /// decoding would store the array as written, and an out-of-order curve reports the wrong speed.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(points: try container.decode([Point].self, forKey: .points))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(points, forKey: .points)
     }
 
     /// Piecewise-linear interpolation; flat beyond the first and last points.
