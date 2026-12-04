@@ -194,17 +194,30 @@ private final class ProjectGitIndex {
     }
 
     /// A project may be a subdirectory of a repository, so look upwards as `git -C` would.
+    ///
+    /// Only the directories actually walked decide the answer, so their entries are written once the
+    /// walk ends: memoising the intermediate "no `.git` here" verdicts of the first project made
+    /// every sibling project under the same monorepo look untracked.
     private func hasRepository(_ project: String) -> Bool {
-        var dir = project
+        var dir = URL(fileURLWithPath: project).resolvingSymlinksInPath().path
+        var visited: [String] = []
+        var found = false
         while true {
-            if let cached = repositoryBelow[dir] { return cached }
-            let found = fm.fileExists(atPath: dir + "/.git")
-            repositoryBelow[dir] = found
-            if found { return true }
+            if let cached = repositoryBelow[dir] {
+                found = cached
+                break
+            }
+            visited.append(dir)
+            if fm.fileExists(atPath: dir + "/.git") {
+                found = true
+                break
+            }
             let parent = (dir as NSString).deletingLastPathComponent
-            if parent == dir { return false }
+            if parent == dir { break }
             dir = parent
         }
+        for d in visited { repositoryBelow[d] = found }
+        return found
     }
 
     private static func lsFiles(in project: String) -> Set<String> {
