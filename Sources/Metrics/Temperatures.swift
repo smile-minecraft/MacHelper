@@ -15,6 +15,10 @@ public struct TemperatureReading: Sendable, Hashable, Codable, Identifiable {
 public final class HIDTemperatureSensors: @unchecked Sendable {
     private let client: IOHIDEventSystemClient
     private let lock = NSLock()
+    /// A sensor's `Product` name and category never change while it is present. Reading the
+    /// property in every round was most of the cost; the pointer identifies the service object
+    /// the event system hands back on each call.
+    private var cached: [UnsafeRawPointer: (name: String, category: TemperatureReading.Category)] = [:]
 
     public init?() {
         let matching: [String: Int] = [
@@ -42,16 +46,37 @@ public final class HIDTemperatureSensors: @unchecked Sendable {
         lock.withLock {
             guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return [] }
             var result: [TemperatureReading] = []
+            var present: Set<UnsafeRawPointer> = []
+            present.reserveCapacity(services.count)
             for service in services {
-                guard let name = IOHIDServiceClientCopyProperty(service, "Product" as CFString) as? String,
-                      let event = IOHIDServiceClientCopyEvent(service, Int64(MH_HID_EVENT_TYPE_TEMPERATURE), 0, 0)
+                guard let event = IOHIDServiceClientCopyEvent(service, Int64(MH_HID_EVENT_TYPE_TEMPERATURE), 0, 0)
                 else { continue }
                 let value = IOHIDEventGetFloatValue(event, Int32(MH_HID_EVENT_FIELD_TEMPERATURE))
                 guard let celsius = SMCThermal.celsius(value) else { continue }
-                result.append(TemperatureReading(name: name, celsius: celsius, category: Self.categorize(name)))
+                let key = Unmanaged.passUnretained(service).toOpaque()
+                present.insert(key)
+                let name: String, category: TemperatureReading.Category
+                if let known = cached[key] {
+                    (name, category) = known
+                } else {
+                    guard let product = IOHIDServiceClientCopyProperty(service, "Product" as CFString) as? String
+                    else { continue }
+                    name = product
+                    category = Self.categorize(product)
+                    cached[key] = (name, category)
+                }
+                result.append(TemperatureReading(name: name, celsius: celsius, category: category))
+            }
+            if cached.count > present.count {
+                cached = cached.filter { present.contains($0.key) }
             }
             // Several sensors can share a name; keep the hottest.
-            let merged = Dictionary(result.map { ($0.name, $0) }) { $0.celsius >= $1.celsius ? $0 : $1 }
+            var merged: [String: TemperatureReading] = [:]
+            merged.reserveCapacity(result.count)
+            for reading in result {
+                if let existing = merged[reading.name], existing.celsius >= reading.celsius { continue }
+                merged[reading.name] = reading
+            }
             return merged.values.sorted { $0.name < $1.name }
         }
     }

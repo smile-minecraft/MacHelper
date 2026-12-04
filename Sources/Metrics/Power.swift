@@ -30,6 +30,8 @@ public final class PowerSampler: @unchecked Sendable {
     /// created. `sample()` then reads the SMC rails only.
     private let ioReport: (subscription: IOReportSubscriptionRef, channels: CFMutableDictionary)?
     private var previous: (CFDictionary, Date)?
+    /// The subscription's channel names and unit divisors, rebuilt only if the list changes.
+    private var channelMetadata: [(name: String?, divisor: Double)] = []
     private let smc: SMC?
     private let hasSystemRail: Bool
     private let lock = NSLock()
@@ -108,21 +110,35 @@ public final class PowerSampler: @unchecked Sendable {
         let seconds = now.timeIntervalSince(prevTime)
         guard seconds > 0 else { return nil }
 
-        var watts: [String: Double] = [:]
         let items = (delta as NSDictionary)["IOReportChannels"] as? [CFDictionary] ?? []
-        for channel in items {
-            guard let name = IOReportChannelGetChannelName(channel) as String? else { continue }
-            let unit = (IOReportChannelGetUnitLabel(channel) as String?)?.trimmingCharacters(in: .whitespaces) ?? ""
-            let raw = Double(IOReportSimpleGetIntegerValue(channel, 0))
-            let joules: Double = switch unit {
-            case "mJ": raw / 1e3
-            case "uJ", "µJ": raw / 1e6
-            case "nJ": raw / 1e9
-            default: raw / 1e3
+        // The subscription's channel list is fixed. Reading its name and unit label every round
+        // built a String and trimmed it per channel; remember them until the list changes.
+        if channelMetadata.count != items.count {
+            channelMetadata = items.map { channel in
+                let unit = (IOReportChannelGetUnitLabel(channel) as String?)?.trimmingCharacters(in: .whitespaces) ?? ""
+                return (name: IOReportChannelGetChannelName(channel) as String?, divisor: Self.energyDivisor(forUnit: unit))
             }
+        }
+        var watts: [String: Double] = [:]
+        watts.reserveCapacity(items.count)
+        for (index, channel) in items.enumerated() {
+            let metadata = channelMetadata[index]
+            guard let name = metadata.name else { continue }
+            let raw = Double(IOReportSimpleGetIntegerValue(channel, 0))
+            let joules = raw / metadata.divisor
             watts[name, default: 0] += joules / seconds
         }
         return watts
+    }
+
+    /// Raw IOReport energy units per joule: the label says which unit the integer value uses.
+    static func energyDivisor(forUnit unit: String) -> Double {
+        switch unit {
+        case "mJ": 1e3
+        case "uJ", "µJ": 1e6
+        case "nJ": 1e9
+        default: 1e3
+        }
     }
 
     private static func subscribeEnergyModel() -> (subscription: IOReportSubscriptionRef,

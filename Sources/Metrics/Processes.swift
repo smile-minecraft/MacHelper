@@ -48,13 +48,26 @@ public protocol ProcessDataSource: Sendable {
     func uptime() -> UInt64
 }
 
+extension ProcessDataSource {
+    /// The kernel's start time for `pid`, read alongside `counters`. It identifies the process
+    /// instance, so a reused pid never answers with the previous process's identity.
+    ///
+    /// The default is nil: a source that cannot supply it still samples correctly, it just
+    /// resolves the path and name from `executablePath`/`name` on every round.
+    func startAbstime(pid: Int32) -> UInt64? { nil }
+}
+
 /// The kernel: proc_listallpids, proc_pid_rusage and proc_pidpath.
-struct SystemProcessDataSource: ProcessDataSource {
+///
+/// `proc_pidpath` is the slowest call in a round, so paths and names are served from
+/// `ProcessIdentityStore` and only re-read when the pid's start time changes.
+final class SystemProcessDataSource: ProcessDataSource, @unchecked Sendable {
     private let timebase: (numer: UInt64, denom: UInt64) = {
         var info = mach_timebase_info_data_t()
         mach_timebase_info(&info)
         return (UInt64(info.numer), UInt64(info.denom))
     }()
+    private let identities = ProcessIdentityStore.shared
 
     func pids() -> [Int32] {
         let count = proc_listallpids(nil, 0)
@@ -65,26 +78,35 @@ struct SystemProcessDataSource: ProcessDataSource {
     }
 
     func counters(pid: Int32) -> (cpuNanos: UInt64, footprint: UInt64)? {
-        var info = rusage_info_v4()
+        // RUSAGE_INFO_V1 is the cheapest flavor that still has user/system time, physical
+        // footprint and the process start time (V0 recomputes more; V4 costs several times
+        // more per pid and is only needed for the disk-I/O counters).
+        var info = rusage_info_v1()
         let ok = withUnsafeMutablePointer(to: &info) { p in
-            p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+            p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V1, $0) }
         }
-        guard ok == 0 else { return nil }
+        guard ok == 0 else {
+            // No counters means no trustworthy start time either: drop the recorded one so a
+            // later lookup cannot answer for a pid that has since been reused.
+            identities.record(start: nil, for: pid)
+            return nil
+        }
+        identities.record(start: info.ri_proc_start_abstime, for: pid)
         // ri_user_time / ri_system_time are mach ticks on Apple Silicon.
         return ((info.ri_user_time + info.ri_system_time) * timebase.numer / timebase.denom,
                 info.ri_phys_footprint)
     }
 
+    func startAbstime(pid: Int32) -> UInt64? {
+        identities.recordedStart(pid: pid)
+    }
+
     func executablePath(pid: Int32) -> String? {
-        var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return nil }
-        return String(decoding: buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        identities.identity(pid: pid).path
     }
 
     func name(pid: Int32) -> String {
-        var buf = [CChar](repeating: 0, count: 1024)
-        proc_name(pid, &buf, UInt32(buf.count))
-        return String(decoding: buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        identities.identity(pid: pid).name
     }
 
     func uptime() -> UInt64 {
@@ -96,7 +118,11 @@ struct SystemProcessDataSource: ProcessDataSource {
 /// included; CPU needs two samples, so the first call reports 0.
 public final class ProcessSampler: @unchecked Sendable {
     private let lock = NSLock()
+    /// The previous round's counters, keyed by pid.
     private var last: [Int32: (cpuNanos: UInt64, at: UInt64)] = [:]
+    /// This round's counters, reused as the next round's `last` instead of allocating.
+    private var current: [Int32: (cpuNanos: UInt64, at: UInt64)] = [:]
+    private var usages: [ProcessUsage] = []
     private let source: any ProcessDataSource
 
     public init() {
@@ -116,8 +142,8 @@ public final class ProcessSampler: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let now = source.uptime()
-        var usages: [ProcessUsage] = []
-        var seen: [Int32: (UInt64, UInt64)] = [:]
+        usages.removeAll(keepingCapacity: true)
+        current.removeAll(keepingCapacity: true)
         var hidden = 0
         for pid in source.pids() where pid > 0 {
             let cpuNanos: UInt64, footprint: UInt64
@@ -130,15 +156,25 @@ public final class ProcessSampler: @unchecked Sendable {
                 hidden += 1
                 continue
             }
-            seen[pid] = (cpuNanos, now)
+            current[pid] = (cpuNanos, now)
             var cpu = 0.0
-            if let prev = last[pid], now > prev.at, cpuNanos >= prev.cpuNanos {
-                cpu = Double(cpuNanos - prev.cpuNanos) / Double(now - prev.at)
+            if let prev = last[pid] {
+                cpu = Self.cpuUsage(previous: prev, current: (cpuNanos, now))
             }
-            // One path lookup per process: the name comes from the same lookup,
-            // so a sample does not resolve every path twice.
-            let executablePath = source.executablePath(pid: pid)
-            let name = Self.name(pid, path: executablePath, source: source)
+            let executablePath: String?
+            let name: String
+            if let start = source.startAbstime(pid: pid) {
+                // The kernel's start time identifies this process instance: the cached path
+                // and name stay valid until the pid is handed to a new process.
+                let identity = ProcessIdentityStore.shared.identity(pid: pid, start: start)
+                executablePath = identity.path
+                name = identity.name
+            } else {
+                // A source without start times (tests, or a process whose counters are read by
+                // the Helper) resolves through the source itself.
+                executablePath = source.executablePath(pid: pid)
+                name = executablePath.map(ProcessGrouping.lastPathComponent) ?? source.name(pid: pid)
+            }
             // A process that ended between its counters and its path lookup has no name left to
             // show, and no next sample either. Dropping it keeps a blank row out of the list
             // instead of counting it as a process this user cannot inspect.
@@ -146,10 +182,46 @@ public final class ProcessSampler: @unchecked Sendable {
             usages.append(ProcessUsage(pid: pid, name: name, path: executablePath, cpu: cpu,
                                        memoryBytes: footprint))
         }
-        last = seen.mapValues { (cpuNanos: $0.0, at: $0.1) }
-        return ProcessSnapshot(byCPU: Array(usages.sorted { $0.cpu > $1.cpu }.prefix(top)),
-                               byMemory: Array(usages.sorted { $0.memoryBytes > $1.memoryBytes }.prefix(top)),
+        // A pid that vanished may be handed to a new process later; forget its cached identity
+        // so the newcomer is never answered from the old instance's entry.
+        for pid in last.keys where current[pid] == nil {
+            ProcessIdentityStore.shared.forget(pid: pid)
+        }
+        // Hand this round's counters to the next round instead of building a new dictionary:
+        // swapping exchanges the two buffers, then the old baseline is cleared in place.
+        swap(&last, &current)
+        current.removeAll(keepingCapacity: true)
+        return ProcessSnapshot(byCPU: Self.top(usages, by: { $0.cpu > $1.cpu }, count: top),
+                               byMemory: Self.top(usages, by: { $0.memoryBytes > $1.memoryBytes }, count: top),
                                hiddenCount: hidden)
+    }
+
+    /// CPU use between two counters, in cores. A new process, a clock that did not advance, or
+    /// a counter that went backwards (the pid was reused) has no interval and reports 0.
+    static func cpuUsage(previous: (cpuNanos: UInt64, at: UInt64),
+                         current: (cpuNanos: UInt64, at: UInt64)) -> Double {
+        guard current.at > previous.at, current.cpuNanos >= previous.cpuNanos else { return 0 }
+        return Double(current.cpuNanos - previous.cpuNanos) / Double(current.at - previous.at)
+    }
+
+    /// The first `count` entries in `order`, without sorting the whole table or copying it.
+    /// Equal entries keep the first one seen, so the result does not depend on sort internals.
+    static func top(_ usages: [ProcessUsage],
+                    by order: (ProcessUsage, ProcessUsage) -> Bool,
+                    count: Int) -> [ProcessUsage] {
+        guard count > 0, !usages.isEmpty else { return [] }
+        var best: [ProcessUsage] = []
+        best.reserveCapacity(min(count, usages.count))
+        for usage in usages {
+            guard best.count == count else {
+                best.append(usage)
+                continue
+            }
+            guard let worst = best.indices.max(by: { order(best[$0], best[$1]) }) else { continue }
+            if order(usage, best[worst]) { best[worst] = usage }
+        }
+        best.sort(by: order)
+        return best
     }
 
     static func name(_ pid: Int32) -> String {
@@ -160,7 +232,7 @@ public final class ProcessSampler: @unchecked Sendable {
     /// Display name for a process whose executable path is already known. Falls back
     /// to proc_name (limited to 32 characters) only when the path is unreadable.
     static func name(_ pid: Int32, path: String?, source: any ProcessDataSource = SystemProcessDataSource()) -> String {
-        if let path { return (path as NSString).lastPathComponent }
+        if let path { return ProcessGrouping.lastPathComponent(path) }
         return source.name(pid: pid)
     }
 

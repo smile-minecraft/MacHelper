@@ -16,6 +16,11 @@ public struct MemoryReading: Sendable, Hashable, Codable {
 }
 
 public enum MemorySampler {
+    /// Constants of this machine: reading them every round costs two sysctls for values that
+    /// cannot change while the process runs.
+    private static let pageSize: UInt64 = UInt64(sysctlInt("hw.pagesize") ?? 16384)
+    private static let totalBytes: UInt64 = UInt64(sysctlInt("hw.memsize") ?? 0)
+
     public static func sample() -> MemoryReading? {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
@@ -25,8 +30,8 @@ public enum MemorySampler {
             }
         }
         guard kr == KERN_SUCCESS else { return nil }
-        let page = UInt64(sysctlInt("hw.pagesize") ?? 16384)
-        let total = UInt64(sysctlInt("hw.memsize") ?? 0)
+        let page = pageSize
+        let total = totalBytes
         // Same formula Activity Monitor uses: app = internal - purgeable; used = app + wired + compressed.
         let app = (UInt64(stats.internal_page_count) &- UInt64(stats.purgeable_count)) * page
         let wired = UInt64(stats.wire_count) * page
@@ -57,6 +62,10 @@ public struct GPUReading: Sendable, Hashable, Codable {
 
 /// GPU utilisation from IOAccelerator `PerformanceStatistics` (no private API, no root).
 public enum GPUSampler {
+    private static let modelLock = NSLock()
+    /// The accelerator's model name cannot change while the service lives, so it is read once.
+    nonisolated(unsafe) private static var modelCache: [UInt64: String] = [:]
+
     public static func sample() -> [GPUReading] {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterator) == KERN_SUCCESS
@@ -65,15 +74,34 @@ public enum GPUSampler {
         var result: [GPUReading] = []
         while case let entry = IOIteratorNext(iterator), entry != 0 {
             defer { IOObjectRelease(entry) }
+            // NSDictionary is a toll-free view of the CFDictionary; the Swift dictionary
+            // bridging used to copy every statistics key in every round.
             guard let stats = IORegistryEntryCreateCFProperty(entry, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
-                .takeRetainedValue() as? [String: Any]
+                .takeRetainedValue() as? NSDictionary
             else { continue }
             let util = (stats["Device Utilization %"] as? NSNumber)?.doubleValue
                 ?? (stats["GPU Activity(%)"] as? NSNumber)?.doubleValue ?? 0
-            let name = (IORegistryEntryCreateCFProperty(entry, "model" as CFString, kCFAllocatorDefault, 0)?
-                .takeRetainedValue() as? String) ?? "GPU"
-            result.append(GPUReading(name: name, utilization: util / 100))
+            result.append(GPUReading(name: model(of: entry), utilization: util / 100))
         }
         return result
+    }
+
+    /// The accelerator's `model` property, read once per registry entry.
+    private static func model(of entry: io_registry_entry_t) -> String {
+        var identifier: UInt64 = 0
+        guard IORegistryEntryGetRegistryEntryID(entry, &identifier) == KERN_SUCCESS else {
+            return (IORegistryEntryCreateCFProperty(entry, "model" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? String) ?? "GPU"
+        }
+        modelLock.lock()
+        let cached = modelCache[identifier]
+        modelLock.unlock()
+        if let cached { return cached }
+        let name = (IORegistryEntryCreateCFProperty(entry, "model" as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? String) ?? "GPU"
+        modelLock.lock()
+        modelCache[identifier] = name
+        modelLock.unlock()
+        return name
     }
 }

@@ -52,12 +52,21 @@ enum NettopParser {
             guard fields.count >= 3, let label = fields.first, !label.isEmpty,
                   let dot = label.lastIndex(of: "."),
                   let pid = Int32(label[label.index(after: dot)...]),
-                  let inBytes = UInt64(fields[1].trimmingCharacters(in: .whitespaces)),
-                  let outBytes = UInt64(fields[2].trimmingCharacters(in: .whitespaces))
+                  let inBytes = bytes(fields[1]),
+                  let outBytes = bytes(fields[2])
             else { continue }
             rows.append(NettopRow(name: String(label[..<dot]), pid: pid, inBytes: inBytes, outBytes: outBytes))
         }
         return rows
+    }
+
+    /// Parses one CSV field as a byte count, ignoring the spaces `nettop` pads around it.
+    /// A substring view is used instead of `trimmingCharacters`, so no string is allocated.
+    private static func bytes(_ field: Substring) -> UInt64? {
+        var slice = field[...]
+        while let first = slice.first, first.isWhitespace { slice = slice.dropFirst() }
+        while let last = slice.last, last.isWhitespace { slice = slice.dropLast() }
+        return UInt64(slice)
     }
 }
 
@@ -77,7 +86,7 @@ public final class ProcessNetworkSampler: @unchecked Sendable {
 
     public init() {
         run = Self.runNettop
-        resolvePath = { ProcessSampler.path($0) }
+        resolvePath = { ProcessIdentityStore.shared.identity(pid: $0).path }
         now = { Date() }
     }
 
@@ -100,9 +109,17 @@ public final class ProcessNetworkSampler: @unchecked Sendable {
         let rows = NettopParser.parse(output)
         guard !rows.isEmpty else { return nil }
         let time = now()
-        let current = Dictionary(rows.map { ($0.pid, $0) }, uniquingKeysWith: { a, b in
-            NettopRow(name: a.name, pid: a.pid, inBytes: a.inBytes &+ b.inBytes, outBytes: a.outBytes &+ b.outBytes)
-        })
+        var current: [Int32: NettopRow] = [:]
+        current.reserveCapacity(rows.count)
+        for row in rows {
+            if var existing = current[row.pid] {
+                existing.inBytes &+= row.inBytes
+                existing.outBytes &+= row.outBytes
+                current[row.pid] = existing
+            } else {
+                current[row.pid] = row
+            }
+        }
         let prev: (rows: [Int32: NettopRow], time: Date)? = lock.withLock {
             defer { previous = (current, time) }
             return previous
@@ -138,9 +155,13 @@ public final class ProcessNetworkSampler: @unchecked Sendable {
             }
             guard row.inBytes > 0 || row.outBytes > 0 else { continue }
             let path = resolvePath(row.pid)
-            let appPath = path.flatMap(ProcessGrouping.outermostApp)
+            // Memoized per path: the app display name is a FileManager lookup, not something
+            // to repeat for every process in every round.
+            let grouping = path.map(ProcessGrouping.grouping(for:)) ?? (appPath: nil, appName: nil)
+            let appPath = grouping.appPath
             let key = appPath ?? "\(row.name).\(row.pid)"
-            var g = groups[key] ?? Group(name: appPath.map(ProcessGrouping.appName) ?? path.map { ($0 as NSString).lastPathComponent } ?? row.name,
+            var g = groups[key] ?? Group(name: grouping.appName
+                                            ?? path.map(ProcessGrouping.lastPathComponent) ?? row.name,
                                          path: path, appPath: appPath)
             g.count += 1
             g.inRate += inRate

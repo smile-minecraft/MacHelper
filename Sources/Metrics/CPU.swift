@@ -22,7 +22,11 @@ public enum CoreKind: String, Sendable, Codable { case performance, efficiency, 
 /// CPU utilisation from `host_processor_info` deltas, split by cluster on Apple Silicon.
 public final class CPUSampler: @unchecked Sendable {
     public let coreKinds: [CoreKind]
-    private var previousTicks: [[UInt32]]?
+    /// Flat `cores × CPU_STATE_MAX` tick buffer, swapped with the previous round's instead of
+    /// rebuilding a nested array for every core.
+    private var previousTicks: [UInt32] = []
+    private var currentTicks: [UInt32] = []
+    private var previousCount = 0
     private let lock = NSLock()
 
     public init() {
@@ -31,29 +35,52 @@ public final class CPUSampler: @unchecked Sendable {
 
     public func sample() -> CPUReading? {
         lock.withLock {
-            guard let ticks = Self.readTicks() else { return nil }
-            defer { previousTicks = ticks }
-            guard let prev = previousTicks, prev.count == ticks.count else { return nil }
+            guard let cpuCount = Self.readTicks(into: &currentTicks) else { return nil }
+            let states = Int(CPU_STATE_MAX)
+            // A different core count than last round has no comparable baseline.
+            guard previousCount == cpuCount else {
+                swap(&previousTicks, &currentTicks)
+                previousCount = cpuCount
+                return nil
+            }
+            let needed = cpuCount * states
+            guard previousTicks.count >= needed else {
+                swap(&previousTicks, &currentTicks)
+                return nil
+            }
 
             var perCore: [Double] = []
+            perCore.reserveCapacity(cpuCount)
             var sumUser = 0.0, sumSys = 0.0, sumAll = 0.0
-            for (now, before) in zip(ticks, prev) {
-                let d = zip(now, before).map { Double($0 &- $1) }
-                let user = d[Int(CPU_STATE_USER)], sys = d[Int(CPU_STATE_SYSTEM)]
-                let nice = d[Int(CPU_STATE_NICE)], idle = d[Int(CPU_STATE_IDLE)]
+            var performanceSum = 0.0, performanceCount = 0
+            var efficiencySum = 0.0, efficiencyCount = 0
+            for cpu in 0..<cpuCount {
+                let base = cpu * states
+                let user = Double(currentTicks[base + Int(CPU_STATE_USER)] &- previousTicks[base + Int(CPU_STATE_USER)])
+                let sys = Double(currentTicks[base + Int(CPU_STATE_SYSTEM)] &- previousTicks[base + Int(CPU_STATE_SYSTEM)])
+                let nice = Double(currentTicks[base + Int(CPU_STATE_NICE)] &- previousTicks[base + Int(CPU_STATE_NICE)])
+                let idle = Double(currentTicks[base + Int(CPU_STATE_IDLE)] &- previousTicks[base + Int(CPU_STATE_IDLE)])
                 let busy = user + sys + nice
                 let all = busy + idle
-                perCore.append(all > 0 ? busy / all : 0)
+                let share = all > 0 ? busy / all : 0
+                perCore.append(share)
                 sumUser += user + nice; sumSys += sys; sumAll += all
+                if cpu < coreKinds.count {
+                    switch coreKinds[cpu] {
+                    case .performance:
+                        performanceSum += share; performanceCount += 1
+                    case .efficiency:
+                        efficiencySum += share; efficiencyCount += 1
+                    case .unknown:
+                        break
+                    }
+                }
             }
-            func avg(_ kind: CoreKind) -> Double? {
-                let vals = perCore.indices.filter { $0 < coreKinds.count && coreKinds[$0] == kind }.map { perCore[$0] }
-                return vals.isEmpty ? nil : vals.reduce(0, +) / Double(vals.count)
-            }
+            swap(&previousTicks, &currentTicks)
             return CPUReading(
                 total: perCore.isEmpty ? 0 : perCore.reduce(0, +) / Double(perCore.count),
-                performance: avg(.performance),
-                efficiency: avg(.efficiency),
+                performance: performanceCount > 0 ? performanceSum / Double(performanceCount) : nil,
+                efficiency: efficiencyCount > 0 ? efficiencySum / Double(efficiencyCount) : nil,
                 perCore: perCore,
                 coreKinds: Array(coreKinds.prefix(perCore.count)),
                 system: sumAll > 0 ? sumSys / sumAll : 0,
@@ -62,7 +89,9 @@ public final class CPUSampler: @unchecked Sendable {
         }
     }
 
-    private static func readTicks() -> [[UInt32]]? {
+    /// Fills `buffer` with `cores × CPU_STATE_MAX` ticks and returns the core count.
+    /// The buffer keeps its capacity between rounds; only the first round allocates it.
+    private static func readTicks(into buffer: inout [UInt32]) -> Int? {
         var count: natural_t = 0
         var info: processor_info_array_t?
         var infoCount: mach_msg_type_number_t = 0
@@ -74,9 +103,16 @@ public final class CPUSampler: @unchecked Sendable {
                           vm_size_t(Int(infoCount) * MemoryLayout<integer_t>.stride))
         }
         let states = Int(CPU_STATE_MAX)
-        return (0..<Int(count)).map { cpu in
-            (0..<states).map { UInt32(bitPattern: info[cpu * states + $0]) }
+        let needed = Int(count) * states
+        guard needed > 0 else { return nil }
+        if buffer.count < needed { buffer = [UInt32](repeating: 0, count: needed) }
+        let source = UnsafeRawPointer(info).assumingMemoryBound(to: integer_t.self)
+        buffer.withUnsafeMutableBufferPointer { target in
+            for index in 0..<needed {
+                target[index] = UInt32(bitPattern: source[index])
+            }
         }
+        return Int(count)
     }
 
     /// Maps logical CPU index → cluster kind using the device tree `cluster-type` property.
