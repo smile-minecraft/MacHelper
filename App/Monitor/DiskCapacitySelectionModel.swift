@@ -290,7 +290,7 @@ final class DiskCapacitySelectionModel {
             volumesState = .failed(message)
             if selectedKey == nil { selectionState = .none }
         case .volumes(let sampled):
-            volumes = sampled.map { VolumeOption(key: Self.selectionKey(for: $0), volume: $0) }
+            volumes = Self.uniqueOptions(sampled.map { VolumeOption(key: Self.selectionKey(for: $0), volume: $0) })
             volumesState = .loaded
             if selectedKey == nil {
                 selectDefaultVolume()
@@ -298,6 +298,14 @@ final class DiskCapacitySelectionModel {
                 resolveSelection()
             }
         }
+    }
+
+    /// Two sampled volumes can report the same identity (a block-level clone, or a re-mounted
+    /// volume). The picker keys its rows by that identity, so only the first of a duplicate pair
+    /// is kept: two rows with one id would make the selection ambiguous and the view unstable.
+    private static func uniqueOptions(_ options: [VolumeOption]) -> [VolumeOption] {
+        var seen = Set<String>()
+        return options.filter { seen.insert($0.key).inserted }
     }
 
     private func selectDefaultVolume() {

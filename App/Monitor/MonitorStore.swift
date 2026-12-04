@@ -313,6 +313,16 @@ final class MonitorStore {
         processWatchers
     }
 
+    /// Test seam: feeds a process snapshot through the same stabilisation the live sampler uses.
+    func testing_stabilizeProcesses(_ snapshot: ProcessSnapshot) {
+        processes = stabilized(snapshot)
+    }
+
+    /// Test seam: feeds a GPU process list through the same stabilisation the live sampler uses.
+    func testing_stabilizeGPUProcesses(_ list: [GPUProcessUsage]) {
+        gpuProcesses = stabilizedGPU(list)
+    }
+
     private init(settings: MonitorSettingsStore, modules: Set<MonitorModule>, history: MetricsHistory?) {
         self.settings = settings
         sources = nil
@@ -398,7 +408,11 @@ final class MonitorStore {
         func rank(_ items: [ProcessUsage], previous: [ProcessUsage]?, value: (ProcessUsage) -> Double, margin: Double) -> [ProcessUsage] {
             let incumbents = Set(previous?.map(\.pid) ?? [])
             func score(_ p: ProcessUsage) -> Double { incumbents.contains(p.pid) ? value(p) * 1.25 + margin : value(p) }
-            let position = Dictionary(uniqueKeysWithValues: (previous ?? []).enumerated().map { ($1.pid, $0) })
+            // A sampler can report the same pid twice (a process that ends between two reads).
+            // The first position wins, so a duplicate never traps the dictionary and never moves
+            // a row that was already on screen.
+            let position = Dictionary((previous ?? []).enumerated().map { ($1.pid, $0) },
+                                      uniquingKeysWith: { first, _ in first })
             return Array(items.sorted { a, b in
                 let sa = score(a), sb = score(b)
                 if abs(sa - sb) < margin, let pa = position[a.pid], let pb = position[b.pid] { return pa < pb }
@@ -420,7 +434,8 @@ final class MonitorStore {
     /// order is kept only between rows less than one percentage point apart, so a clearly busier
     /// process always moves up.
     private func stabilizedGPU(_ new: [GPUProcessUsage]) -> [GPUProcessUsage] {
-        let position = Dictionary(uniqueKeysWithValues: (gpuProcesses ?? []).enumerated().map { ($1.pid, $0) })
+        let position = Dictionary((gpuProcesses ?? []).enumerated().map { ($1.pid, $0) },
+                                  uniquingKeysWith: { first, _ in first })
         return Array(new.filter { $0.gpu >= 0.005 }.sorted { a, b in
             if abs(a.gpu - b.gpu) < 0.01, let pa = position[a.pid], let pb = position[b.pid] { return pa < pb }
             return a.gpu > b.gpu

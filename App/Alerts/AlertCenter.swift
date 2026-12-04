@@ -20,9 +20,20 @@ struct AlertSettings: Codable, Equatable {
 final class AlertCenter {
     enum Kind: String { case temperature, memory, disk }
 
+    /// Posts one notification. The last argument asks for the default sound. Injected so the
+    /// alert state machine can be exercised without the system notification centre.
+    typealias Poster = @Sendable (String, String, String, Bool) -> Void
+
+    /// A temperature alert that has had no readable sample for this long drops its hot window;
+    /// a sensor that stops answering must not keep a stale "hot since" date alive.
+    nonisolated static let temperatureReadingGap: TimeInterval = 120
+
     var settings: AlertSettings {
         didSet {
-            if let data = try? JSONEncoder().encode(settings) { UserDefaults.standard.set(data, forKey: Self.key) }
+            // Any settings change starts a fresh hot window: the threshold, the switch and the
+            // cooldown all change what "already too hot for two minutes" means.
+            hotSince = nil
+            if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: Self.key) }
         }
     }
     /// macOS refused MacHelper's notifications. Read, never requested, here: asking goes through
@@ -30,32 +41,51 @@ final class AlertCenter {
     private(set) var authorizationDenied = false
 
     @ObservationIgnored nonisolated static let key = "alerts.settings"
+    /// The domain the settings live in. The test host uses its own throwaway domain.
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let post: Poster
     @ObservationIgnored private var lastSent: [Kind: Date] = [:]
     @ObservationIgnored private var hotSince: Date?
+    @ObservationIgnored private var lastTemperatureReading: Date?
 
-    init() {
-        settings = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) }
+    init(defaults: UserDefaults = .standard, post: @escaping Poster = AlertCenter.systemPoster) {
+        self.defaults = defaults
+        self.post = post
+        settings = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) }
             ?? AlertSettings()
     }
 
     /// Re-reads the stored settings after settings are imported.
     func reload() {
-        settings = UserDefaults.standard.data(forKey: Self.key)
+        settings = defaults.data(forKey: Self.key)
             .flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) } ?? AlertSettings()
     }
 
-    func check(cpuCelsius: Double?, memory: MemoryReading?, disk: DiskReading?, now: Date = Date()) {
+    func check(cpuCelsius: Double?, memory: MemoryReading? = nil, disk: DiskReading? = nil, now: Date = Date()) {
         let s = settings
-        if s.temperatureEnabled, let t = cpuCelsius {
-            if t >= s.temperatureCelsius {
-                if hotSince == nil { hotSince = now }
-                if let since = hotSince, now.timeIntervalSince(since) >= 120 {
-                    send(.temperature, title: String(localized: "Mac is running hot"),
-                         body: String(localized: "CPU temperature has been \(Fmt.celsius(t)) for over 2 minutes."), now: now)
+        if s.temperatureEnabled {
+            if let t = cpuCelsius {
+                lastTemperatureReading = now
+                if t >= s.temperatureCelsius {
+                    if hotSince == nil { hotSince = now }
+                    if let since = hotSince, now.timeIntervalSince(since) >= 120 {
+                        send(.temperature, title: String(localized: "Mac is running hot"),
+                             body: String(localized: "CPU temperature has been \(Fmt.celsius(t)) for over 2 minutes."), now: now)
+                    }
+                } else {
+                    hotSince = nil
                 }
-            } else {
+            } else if let last = lastTemperatureReading,
+                      now.timeIntervalSince(last) >= Self.temperatureReadingGap {
+                // The sensor stopped answering: the window measured a reading that no longer
+                // exists, so it must not fire when the reading comes back.
                 hotSince = nil
             }
+        } else {
+            // The temperature alert is off. The window must not survive it, or turning the alert
+            // back on would fire at once because the old streak is already two minutes old.
+            hotSince = nil
+            lastTemperatureReading = nil
         }
         if s.memoryPressureEnabled, let m = memory, m.pressure == .critical {
             send(.memory, title: String(localized: "Memory pressure is critical"),
@@ -68,14 +98,12 @@ final class AlertCenter {
     }
 
     private func send(_ kind: Kind, title: String, body: String, now: Date) {
+        // A denied permission means no notification was delivered. The cooldown must not start,
+        // or a later permission grant would stay silent for the rest of the cooldown window.
+        guard !authorizationDenied else { return }
         if let last = lastSent[kind], now.timeIntervalSince(last) < settings.cooldownMinutes * 60 { return }
         lastSent[kind] = now
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        let request = UNNotificationRequest(identifier: "machelper.\(kind.rawValue)", content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+        post("machelper.\(kind.rawValue)", title, body, true)
     }
 
     /// The notification permission as macOS has it now, without asking.
@@ -88,11 +116,28 @@ final class AlertCenter {
     /// Sends one sample notification right away (Settings → Test). The caller asks for permission
     /// first when macOS has not been asked yet.
     func sendTest() {
-        let content = UNMutableNotificationContent()
-        content.title = String(localized: "MacHelper alerts are on")
-        content.body = String(localized: "You’ll be notified like this when a threshold is crossed.")
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "machelper.test", content: content, trigger: nil))
+        post("machelper.test",
+             String(localized: "MacHelper alerts are on"),
+             String(localized: "You’ll be notified like this when a threshold is crossed."),
+             false)
     }
+
+    /// The notification as the system delivers it.
+    private static let systemPoster: Poster = { identifier, title, body, sound in
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        if sound { content.sound = .default }
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    #if DEBUG
+    /// Test seam: the system permission status cannot be faked, so the denied state is injected.
+    func testing_setNotificationsDenied(_ denied: Bool) {
+        authorizationDenied = denied
+    }
+    #endif
 }
 
 extension AlertSettings {
