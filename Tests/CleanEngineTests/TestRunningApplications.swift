@@ -12,16 +12,19 @@ final class FakeRunningApplications: @unchecked Sendable {
     private let lock = NSLock()
     private var bundleIDs: Set<String>
     private var processNames: Set<String>
+    private var apps: [RunningApp]
 
-    init(processNames: Set<String> = [], bundleIDs: Set<String> = []) {
+    init(processNames: Set<String> = [], bundleIDs: Set<String> = [], apps: [RunningApp] = []) {
         self.processNames = processNames
         self.bundleIDs = bundleIDs
+        self.apps = apps
     }
 
     /// The source to hand to a scanner or an executor. It reads the current sets on every call.
     var source: RunningApplications {
         RunningApplications(bundleIDs: { self.locked { self.bundleIDs } },
-                            processNames: { self.locked { self.processNames } })
+                            processNames: { self.locked { self.processNames } },
+                            runningOwners: { RunningOwners(self.locked { self.apps }) })
     }
 
     func start(process name: String) {
@@ -36,10 +39,16 @@ final class FakeRunningApplications: @unchecked Sendable {
         locked { self.bundleIDs.insert(id) }
     }
 
+    /// An app starts (or was already running) with the folders its data may live in.
+    func start(app: RunningApp) {
+        locked { self.apps.append(app) }
+    }
+
     func stopAll() {
         locked {
             self.processNames.removeAll()
             self.bundleIDs.removeAll()
+            self.apps.removeAll()
         }
     }
 

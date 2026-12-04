@@ -41,17 +41,21 @@ public struct RemovalItem: Sendable {
     /// Executable names that must not be running for this item to be removed. Matched against the
     /// first 32 characters of the name, case-insensitively.
     public let skipIfProcessRunning: [String]
+    /// The app that owns this item must not be running for it to be removed.
+    public let skipIfOwnerRunning: Bool
     /// The rule's age condition, re-checked at removal time: a file modified since the preview
     /// (a resumed session appending to it, for example) is left in place. 0 means no condition.
     public let minAgeDays: Int
     public init(path: String, source: String, bytes: UInt64, action: CleanAction,
-                skipIfRunning: [String] = [], skipIfProcessRunning: [String] = [], minAgeDays: Int = 0) {
+                skipIfRunning: [String] = [], skipIfProcessRunning: [String] = [], skipIfOwnerRunning: Bool = false,
+                minAgeDays: Int = 0) {
         self.path = path
         self.source = source
         self.bytes = bytes
         self.action = action
         self.skipIfRunning = skipIfRunning
         self.skipIfProcessRunning = skipIfProcessRunning
+        self.skipIfOwnerRunning = skipIfOwnerRunning
         self.minAgeDays = minAgeDays
     }
 }
@@ -91,30 +95,34 @@ public struct CleanExecutor: Sendable {
     /// Where the per-item guard reads "is it running?" from. Re-read for every item, never a
     /// snapshot from the start of the batch.
     let running: RunningApplications
+    /// The home folder owner detection compares an item's path against.
+    let home: String
 
-    public init(safety: PathSafety, log: OperationLog = .shared, permanent: Bool = false, alwaysTrash: Bool = false) {
+    public init(safety: PathSafety, log: OperationLog = .shared, permanent: Bool = false, alwaysTrash: Bool = false,
+                home: String = MacHelperPaths.home.path) {
         self.init(safety: safety, log: log, permanent: permanent, alwaysTrash: alwaysTrash, removal: .system,
-                  running: .system)
+                  running: .system, home: home)
     }
 
     /// Test-only entry point. `removal`, `log` and `running` have no defaults, so a test that omits
     /// one fails to compile instead of silently using the system Trash, the shared operations log
     /// or this machine's process table.
     static func injected(safety: PathSafety, log: OperationLog, removal: RemovalBackend,
-                         running: RunningApplications,
+                         running: RunningApplications, home: String = MacHelperPaths.home.path,
                          permanent: Bool = false, alwaysTrash: Bool = false) -> CleanExecutor {
         CleanExecutor(safety: safety, log: log, permanent: permanent, alwaysTrash: alwaysTrash, removal: removal,
-                      running: running)
+                      running: running, home: home)
     }
 
     private init(safety: PathSafety, log: OperationLog, permanent: Bool, alwaysTrash: Bool,
-                 removal: RemovalBackend, running: RunningApplications) {
+                 removal: RemovalBackend, running: RunningApplications, home: String) {
         self.safety = safety
         self.log = log
         self.permanent = permanent
         self.alwaysTrash = alwaysTrash
         self.removal = removal
         self.running = running
+        self.home = home
     }
 
     static let trashDirectory = MacHelperPaths.home.appending(path: ".Trash").path
@@ -137,6 +145,11 @@ public struct CleanExecutor: Sendable {
             return item.skipIfProcessRunning.first {
                 runningNames.contains(String($0.prefix(CleanScanner.processNameLength)).lowercased())
             }
+        }
+        if item.skipIfOwnerRunning,
+           let app = running.runningOwners().owner(of: PathSafety.normalize(item.path),
+                                                   home: PathSafety.normalize(home)) {
+            return app.displayName
         }
         return nil
     }
@@ -202,6 +215,7 @@ extension CleanPlan {
             r.candidates.filter(\.selected).map {
                 RemovalItem(path: $0.path, source: r.rule.id, bytes: $0.size, action: r.rule.action,
                             skipIfRunning: r.rule.skipIfRunning, skipIfProcessRunning: r.rule.skipIfProcessRunning,
+                            skipIfOwnerRunning: r.rule.skipIfOwnerRunning,
                             minAgeDays: r.rule.minAgeDays)
             }
         }

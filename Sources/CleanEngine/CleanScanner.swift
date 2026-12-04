@@ -24,9 +24,33 @@ public struct RuleResult: Codable, Sendable, Identifiable {
     public let skippedReason: String?
     /// Matches that were refused by PathSafety, for transparency.
     public let refused: [String]
+    /// Matches left alone because the app that owns them is running.
+    public let ownerSkips: [OwnerSkip]
+
+    public init(rule: CleanRule, candidates: [CleanCandidate], skippedReason: String?, refused: [String],
+                ownerSkips: [OwnerSkip] = []) {
+        self.rule = rule
+        self.candidates = candidates
+        self.skippedReason = skippedReason
+        self.refused = refused
+        self.ownerSkips = ownerSkips
+    }
 
     public var totalSize: UInt64 { candidates.reduce(0) { $0 + $1.size } }
     public var selectedSize: UInt64 { candidates.filter(\.selected).reduce(0) { $0 + $1.size } }
+}
+
+/// A match a rule passed over because the app that owns it is running.
+public struct OwnerSkip: Codable, Sendable, Hashable, Identifiable {
+    public var id: String { path }
+    public let path: String
+    /// Why it was skipped, in the same wording the rule-level guard uses ("Slack is running").
+    public let reason: String
+
+    public init(path: String, reason: String) {
+        self.path = path
+        self.reason = reason
+    }
 }
 
 public struct CleanPlan: Codable, Sendable {
@@ -46,16 +70,22 @@ public struct CleanPlan: Codable, Sendable {
 public struct RunningApplications: Sendable {
     public let bundleIDs: @Sendable () -> Set<String>
     public let processNames: @Sendable () -> Set<String>
+    /// The running apps as their folders see them. Read once per scan; the executor reads it again for
+    /// every item it is about to remove.
+    public let runningOwners: @Sendable () -> RunningOwners
 
     public init(bundleIDs: @escaping @Sendable () -> Set<String>,
-                processNames: @escaping @Sendable () -> Set<String>) {
+                processNames: @escaping @Sendable () -> Set<String>,
+                runningOwners: @escaping @Sendable () -> RunningOwners = { RunningOwners([]) }) {
         self.bundleIDs = bundleIDs
         self.processNames = processNames
+        self.runningOwners = runningOwners
     }
 
     public static let system = RunningApplications(
         bundleIDs: { CleanScanner.runningBundleIDs() },
-        processNames: { CleanScanner.runningProcessNames() })
+        processNames: { CleanScanner.runningProcessNames() },
+        runningOwners: { RunningOwners.current() })
 }
 
 /// Evaluates rules into a preview plan. Read-only: never removes anything.
@@ -65,13 +95,16 @@ public struct CleanScanner: Sendable {
     public let now: Date
     /// Where "is its app running?" is read from. Production reads the system.
     public let running: RunningApplications
+    /// The home folder rule paths are expanded against, and the one owner detection compares against.
+    public let home: String
 
     public init(rules: [CleanRule], safety: PathSafety = .forCleaning(), now: Date = Date(),
-                running: RunningApplications = .system) {
+                running: RunningApplications = .system, home: String = MacHelperPaths.home.path) {
         self.rules = rules
         self.safety = safety
         self.now = now
         self.running = running
+        self.home = home
     }
 
     public func scan() -> CleanPlan { scan(progress: { _, _ in }, shouldStop: { false }) }
@@ -85,6 +118,9 @@ public struct CleanScanner: Sendable {
         let appBundleIDs = running.bundleIDs()
         let processes = rules.contains { !$0.skipIfProcessRunning.isEmpty }
             ? Set(running.processNames().map { $0.lowercased() }) : []
+        // One read per scan, not one per path: expanding a wildcard rule can produce hundreds.
+        let owners = rules.contains { $0.skipIfOwnerRunning } ? running.runningOwners() : RunningOwners([])
+        let home = PathSafety.normalize(self.home)
         for (index, rule) in rules.enumerated() {
             if shouldStop() { break }
             progress(index, rules.count)
@@ -99,11 +135,20 @@ public struct CleanScanner: Sendable {
             let excluded = rule.exclude.map(expandTilde)
             var paths: [String] = []
             var refused: [String] = []
+            var ownerSkips: [OwnerSkip] = []
             for pattern in rule.paths {
                 for path in expandGlob(pattern) {
                     let p = PathSafety.normalize(path)
                     if excluded.contains(where: { fnmatch($0, p, FNM_PATHNAME) == 0 }) { continue }
                     if claimed.contains(where: { p == $0 || p.hasPrefix($0 + "/") || $0.hasPrefix(p + "/") }) { continue }
+                    // A running app's own folder is live data. Reserve it as well, so a broader rule
+                    // dealt with later cannot offer what this one just passed over.
+                    if rule.skipIfOwnerRunning, let app = owners.owner(of: p, home: home) {
+                        ownerSkips.append(OwnerSkip(path: p, reason: String(localized: "\(app.displayName) is running",
+                                                                          bundle: .module)))
+                        claimed.append(p)
+                        continue
+                    }
                     guard safety.check(p) == .allowed else { refused.append(p); continue }
                     paths.append(p)
                 }
@@ -121,7 +166,7 @@ public struct CleanScanner: Sendable {
             }
             claimed += candidates.map(\.path)
             results.append(RuleResult(rule: rule, candidates: candidates.sorted { $0.size > $1.size },
-                                      skippedReason: nil, refused: refused))
+                                      skippedReason: nil, refused: refused, ownerSkips: ownerSkips))
         }
         return CleanPlan(schemaVersion: 1, generatedAt: now, results: results)
     }
