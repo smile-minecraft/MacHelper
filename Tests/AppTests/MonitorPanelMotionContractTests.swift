@@ -8,32 +8,11 @@ import Testing
 @testable import Metrics
 @testable import Storage
 
-/// Animation contracts for the menu bar panel. The assertions use the explicit `reduced:` seams
-/// because the real Reduce Motion switch is a machine setting and cannot be changed in a test.
-@Suite("MonitorPanelMotion contracts")
+/// Behavioral coverage for the menu bar panel. The offscreen probe renders the real chart so a
+/// sampling update is observed through SwiftUI rather than through a test-only forwarding layer.
+@Suite("MonitorPanel motion contracts")
 @MainActor
 struct MonitorPanelMotionContractTests {
-    @Test func pageSwitchUsesMotionMarkersInBothAccessibilityModes() {
-        #expect(MonitorPanelMotion.pageSwitch(reduced: false) == Motion.pageSwitch(reduced: false))
-        #expect(MonitorPanelMotion.pageSwitch(reduced: true) == Motion.pageSwitch(reduced: true))
-        #expect(MonitorPanelMotion.pageTransitionKind(reduced: false) == .pageIn(10))
-        #expect(MonitorPanelMotion.pageTransitionKind(reduced: true) == .opacityOnly)
-    }
-
-    @Test func reduceMotionRemovesDisplacementButKeepsFades() {
-        #expect(MonitorPanelMotion.press(reduced: false) != nil)
-        #expect(MonitorPanelMotion.press(reduced: true) == nil)
-        #expect(MonitorPanelMotion.hover == Motion.hover)
-        #expect(MonitorPanelMotion.meter(0.5, animates: true, reduced: true, isPixel: false) == nil)
-        #expect(MonitorPanelMotion.meter(0.5, animates: true, reduced: false, isPixel: true) == nil)
-        #expect(MonitorPanelMotion.meter(0.5, animates: false, reduced: false, isPixel: false) == nil)
-        #expect(MonitorPanelMotion.meter(0.5, animates: true, reduced: false, isPixel: false) != nil)
-    }
-
-    @Test func samplingUpdatesNeverInstallAnImplicitAnimation() {
-        #expect(MonitorPanelMotion.samplingUpdate == nil)
-    }
-
     @Test func chartDomainStaysNearNowWhenSamplingStops() {
         let now = Date(timeIntervalSince1970: 1_800_000_123.4)
         let lastSample = now.addingTimeInterval(-600)
@@ -93,32 +72,72 @@ struct MonitorPanelMotionContractTests {
         #expect(network?.secondarySeries == nil)
     }
 
-    @Test func samplingStateChangeDoesNotAnimateOrMoveItsFrame() async {
-        let fixture = SamplingFixture()
-        let host = OffscreenWindowHost(rootView: MonitorPanelMotionSamplingProbe(fixture: fixture), width: 180, height: 44)
-        let frame = host.contentView.frame
-        #expect(host.distinctForegroundPixelCount() > 20)
-        fixture.value += 1
+    @Test func trendChartSamplingUpdateDoesNotAnimateLayout() async {
+        let fixture = TrendSamplingFixture()
+        let host = OffscreenWindowHost(rootView: MonitorPanelTrendSamplingProbe(fixture: fixture),
+                                       width: 360, height: 180)
         host.layout()
-        #expect(host.contentView.frame == frame)
-        #expect(host.contentView.layer?.animationKeys()?.isEmpty ?? true)
-        #expect(await eventually { fixture.value == 1 })
+        let initialFrame = host.contentView.frame
+        let initialPosition = host.contentView.layer?.position
+        #expect(host.distinctForegroundPixelCount() > 20)
+        #expect(layerAnimationKeys(in: host.contentView).isEmpty)
+
+        let expectedCount = fixture.points.count + 1
+        fixture.appendSample()
+        #expect(await eventually { fixture.renderedSampleCount == expectedCount })
+        host.layout()
+
+        #expect(host.contentView.frame == initialFrame)
+        #expect(host.contentView.layer?.position == initialPosition)
+        #expect(layerAnimationKeys(in: host.contentView).isEmpty)
     }
 }
 
 @MainActor
 @Observable
-private final class SamplingFixture {
-    var value = 0
+private final class TrendSamplingFixture {
+    var points: [ChartPoint]
+    var renderedSampleCount = 0
+
+    init() {
+        let now = Date()
+        points = (0..<24).map { index in
+            ChartPoint(date: now.addingTimeInterval(Double(index - 23)), value: Double(index))
+        }
+    }
+
+    func appendSample() {
+        points.append(ChartPoint(date: Date(), value: Double(points.count)))
+    }
 }
 
-private struct MonitorPanelMotionSamplingProbe: View {
-    let fixture: SamplingFixture
+private struct MonitorPanelTrendSamplingProbe: View {
+    let fixture: TrendSamplingFixture
 
     var body: some View {
-        Text(verbatim: "Sample \(fixture.value)")
-            .font(.system(size: 12))
-            .frame(width: 160, height: 30)
-            .animation(MonitorPanelMotion.samplingUpdate, value: fixture.value)
+        PanelTrendChart(
+            series: [TrendSeries(id: "cpu", name: "CPU", color: .blue, points: fixture.points)],
+            range: .live,
+            format: { String(format: "%.0f", $0) },
+            minimumMax: 1,
+            height: 120
+        )
+        .frame(width: 320)
+        .onChange(of: fixture.points.count) { _, count in
+            fixture.renderedSampleCount = count
+        }
     }
+}
+
+@MainActor
+private func layerAnimationKeys(in view: NSView) -> [String] {
+    guard let layer = view.layer else { return [] }
+    func collect(_ layer: CALayer) -> [String] {
+        var keys = layer.animationKeys() ?? []
+        for sublayer in layer.sublayers ?? [] {
+            keys.append(contentsOf: collect(sublayer))
+        }
+        return keys
+    }
+    return collect(layer)
 }

@@ -33,44 +33,6 @@ struct PanelActions {
     var quit: () -> Void
 }
 
-/// The panel's animation choices, kept in one place so the views and their tests agree on which
-/// `Motion` marker each kind of change uses. Readings deliberately have no animation here.
-enum MonitorPanelMotion {
-    /// A tab replacement keeps the shared page curve, including its Reduce Motion variant.
-    static func pageSwitch(reduced: Bool = Motion.reduced) -> Animation {
-        Motion.pageSwitch(reduced: reduced)
-    }
-
-    /// The page's entry transition. The shape comes from `Motion`, never a local offset.
-    static func pageTransitionKind(reduced: Bool = Motion.reduced) -> Motion.TransitionKind {
-        Motion.pageInKind(reduced: reduced)
-    }
-
-    static func pageTransition(reduced: Bool = Motion.reduced) -> AnyTransition {
-        pageTransitionKind(reduced: reduced).anyTransition
-    }
-
-    /// Pointer feedback is a color fade in every accessibility mode.
-    static var hover: Animation { Motion.hover }
-
-    /// Press feedback is the only scale in the panel and disappears with Reduce Motion.
-    static func press(reduced: Bool = Motion.reduced) -> Animation? {
-        Motion.press(reduced: reduced)
-    }
-
-    /// Gauges only glide when the caller allows readings to animate. The panel passes `false`.
-    static func meter(_ duration: Double, animates: Bool, reduced: Bool, isPixel: Bool) -> Animation? {
-        animates ? Motion.meter(duration, reduced: reduced, isPixel: isPixel) : nil
-    }
-
-    static func meter(_ duration: Double, animates: Bool) -> Animation? {
-        meter(duration, animates: animates, reduced: Motion.reduced, isPixel: ThemeStore.shared.isPixel)
-    }
-
-    /// A periodic sample changes a reading, not a layout state. Nothing here may animate.
-    static let samplingUpdate: Animation? = nil
-}
-
 /// The menu bar popover: header, one tab per module (Stats-style), quick actions, footer.
 struct MonitorPanel: View {
     let store: MonitorStore
@@ -135,7 +97,7 @@ struct MonitorPanel: View {
                 }
             }
             // The old tab leaves at once instead of cross-fading two heavy chart trees together.
-            .animation(MonitorPanelMotion.pageSwitch(), value: shownTab)
+            .animation(Motion.pageSwitch, value: shownTab)
             QuickBar(actions: actions)
             footer
         }
@@ -192,7 +154,7 @@ struct MonitorPanel: View {
                 }
             }
             .id(shownTab)
-            .transition(MonitorPanelMotion.pageTransition())
+            .transition(Motion.pageIn)
         } else {
             VStack(spacing: 8) {
                 PanelEmptyState(symbol: "rectangle.slash", title: "No panel pages",
@@ -293,8 +255,8 @@ private struct QuickItemStyle: ButtonStyle {
                 }
             }
             .scaleEffect(configuration.isPressed ? (soft ? 0.97 : 0.95) : 1)
-            .animation(MonitorPanelMotion.hover, value: hover)
-            .animation(MonitorPanelMotion.press(), value: configuration.isPressed)
+            .animation(Motion.hover, value: hover)
+            .animation(Motion.press, value: configuration.isPressed)
             .onHover { hover = $0 }
     }
 }
@@ -1143,7 +1105,7 @@ private struct BatteryGlyph: View {
                                              startPoint: .top, endPoint: .bottom))
                         .frame(width: max((body.width - inset * 2) * min(max(charge, 0), 1), 4))
                         .padding(inset)
-                        .animation(MonitorPanelMotion.meter(0.6, animates: animatesReadings), value: charge)
+                        .animation(animatesReadings ? Motion.meter(0.6) : nil, value: charge)
                     if charging {
                         Image(systemName: "bolt.fill")
                             .font(.system(size: body.height * 0.42, weight: .bold))
