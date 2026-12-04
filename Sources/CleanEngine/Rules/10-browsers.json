@@ -77,6 +77,32 @@
       ]
     },
     {
+      "id": "browser.firefox-developer-edition",
+      "title": "Firefox Developer Edition cache",
+      "description": "Web cache (cache2) of Developer Edition profiles. Profiles, bookmarks and settings are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/Firefox/Profiles/*.dev-edition-default/cache2"
+      ],
+      "skipIfRunning": [
+        "org.mozilla.firefoxdeveloperedition"
+      ]
+    },
+    {
+      "id": "browser.firefox-nightly",
+      "title": "Firefox Nightly cache",
+      "description": "Web cache (cache2) of Nightly profiles. Profiles, bookmarks and settings are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/Firefox/Profiles/*.default-nightly/cache2"
+      ],
+      "skipIfRunning": [
+        "org.mozilla.nightly"
+      ]
+    },
+    {
       "id": "browser.firefox",
       "title": "Firefox cache",
       "description": "Web cache (cache2). Profiles and bookmarks are not affected.",
@@ -100,6 +126,178 @@
       ],
       "skipIfRunning": [
         "app.zen-browser.zen"
+      ]
+    },
+    {
+      "id": "browser.vivaldi",
+      "title": "Vivaldi cache",
+      "description": "Web, code and shader caches, finished crash reports. Bookmarks, passwords, tabs and extensions are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Vivaldi/*/Code Cache",
+        "~/Library/Application Support/Vivaldi/*/GPUCache",
+        "~/Library/Application Support/Vivaldi/*/DawnGraphiteCache",
+        "~/Library/Application Support/Vivaldi/*/DawnWebGPUCache",
+        "~/Library/Application Support/Vivaldi/*/Crashpad/completed",
+        "~/Library/Caches/Vivaldi/*",
+        "~/Library/Caches/com.vivaldi.Vivaldi/*"
+      ],
+      "skipIfRunning": [
+        "com.vivaldi.Vivaldi"
+      ]
+    },
+    {
+      "id": "browser.opera",
+      "title": "Opera cache",
+      "description": "Web, code and shader caches, finished crash reports. Bookmarks, passwords, tabs and extensions are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/com.operasoftware.Opera/*/Code Cache",
+        "~/Library/Application Support/com.operasoftware.Opera/*/GPUCache",
+        "~/Library/Application Support/com.operasoftware.Opera/*/DawnGraphiteCache",
+        "~/Library/Application Support/com.operasoftware.Opera/*/DawnWebGPUCache",
+        "~/Library/Application Support/com.operasoftware.Opera/*/Crashpad/completed",
+        "~/Library/Caches/com.operasoftware.Opera/*"
+      ],
+      "skipIfRunning": [
+        "com.operasoftware.Opera"
+      ]
+    },
+    {
+      "id": "browser.opera-gx",
+      "title": "Opera GX cache",
+      "description": "Web, code and shader caches, finished crash reports. Bookmarks, passwords, tabs and extensions are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/com.operasoftware.OperaGX/*/Code Cache",
+        "~/Library/Application Support/com.operasoftware.OperaGX/*/GPUCache",
+        "~/Library/Application Support/com.operasoftware.OperaGX/*/DawnGraphiteCache",
+        "~/Library/Application Support/com.operasoftware.OperaGX/*/DawnWebGPUCache",
+        "~/Library/Application Support/com.operasoftware.OperaGX/*/Crashpad/completed",
+        "~/Library/Caches/com.operasoftware.OperaGX/*"
+      ],
+      "skipIfRunning": [
+        "com.operasoftware.OperaGX"
+      ]
+    },
+    {
+      "id": "browser.chromium",
+      "title": "Chromium cache",
+      "description": "Web, code and shader caches, finished crash reports. Profiles, bookmarks and passwords are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Chromium/*/Code Cache",
+        "~/Library/Application Support/Chromium/*/GPUCache",
+        "~/Library/Application Support/Chromium/*/DawnGraphiteCache",
+        "~/Library/Application Support/Chromium/*/DawnWebGPUCache",
+        "~/Library/Application Support/Chromium/*/Crashpad/completed",
+        "~/Library/Caches/Chromium/*"
+      ],
+      "skipIfRunning": [
+        "org.chromium.Chromium"
+      ]
+    },
+    {
+      "id": "browser.orion",
+      "title": "Orion cache",
+      "description": "Web cache. Profiles, tabs, bookmarks and extensions are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/com.kagi.kagimacOS/*",
+        "~/Library/Caches/com.kagi.kagimacOS.RC/*"
+      ],
+      "skipIfRunning": [
+        "com.kagi.kagimacOS",
+        "com.kagi.kagimacOS.RC"
+      ]
+    },
+    {
+      "id": "browser.librewolf",
+      "title": "LibreWolf cache",
+      "description": "Web and updater caches. Profiles, bookmarks and settings are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/LibreWolf/*",
+        "~/Library/Caches/LibreWolf Community/*"
+      ],
+      "skipIfRunning": [
+        "io.gitlab.librewolf-community.librewolf"
+      ]
+    },
+    {
+      "id": "browser.waterfox",
+      "title": "Waterfox cache",
+      "description": "Web and updater caches. Profiles, bookmarks and settings are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/Waterfox/*"
+      ],
+      "skipIfRunning": [
+        "net.waterfox.waterfox"
+      ]
+    },
+    {
+      "id": "browser.floorp",
+      "title": "Floorp cache",
+      "description": "Web and updater caches. Profiles, bookmarks and settings are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/Floorp/*"
+      ],
+      "skipIfProcessRunning": [
+        "floorp"
+      ]
+    },
+    {
+      "id": "browser.tor",
+      "title": "Tor Browser cache",
+      "description": "Network cache (cache2) inside Tor Browser’s own profile. Profiles, bookmarks, bridges and identities are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/TorBrowser-Data/Browser/*/cache2"
+      ],
+      "skipIfRunning": [
+        "org.torproject.torbrowser"
+      ]
+    },
+    {
+      "id": "browser.duckduckgo",
+      "title": "DuckDuckGo cache",
+      "description": "Web cache of DuckDuckGo’s browser. Bookmarks, history, tabs and settings are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/com.duckduckgo.macos.browser/*",
+        "~/Library/Containers/com.duckduckgo.macos.browser/Data/Library/Caches/*"
+      ],
+      "skipIfRunning": [
+        "com.duckduckgo.macos.browser"
+      ]
+    },
+    {
+      "id": "browser.yandex",
+      "title": "Yandex Browser cache",
+      "description": "Web, code and shader caches. Profiles, bookmarks, tabs and extensions are not affected.",
+      "category": "browsers",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Yandex/YandexBrowser/*/Code Cache",
+        "~/Library/Application Support/Yandex/YandexBrowser/*/GPUCache",
+        "~/Library/Application Support/Yandex/YandexBrowser/*/DawnGraphiteCache",
+        "~/Library/Application Support/Yandex/YandexBrowser/*/DawnWebGPUCache",
+        "~/Library/Caches/Yandex/*"
+      ],
+      "skipIfRunning": [
+        "ru.yandex.desktop.yandex-browser"
       ]
     },
     {

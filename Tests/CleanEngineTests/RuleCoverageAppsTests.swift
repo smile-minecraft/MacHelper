@@ -1,0 +1,325 @@
+import Foundation
+import Testing
+@testable import CleanEngine
+
+/// Coverage for the rules that answer “a common app may be installed, wherever it keeps its files”:
+/// browsers beyond Safari and Chrome, office, chat and design apps, and developer tools. The rules
+/// cannot come from what this machine happens to have installed, so each case here is written from
+/// what the app itself documents and is then proven on a synthetic home folder.
+///
+/// Three things matter and each has its own test: the cache the rule promises is found; the same
+/// app's cookies, storage, settings and messages are never offered — not by this rule and not by any
+/// other built-in rule; and the rule steps aside while the app is running.
+@Suite struct RuleCoverageAppsTests {
+    /// One rule, the identifiers its guard must carry, what it may clean and what it must never reach.
+    struct AppRule: Sendable, CustomTestStringConvertible {
+        let id: String
+        /// Bundle identifiers the rule must pause for.
+        let bundleIDs: [String]
+        /// Executable names the rule pauses for instead, used only where no public bundle identifier
+        /// exists (Floorp): the rule still has to stand aside while its app runs.
+        let processNames: [String]
+        /// Files through which the app writes into the rule's paths.
+        let caches: [String]
+        /// Files of the same app that hold the person's own data: cookies, storage, settings, messages.
+        let userData: [String]
+
+        var testDescription: String { id }
+
+        init(id: String, bundleIDs: [String] = [], processNames: [String] = [], caches: [String],
+             userData: [String]) {
+            self.id = id
+            self.bundleIDs = bundleIDs
+            self.processNames = processNames
+            self.caches = caches
+            self.userData = userData
+        }
+    }
+
+    static let newRules: [AppRule] = [
+        AppRule(id: "browser.firefox-developer-edition", bundleIDs: ["org.mozilla.firefoxdeveloperedition"],
+                caches: ["Library/Caches/Firefox/Profiles/a1b2c3.dev-edition-default/cache2/entries/0F2A1C"],
+                userData: ["Library/Application Support/Firefox/Profiles/a1b2c3.dev-edition-default/cookies.sqlite",
+                           "Library/Application Support/Firefox/Profiles/a1b2c3.dev-edition-default/prefs.js",
+                           "Library/Application Support/Firefox/Profiles/a1b2c3.dev-edition-default/key4.db"]),
+        AppRule(id: "browser.firefox-nightly", bundleIDs: ["org.mozilla.nightly"],
+                caches: ["Library/Caches/Firefox/Profiles/d4e5f6.default-nightly/cache2/entries/1A2B3C"],
+                userData: ["Library/Application Support/Firefox/Profiles/d4e5f6.default-nightly/cookies.sqlite",
+                           "Library/Application Support/Firefox/Profiles/d4e5f6.default-nightly/sessionstore-backups/recovery.jsonlz4"]),
+        AppRule(id: "browser.vivaldi", bundleIDs: ["com.vivaldi.Vivaldi"],
+                caches: ["Library/Application Support/Vivaldi/Default/Code Cache/js/index",
+                         "Library/Application Support/Vivaldi/Default/GPUCache/data_0",
+                         "Library/Application Support/Vivaldi/Default/Crashpad/completed/report.dmp",
+                         "Library/Caches/Vivaldi/Cache/Cache_Data/data_0"],
+                userData: ["Library/Application Support/Vivaldi/Default/Cookies",
+                           "Library/Application Support/Vivaldi/Default/Local Storage/leveldb/000005.log",
+                           "Library/Application Support/Vivaldi/Default/IndexedDB/https_example.com_0/LOG",
+                           "Library/Application Support/Vivaldi/Default/Preferences"]),
+        AppRule(id: "browser.opera", bundleIDs: ["com.operasoftware.Opera"],
+                caches: ["Library/Application Support/com.operasoftware.Opera/Default/Code Cache/js/index",
+                         "Library/Application Support/com.operasoftware.Opera/Default/GPUCache/data_0",
+                         "Library/Caches/com.operasoftware.Opera/Cache/Cache_Data/data_1"],
+                userData: ["Library/Application Support/com.operasoftware.Opera/Default/Cookies",
+                           "Library/Application Support/com.operasoftware.Opera/Default/Local Storage/leveldb/000003.log",
+                           "Library/Application Support/com.operasoftware.Opera/Default/IndexedDB/https_example.com_0/LOG",
+                           "Library/Application Support/com.operasoftware.Opera/Default/Preferences"]),
+        AppRule(id: "browser.opera-gx", bundleIDs: ["com.operasoftware.OperaGX"],
+                caches: ["Library/Application Support/com.operasoftware.OperaGX/Default/Code Cache/js/index",
+                         "Library/Application Support/com.operasoftware.OperaGX/Default/GPUCache/data_0",
+                         "Library/Caches/com.operasoftware.OperaGX/Cache/Cache_Data/data_2"],
+                userData: ["Library/Application Support/com.operasoftware.OperaGX/Default/Cookies",
+                           "Library/Application Support/com.operasoftware.OperaGX/Default/Local Storage/leveldb/000007.log",
+                           "Library/Application Support/com.operasoftware.OperaGX/Default/Preferences"]),
+        AppRule(id: "browser.chromium", bundleIDs: ["org.chromium.Chromium"],
+                caches: ["Library/Application Support/Chromium/Default/Code Cache/js/index",
+                         "Library/Application Support/Chromium/Default/GPUCache/data_0",
+                         "Library/Application Support/Chromium/Default/Crashpad/completed/report.dmp",
+                         "Library/Caches/Chromium/Cache/Cache_Data/data_3"],
+                userData: ["Library/Application Support/Chromium/Default/Cookies",
+                           "Library/Application Support/Chromium/Default/Local Storage/leveldb/000009.log",
+                           "Library/Application Support/Chromium/Default/IndexedDB/https_example.com_0/LOG",
+                           "Library/Application Support/Chromium/Default/Preferences"]),
+        AppRule(id: "browser.orion", bundleIDs: ["com.kagi.kagimacOS", "com.kagi.kagimacOS.RC"],
+                caches: ["Library/Caches/com.kagi.kagimacOS/Cache/Cache_Data/data_4",
+                         "Library/Caches/com.kagi.kagimacOS.RC/Cache/Cache_Data/data_5"],
+                userData: ["Library/Application Support/Orion/profiles/Default.plist",
+                           "Library/WebKit/com.kagi.kagimacOS/WebsiteData/LocalStorage/https_example.com_0",
+                           "Library/WebKit/com.kagi.kagimacOS/WebsiteData/IndexedDB/https_example.com_0/index.sqlite3"]),
+        AppRule(id: "browser.librewolf", bundleIDs: ["io.gitlab.librewolf-community.librewolf"],
+                caches: ["Library/Caches/LibreWolf/Profiles/g7h8i9.default/cache2/entries/2B3C4D"],
+                userData: ["Library/Application Support/LibreWolf/Profiles/g7h8i9.default/cookies.sqlite",
+                           "Library/Application Support/LibreWolf/Profiles/g7h8i9.default/prefs.js",
+                           "Library/Application Support/LibreWolf/Profiles/g7h8i9.default/key4.db"]),
+        AppRule(id: "browser.waterfox", bundleIDs: ["net.waterfox.waterfox"],
+                caches: ["Library/Caches/Waterfox/Profiles/j1k2l3.default/cache2/entries/3C4D5E"],
+                userData: ["Library/Application Support/Waterfox/Profiles/j1k2l3.default/cookies.sqlite",
+                           "Library/Application Support/Waterfox/Profiles/j1k2l3.default/prefs.js"]),
+        AppRule(id: "browser.floorp", processNames: ["floorp"],
+                caches: ["Library/Caches/Floorp/Profiles/m4n5o6.default/cache2/entries/4D5E6F"],
+                userData: ["Library/Application Support/Floorp/Profiles/m4n5o6.default/cookies.sqlite",
+                           "Library/Application Support/Floorp/Profiles/m4n5o6.default/prefs.js"]),
+        AppRule(id: "browser.tor", bundleIDs: ["org.torproject.torbrowser"],
+                caches: ["Library/Application Support/TorBrowser-Data/Browser/profile.default/cache2/entries/5E6F70"],
+                userData: ["Library/Application Support/TorBrowser-Data/Browser/profile.default/cookies.sqlite",
+                           "Library/Application Support/TorBrowser-Data/Browser/profile.default/prefs.js",
+                           "Library/Application Support/TorBrowser-Data/Browser/profile.default/key4.db",
+                           "Library/Application Support/TorBrowser-Data/Tor/pt_state/state"]),
+        AppRule(id: "browser.duckduckgo", bundleIDs: ["com.duckduckgo.macos.browser"],
+                caches: ["Library/Caches/com.duckduckgo.macos.browser/Cache/Cache_Data/data_6",
+                         "Library/Containers/com.duckduckgo.macos.browser/Data/Library/Caches/com.duckduckgo.macos.browser/data_7"],
+                userData: ["Library/Application Support/com.duckduckgo.macos.browser/Profile/Cookies",
+                           "Library/Containers/com.duckduckgo.macos.browser/Data/Library/WebKit/WebsiteData/LocalStorage/https_example.com_0",
+                           "Library/Containers/com.duckduckgo.macos.browser/Data/Library/Preferences/com.duckduckgo.macos.browser.plist"]),
+        AppRule(id: "browser.yandex", bundleIDs: ["ru.yandex.desktop.yandex-browser"],
+                caches: ["Library/Application Support/Yandex/YandexBrowser/Default/Code Cache/js/index",
+                         "Library/Application Support/Yandex/YandexBrowser/Default/GPUCache/data_0",
+                         "Library/Caches/Yandex/Cache/Cache_Data/data_8"],
+                userData: ["Library/Application Support/Yandex/YandexBrowser/Default/Cookies",
+                           "Library/Application Support/Yandex/YandexBrowser/Default/Local Storage/leveldb/000011.log",
+                           "Library/Application Support/Yandex/YandexBrowser/Default/Preferences"]),
+    ]
+
+    /// Old enough for the largest age condition among the built-in rules (7 days).
+    static let staleDays: Double = 10
+
+    /// Folder names that hold the person's data; a rule may never name one of them.
+    static let forbiddenComponents = ["Cookies", "Local Storage", "IndexedDB", "Service Worker",
+                                      "Session Storage", "Preferences", "Group Containers", "Keychains"]
+
+    /// Folder names a rule's paths may end at, or the roots whose whole content is a cache.
+    static let cacheFolders = ["*", "cache2", "Cache", "Caches", "Code Cache", "GPUCache",
+                               "DawnGraphiteCache", "DawnWebGPUCache", "Crashpad", "completed",
+                               "logs", "Logs", "tmp", "CachedData", "CachedExtensionVSIXs"]
+
+    // MARK: Helpers
+
+    private func builtInRules() throws -> [CleanRule] {
+        try RuleSet.load(includeUserRules: false)
+    }
+
+    private func rule(_ id: String) throws -> CleanRule {
+        try #require(try builtInRules().first { $0.id == id }, "\(id) is missing from the built-in rules")
+    }
+
+    /// The rule as shipped, with `~` pointed at the synthetic home. `keepGuards` leaves the running
+    /// guard in place for the tests that check it; everything else scans without one so the result
+    /// does not depend on what runs on this machine.
+    private func syntheticRule(_ id: String, home: TempDir, keepGuards: Bool = false) throws -> CleanRule {
+        var copy = try rule(id)
+        copy.paths = copy.paths.map { $0.replacingOccurrences(of: "~", with: home.path) }
+        copy.exclude = copy.exclude.map { $0.replacingOccurrences(of: "~", with: home.path) }
+        if !keepGuards {
+            copy.skipIfRunning = []
+            copy.skipIfProcessRunning = []
+        }
+        return copy
+    }
+
+    /// Every built-in rule pointed at the synthetic home, without guards: the second line of defence
+    /// (PathSafety) plus the rule paths as shipped, over one layout.
+    private func allRules(in home: TempDir) throws -> [CleanRule] {
+        try builtInRules().map { rule in
+            var copy = rule
+            copy.paths = rule.paths.map { $0.replacingOccurrences(of: "~", with: home.path) }
+            copy.exclude = rule.exclude.map { $0.replacingOccurrences(of: "~", with: home.path) }
+            copy.skipIfRunning = []
+            copy.skipIfProcessRunning = []
+            return copy
+        }
+    }
+
+    private func safety(_ t: TempDir) -> PathSafety {
+        PathSafety(protectedPaths: [], whitelist: [], allowedRoots: [t.path], minimumDepth: 2)
+    }
+
+    /// Back-dates a path and every folder above it, so a rule that offers a folder sees the age too.
+    private func backdate(_ rel: String, in t: TempDir, days: Double) throws {
+        var components = rel.split(separator: "/").map(String.init)
+        while components.count > 1 {
+            components.removeLast()
+            try? t.setAge(components.joined(separator: "/"), days: days)
+        }
+    }
+
+    private func home(_ files: [String], ageDays: Double = staleDays) throws -> TempDir {
+        let t = try TempDir()
+        for file in files {
+            try t.file(file, bytes: 8_192, ageDays: ageDays)
+            try backdate(file, in: t, days: ageDays)
+        }
+        return t
+    }
+
+    private func reaches(_ candidate: String, _ path: String) -> Bool {
+        candidate == path || path.hasPrefix(candidate + "/") || candidate.hasPrefix(path + "/")
+    }
+
+    // MARK: The cache is found
+
+    @Test(arguments: newRules)
+    func cacheIsFoundInAFakeHome(_ item: AppRule) throws {
+        let t = try home(item.caches)
+        let result = try #require(CleanScanner(rules: [try syntheticRule(item.id, home: t)], safety: safety(t))
+            .scan().results.first)
+        #expect(result.skippedReason == nil, "\(item.id): \(result.skippedReason ?? "")")
+        #expect(result.refused.isEmpty, "PathSafety refused \(result.refused)")
+        for file in item.caches {
+            let path = t.path + "/" + file
+            #expect(result.candidates.contains { reaches($0.path, path) },
+                    "\(item.id) did not offer \(file); offered \(result.candidates.map(\.path))")
+        }
+    }
+
+    // MARK: The person's data is not
+
+    @Test(arguments: newRules)
+    func personalDataOfTheSameAppIsNeverOffered(_ item: AppRule) throws {
+        // The other rules as well: an app's own rule may be pointed somewhere harmless while a broad
+        // sweep still walks into the profile next door.
+        let t = try home(item.userData, ageDays: 400)
+        let candidates = CleanScanner(rules: try allRules(in: t), safety: safety(t)).scan()
+            .results.flatMap(\.candidates)
+        for rel in item.userData {
+            let path = t.path + "/" + rel
+            #expect(!candidates.contains { reaches($0.path, path) },
+                    "\(item.id): a rule offered \(rel); offered \(candidates.map(\.path))")
+        }
+    }
+
+    // MARK: The guard
+
+    @Test(arguments: newRules)
+    func rulePausesWhileItsAppRuns(_ item: AppRule) throws {
+        let t = try home(item.caches)
+        let guarded = try syntheticRule(item.id, home: t, keepGuards: true)
+        let table: FakeRunningApplications
+        if let bundleID = item.bundleIDs.first {
+            table = FakeRunningApplications(bundleIDs: [bundleID])
+        } else {
+            table = FakeRunningApplications(processNames: Set(item.processNames))
+        }
+        #expect(!item.bundleIDs.isEmpty || !item.processNames.isEmpty, "\(item.id) has no guard at all")
+        let busy = CleanScanner(rules: [guarded], safety: safety(t), running: table.source).scan().results[0]
+        #expect(busy.candidates.isEmpty && busy.skippedReason != nil,
+                "\(item.id) kept working while its app runs")
+
+        // Without the app running the same rule finds the same files, so the emptiness above is the
+        // guard's doing and not a broken path.
+        let idle = CleanScanner(rules: [guarded], safety: safety(t),
+                                running: FakeRunningApplications().source).scan().results[0]
+        #expect(idle.candidates.isEmpty == false, "\(item.id) found nothing even with nothing running")
+    }
+
+    @Test(arguments: newRules)
+    func declaredGuardMatchesTheShippedRule(_ item: AppRule) throws {
+        let shipped = try rule(item.id)
+        #expect(shipped.skipIfRunning == item.bundleIDs, "\(item.id): \(shipped.skipIfRunning)")
+        #expect(shipped.skipIfProcessRunning == item.processNames, "\(item.id): \(shipped.skipIfProcessRunning)")
+        #expect(!shipped.skipIfRunning.isEmpty || !shipped.skipIfProcessRunning.isEmpty,
+                "\(item.id) would clean under a running app")
+    }
+
+    // MARK: Paths stay on caches
+
+    @Test func everyNewRulePointsOnlyAtCaches() throws {
+        for item in Self.newRules {
+            let shipped = try rule(item.id)
+            #expect(["browsers", "caches", "developer"].contains(shipped.category), "\(item.id): \(shipped.category)")
+            for path in shipped.paths {
+                #expect(path.hasPrefix("~/"), "\(item.id): \(path) must stay in the home folder")
+                let components = path.split(separator: "/").map(String.init)
+                for component in components {
+                    #expect(!Self.forbiddenComponents.contains(component),
+                            "\(item.id): \(path) names \(component)")
+                }
+                let last = try #require(components.last)
+                #expect(path.hasPrefix("~/Library/Caches/") || path.hasPrefix("~/Library/Logs/")
+                        || Self.cacheFolders.contains(last), "\(item.id): \(path) is not a cache folder")
+            }
+            // Cleaning policy agrees: nothing here is personal data or another app's container.
+            let cleaning = PathSafety.forCleaning(whitelist: [])
+            for path in shipped.paths {
+                let sample = expandTilde(path).replacingOccurrences(of: "*", with: "x")
+                #expect(cleaning.check(sample) == .allowed, "\(item.id): \(path) is refused by the cleaning policy")
+            }
+            #expect(shipped.selectedByDefault == (shipped.risk == .low), "\(item.id): only low-risk rules start selected")
+            #expect(shipped.action == CleanAction.default(for: shipped.risk), "\(item.id): action must follow its risk")
+        }
+    }
+
+    // MARK: Translations
+
+    @Test func newRulesAreTranslatedInAllSixLanguages() throws {
+        let repoRoot = URL(filePath: #filePath)
+            .deletingLastPathComponent()   // Tests/CleanEngineTests
+            .deletingLastPathComponent()   // Tests
+            .deletingLastPathComponent()   // repo root
+        let data = try Data(contentsOf: repoRoot.appending(path: "Sources/CleanEngine/Rules.xcstrings"))
+        let table = try JSONDecoder().decode(AppRuleStrings.self, from: data)
+        for item in Self.newRules {
+            for suffix in ["title", "description"] {
+                let key = "rule.\(item.id).\(suffix)"
+                let entry = try #require(table.strings[key], "\(key) is missing from Rules.xcstrings")
+                for lang in ["en", "zh-Hant", "zh-Hans", "ja", "ko", "es"] {
+                    let unit = try #require(entry.localizations[lang]?.stringUnit, "\(key): \(lang) missing")
+                    #expect(unit.state == "translated" && !unit.value.isEmpty, "\(key): \(lang)")
+                }
+            }
+        }
+    }
+}
+
+/// The subset of the .xcstrings shape the translation test needs.
+private struct AppRuleStrings: Decodable {
+    var strings: [String: Entry]
+    struct Entry: Decodable {
+        var localizations: [String: Localization]
+        struct Localization: Decodable {
+            var stringUnit: StringUnit?
+            struct StringUnit: Decodable {
+                var state: String
+                var value: String
+            }
+        }
+    }
+}

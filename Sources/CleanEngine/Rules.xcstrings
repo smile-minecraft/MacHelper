@@ -2362,6 +2362,170 @@
         }
       }
     },
+    "rule.browser.chromium.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web, code and shader caches, finished crash reports. Profiles, bookmarks and passwords are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de shaders, e informes de fallos ya completados. Los perfiles, marcadores y contraseñas no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブ、コード、シェーダーのキャッシュと完了済みのクラッシュレポートです。プロファイル、ブックマーク、パスワードは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹, 코드, 셰이더 캐시와 완료된 충돌 보고서입니다. 프로필, 북마크, 비밀번호는 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页、代码与着色器缓存，以及已完成的崩溃报告。配置文件、书签和密码不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁、程式碼與著色器快取，以及已完成的當機報告。設定檔、書籤和密碼不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.chromium.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Chromium"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.duckduckgo.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web cache of DuckDuckGo’s browser. Bookmarks, history, tabs and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché web del navegador de DuckDuckGo. Los marcadores, el historial, las pestañas y los ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo ブラウザのウェブキャッシュです。ブックマーク、履歴、タブ、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo 브라우저의 웹 캐시입니다. 북마크, 방문 기록, 탭, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo 浏览器的网页缓存。书签、历史记录、标签页和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo 瀏覽器的網頁快取。書籤、瀏覽紀錄、分頁和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.duckduckgo.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de DuckDuckGo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DuckDuckGo 快取"
+          }
+        }
+      }
+    },
     "rule.browser.edge.description": {
       "extractionState": "manual",
       "localizations": {
@@ -2440,6 +2604,170 @@
           "stringUnit": {
             "state": "translated",
             "value": "Microsoft Edge 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.firefox-developer-edition.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web cache (cache2) of Developer Edition profiles. Profiles, bookmarks and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché web (cache2) de los perfiles de Developer Edition. Los perfiles, marcadores y ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Edition のプロファイルにあるウェブキャッシュ（cache2）です。プロファイル、ブックマーク、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Edition 프로필의 웹 캐시(cache2)입니다. 프로필, 북마크, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Edition 配置文件的网页缓存（cache2）。配置文件、书签和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer Edition 設定檔的網頁快取（cache2）。設定檔、書籤和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.firefox-developer-edition.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Developer Edition cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Firefox Developer Edition"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Developer Edition のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Developer Edition 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Developer Edition 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Developer Edition 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.firefox-nightly.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web cache (cache2) of Nightly profiles. Profiles, bookmarks and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché web (cache2) de los perfiles de Nightly. Los perfiles, marcadores y ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nightly のプロファイルにあるウェブキャッシュ（cache2）です。プロファイル、ブックマーク、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nightly 프로필의 웹 캐시(cache2)입니다. 프로필, 북마크, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nightly 配置文件的网页缓存（cache2）。配置文件、书签和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nightly 設定檔的網頁快取（cache2）。設定檔、書籤和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.firefox-nightly.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Nightly cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Firefox Nightly"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Nightly のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Nightly 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Nightly 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Firefox Nightly 快取"
           }
         }
       }
@@ -2526,6 +2854,416 @@
         }
       }
     },
+    "rule.browser.floorp.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web and updater caches. Profiles, bookmarks and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web y del actualizador. Los perfiles, marcadores y ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブキャッシュとアップデータのキャッシュです。プロファイル、ブックマーク、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 캐시와 업데이터 캐시입니다. 프로필, 북마크, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页缓存和更新器缓存。配置文件、书签和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁快取和更新器快取。設定檔、書籤和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.floorp.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floorp cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Floorp"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floorp のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floorp 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floorp 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floorp 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.librewolf.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web and updater caches. Profiles, bookmarks and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web y del actualizador. Los perfiles, marcadores y ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブキャッシュとアップデータのキャッシュです。プロファイル、ブックマーク、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 캐시와 업데이터 캐시입니다. 프로필, 북마크, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页缓存和更新器缓存。配置文件、书签和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁快取和更新器快取。設定檔、書籤和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.librewolf.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LibreWolf cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de LibreWolf"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LibreWolf のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LibreWolf 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LibreWolf 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LibreWolf 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.opera-gx.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web, code and shader caches, finished crash reports. Bookmarks, passwords, tabs and extensions are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de shaders, e informes de fallos ya completados. Los marcadores, contraseñas, pestañas y extensiones no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブ、コード、シェーダーのキャッシュと完了済みのクラッシュレポートです。ブックマーク、パスワード、タブ、拡張機能は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹, 코드, 셰이더 캐시와 완료된 충돌 보고서입니다. 북마크, 비밀번호, 탭, 확장 프로그램은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页、代码与着色器缓存，以及已完成的崩溃报告。书签、密码、标签页和扩展不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁、程式碼與著色器快取，以及已完成的當機報告。書籤、密碼、分頁和擴充功能不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.opera-gx.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera GX cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Opera GX"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera GX のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera GX 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera GX 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera GX 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.opera.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web, code and shader caches, finished crash reports. Bookmarks, passwords, tabs and extensions are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de shaders, e informes de fallos ya completados. Los marcadores, contraseñas, pestañas y extensiones no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブ、コード、シェーダーのキャッシュと完了済みのクラッシュレポートです。ブックマーク、パスワード、タブ、拡張機能は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹, 코드, 셰이더 캐시와 완료된 충돌 보고서입니다. 북마크, 비밀번호, 탭, 확장 프로그램은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页、代码与着色器缓存，以及已完成的崩溃报告。书签、密码、标签页和扩展不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁、程式碼與著色器快取，以及已完成的當機報告。書籤、密碼、分頁和擴充功能不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.opera.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Opera"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opera 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.orion.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web cache. Profiles, tabs, bookmarks and extensions are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché web. Los perfiles, pestañas, marcadores y extensiones no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブキャッシュです。プロファイル、タブ、ブックマーク、拡張機能は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 캐시입니다. 프로필, 탭, 북마크, 확장 프로그램은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页缓存。配置文件、标签页、书签和扩展不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁快取。設定檔、分頁、書籤和擴充功能不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.orion.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orion cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Orion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orion のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orion 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orion 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orion 快取"
+          }
+        }
+      }
+    },
     "rule.browser.safari.description": {
       "extractionState": "manual",
       "localizations": {
@@ -2604,6 +3342,334 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safari 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.tor.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network cache (cache2) inside Tor Browser’s own profile. Profiles, bookmarks, bridges and identities are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de red (cache2) dentro del perfil propio de Tor Browser. Los perfiles, marcadores, puentes e identidades no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser 専用プロファイル内のネットワークキャッシュ（cache2）です。プロファイル、ブックマーク、ブリッジ、アイデンティティは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser 전용 프로필 안의 네트워크 캐시(cache2)입니다. 프로필, 북마크, 브리지, 아이덴티티는 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser 专用配置文件内的网络缓存（cache2）。配置文件、书签、网桥和身份不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser 專用設定檔內的網路快取（cache2）。設定檔、書籤、網橋和身分不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.tor.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Tor Browser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tor Browser 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.vivaldi.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web, code and shader caches, finished crash reports. Bookmarks, passwords, tabs and extensions are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de shaders, e informes de fallos ya completados. Los marcadores, contraseñas, pestañas y extensiones no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブ、コード、シェーダーのキャッシュと完了済みのクラッシュレポートです。ブックマーク、パスワード、タブ、拡張機能は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹, 코드, 셰이더 캐시와 완료된 충돌 보고서입니다. 북마크, 비밀번호, 탭, 확장 프로그램은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页、代码与着色器缓存，以及已完成的崩溃报告。书签、密码、标签页和扩展不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁、程式碼與著色器快取，以及已完成的當機報告。書籤、密碼、分頁和擴充功能不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.vivaldi.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vivaldi cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Vivaldi"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vivaldi のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vivaldi 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vivaldi 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vivaldi 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.waterfox.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web and updater caches. Profiles, bookmarks and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web y del actualizador. Los perfiles, marcadores y ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブキャッシュとアップデータのキャッシュです。プロファイル、ブックマーク、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹 캐시와 업데이터 캐시입니다. 프로필, 북마크, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页缓存和更新器缓存。配置文件、书签和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁快取和更新器快取。設定檔、書籤和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.waterfox.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waterfox cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Waterfox"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waterfox のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waterfox 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waterfox 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waterfox 快取"
+          }
+        }
+      }
+    },
+    "rule.browser.yandex.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web, code and shader caches. Profiles, bookmarks, tabs and extensions are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de shaders. Los perfiles, marcadores, pestañas y extensiones no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブ、コード、シェーダーのキャッシュです。プロファイル、ブックマーク、タブ、拡張機能は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "웹, 코드, 셰이더 캐시입니다. 프로필, 북마크, 탭, 확장 프로그램은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网页、代码与着色器缓存。配置文件、书签、标签页和扩展不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "網頁、程式碼與著色器快取。設定檔、書籤、分頁和擴充功能不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.yandex.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yandex Browser cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Yandex Browser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yandex Browser のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yandex Browser 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yandex Browser 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yandex Browser 快取"
           }
         }
       }
