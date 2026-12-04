@@ -292,20 +292,10 @@ private struct QuickItemStyle: ButtonStyle {
                     shape.fill(Palette.controlFill)
                 }
             }
-            .modifier(QuickItemPressScale(pressed: configuration.isPressed, soft: soft))
+            .scaleEffect(configuration.isPressed ? (soft ? 0.97 : 0.95) : 1)
             .animation(MonitorPanelMotion.hover, value: hover)
             .animation(MonitorPanelMotion.press(), value: configuration.isPressed)
             .onHover { hover = $0 }
-    }
-}
-
-/// No transform is installed while the button is idle; only the pressed state rasterizes a scale.
-private struct QuickItemPressScale: ViewModifier {
-    let pressed: Bool
-    let soft: Bool
-
-    func body(content: Content) -> some View {
-        if pressed { content.scaleEffect(soft ? 0.97 : 0.95) } else { content }
     }
 }
 
