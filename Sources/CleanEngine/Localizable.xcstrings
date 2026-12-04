@@ -3027,36 +3027,36 @@
         }
       }
     },
-    "Record files of the unified log database in /private/var/db/diagnostics untouched for 7 days: tracev3 and timesync. The database’s own structure and folders stay, and macOS keeps writing new records.": {
+    "Record files of the unified log database in /private/var/db/diagnostics untouched for 7 days: tracev3. The database’s structure, its timeline and the folders stay, and macOS keeps writing new records.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivos de registro del sistema en /private/var/db/diagnostics sin cambios en 7 días: tracev3 y timesync. La estructura y las carpetas de la base de datos de registros se conservan, y macOS sigue escribiendo registros nuevos."
+            "value": "Archivos de registro del sistema en /private/var/db/diagnostics sin cambios en 7 días: tracev3. La estructura, la línea temporal y las carpetas de la base de datos de registros se conservan, y macOS sigue escribiendo registros nuevos."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "/private/var/db/diagnostics にある 7 日間更新されていない統合ログの記録ファイル（tracev3 と timesync）。ログデータベース自体の構造とフォルダーは残り、macOS は新しい記録を書き続けます。"
+            "value": "/private/var/db/diagnostics にある 7 日間更新されていない統合ログの記録ファイル（tracev3）。ログデータベース自体の構造、タイムライン、フォルダーは残り、macOS は新しい記録を書き続けます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "/private/var/db/diagnostics에 있는 7일간 변경되지 않은 통합 로그 기록 파일(tracev3, timesync). 로그 데이터베이스의 구조와 폴더는 그대로 남고 macOS는 새 기록을 계속 씁니다."
+            "value": "/private/var/db/diagnostics에 있는 7일간 변경되지 않은 통합 로그 기록 파일(tracev3). 로그 데이터베이스의 구조와 타임라인, 폴더는 그대로 남고 macOS는 새 기록을 계속 씁니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "/private/var/db/diagnostics 里 7 天没动过的系统日志记录文件：tracev3 与 timesync。日志数据库自身的结构与文件夹会保留，macOS 会继续写入新记录。"
+            "value": "/private/var/db/diagnostics 里 7 天没动过的系统日志记录文件：tracev3。日志数据库自身的结构、时间线与文件夹会保留，macOS 会继续写入新记录。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "/private/var/db/diagnostics 裡 7 天沒動過的系統日誌記錄檔：tracev3 與 timesync。日誌資料庫本身的結構與資料夾會保留，macOS 會繼續寫入新的記錄。"
+            "value": "/private/var/db/diagnostics 裡 7 天沒動過的系統日誌記錄檔：tracev3。日誌資料庫本身的結構、時間軸與資料夾會保留，macOS 會繼續寫入新的記錄。"
           }
         }
       }

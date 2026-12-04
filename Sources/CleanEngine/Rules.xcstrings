@@ -1548,7 +1548,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caches mediaanalysisd builds while scanning photos and videos for people, pets and scenes. They are rebuilt in the background, which can take hours and uses power for a while. Your photos and videos are not touched."
+            "value": "Caches mediaanalysisd builds while scanning photos and videos for people, pets and scenes. Rebuilt in the background, which can take hours and uses power for a while. Your photos and videos are not touched."
           }
         },
         "es": {
@@ -1876,37 +1876,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The index macOS builds for Siri suggestions and Spotlight lookups. It is rebuilt in the background; until it has learned again, suggestions stay less personal."
+            "value": "The index macOS builds for Siri suggestions and Spotlight lookups. Its databases and their journals stay: macOS keeps them open, and removing one leaves a store it is still writing to. Only files that are not part of a database are offered. The index is rebuilt in the background; until it has learned again, suggestions stay less personal."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El índice que macOS crea para las sugerencias de Siri y las búsquedas de Spotlight. Se reconstruye en segundo plano; hasta que vuelva a aprender, las sugerencias serán menos personales."
+            "value": "El índice que macOS construye para las sugerencias de Siri y las búsquedas de Spotlight. Sus bases de datos y sus diarios se conservan: macOS las mantiene abiertas y quitar una deja un almacén en el que sigue escribiendo. Solo se ofrecen los archivos que no forman parte de una base de datos. El índice se reconstruye en segundo plano; hasta que vuelva a aprender, las sugerencias serán menos personales."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS が Siri の提案と Spotlight の検索のために作る索引です。バックグラウンドで再構築されますが、学習し直すまでは提案の精度が一時的に下がります。"
+            "value": "macOS が Siri の提案と Spotlight の検索のために作る索引です。データベースとそのジャーナルは残ります。macOS が開いたままにしており、削除すると書き込み中のストアが壊れます。データベースの一部ではないファイルだけが対象になります。索引はバックグラウンドで再構築されるため、学習し直すまでは提案の精度が下がります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS가 Siri 제안과 Spotlight 검색을 위해 만드는 색인입니다. 백그라운드에서 다시 만들어지지만, 다시 학습할 때까지 제안이 덜 개인화됩니다."
+            "value": "macOS가 Siri 제안과 Spotlight 검색을 위해 만드는 색인입니다. 데이터베이스와 저널은 그대로 남습니다. macOS가 계속 열어 두고 있어 지우면 쓰고 있던 저장소가 망가집니다. 데이터베이스에 속하지 않는 파일만 대상이 됩니다. 색인은 백그라운드에서 다시 만들어지며, 다시 학습할 때까지 제안은 덜 개인화됩니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS 为 Siri 建议和 Spotlight 搜索建立的索引。会在后台重建；在重新学习完成前，建议的个性化程度会下降。"
+            "value": "macOS 为 Siri 建议和 Spotlight 搜索建立的索引。它的数据库和日志会保留：macOS 一直开着它们，删掉一个就会留下仍在写入的存储。只提供不属于数据库的文件。索引会在后台重建，重新学习之前，建议会比较不个性化。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "macOS 為 Siri 建議和 Spotlight 搜尋建立的索引。會在背景重建；在重新學習完成前，建議的個人化程度會下降。"
+            "value": "macOS 為 Siri 建議和 Spotlight 搜尋建立的索引。它的資料庫和日誌會保留：macOS 一直開著它們，刪掉一個就會留下仍在寫入的儲存。只提供不屬於資料庫的檔案。索引會在背景重建，重新學習之前，建議會比較不個人化。"
           }
         }
       }
@@ -2614,37 +2614,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zen’s web cache. Profiles, tabs, bookmarks and extensions are not affected."
+            "value": "Zen’s web and startup caches. Profiles, tabs, bookmarks and extensions are not affected."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caché web de Zen. Los perfiles, las pestañas, los marcadores y las extensiones no se ven afectados."
+            "value": "Cachés web y de inicio de Zen. Los perfiles, las pestañas, los marcadores y las extensiones no se ven afectados."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zen のウェブキャッシュです。プロファイル、タブ、ブックマーク、拡張機能は影響を受けません。"
+            "value": "Zen のウェブキャッシュと起動時のキャッシュです。プロファイル、タブ、ブックマーク、拡張機能は影響を受けません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zen의 웹 캐시입니다. 프로필, 탭, 북마크, 확장 프로그램은 영향을 받지 않습니다."
+            "value": "Zen의 웹 및 시작 캐시입니다. 프로필, 탭, 북마크, 확장 프로그램은 영향을 받지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zen 的网页缓存。配置文件、标签页、书签和扩展不受影响。"
+            "value": "Zen 的网页与启动缓存。配置文件、标签页、书签和扩展不受影响。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zen 的網頁快取。設定檔、分頁、書籤和擴充功能不受影響。"
+            "value": "Zen 的網頁與啟動快取。設定檔、分頁、書籤和擴充功能不受影響。"
           }
         }
       }
@@ -4172,37 +4172,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code’s web, code and GPU caches, downloaded extension packages and old logs. Settings, extensions and workspaces are not affected."
+            "value": "Visual Studio Code’s web, code, GPU and shader caches, downloaded extension packages, finished crash reports and old logs. Settings, extensions and workspaces are not affected."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cachés web, de código y de GPU de Visual Studio Code, paquetes de extensiones descargados y registros antiguos. No afecta a los ajustes, las extensiones ni los espacios de trabajo."
+            "value": "Cachés web, de código, de GPU y de sombreadores de Visual Studio Code, paquetes de extensiones descargados, informes de fallos completados y registros antiguos. No afecta a los ajustes, las extensiones ni los espacios de trabajo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code の Web、コード、GPU のキャッシュ、ダウンロードした拡張機能パッケージ、古いログ。設定、拡張機能、ワークスペースには影響しません。"
+            "value": "Visual Studio Code の Web、コード、GPU、シェーダーのキャッシュ、ダウンロードした拡張機能パッケージ、完了したクラッシュレポート、古いログ。設定、拡張機能、ワークスペースには影響しません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code의 웹, 코드, GPU 캐시, 내려받은 확장 프로그램 패키지, 오래된 로그. 설정, 확장 프로그램, 작업 영역에는 영향을 주지 않습니다."
+            "value": "Visual Studio Code의 웹, 코드, GPU, 셰이더 캐시, 내려받은 확장 프로그램 패키지, 완료된 충돌 보고서, 오래된 로그. 설정, 확장 프로그램, 작업 영역에는 영향을 주지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code 的网页、代码与 GPU 缓存、下载过的扩展安装包和旧日志。设置、扩展与工作区不受影响。"
+            "value": "Visual Studio Code 的网页、代码、GPU 与着色器缓存、下载过的扩展安装包、已完成的崩溃报告和旧日志。设置、扩展与工作区不受影响。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code 的網頁、程式碼與 GPU 快取、下載過的擴充套件安裝檔和舊日誌。設定、擴充套件與工作區不受影響。"
+            "value": "Visual Studio Code 的網頁、程式碼、GPU 與著色器快取、下載過的擴充套件安裝檔、已完成的當機報告和舊日誌。設定、擴充套件與工作區不受影響。"
           }
         }
       }
@@ -4336,37 +4336,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caches, temporary files and logs of Microsoft Word’s sandboxed container. Documents, the recent-files list and settings are not affected."
+            "value": "Caches, temporary files and logs of Microsoft Word’s sandboxed container. Documents, the recently opened list and settings are not affected."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cachés, archivos temporales y registros del contenedor aislado de Microsoft Word. Los documentos, la lista de archivos recientes y los ajustes no se ven afectados."
+            "value": "Cachés, archivos temporales y registros del contenedor aislado de Microsoft Word. Los documentos, la lista de abiertos recientemente y los ajustes no se ven afectados."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Microsoft Word のサンドボックスコンテナ内のキャッシュ、一時ファイル、ログです。書類、最近使ったファイル、設定は影響を受けません。"
+            "value": "Microsoft Word のサンドボックスコンテナ内のキャッシュ、一時ファイル、ログです。書類、最近開いた項目のリスト、設定は影響を受けません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Microsoft Word의 샌드박스 컨테이너에 있는 캐시, 임시 파일, 로그입니다. 문서, 최근 사용한 파일 목록, 설정은 영향을 받지 않습니다."
+            "value": "Microsoft Word의 샌드박스 컨테이너에 있는 캐시, 임시 파일, 로그입니다. 문서, 최근 연 항목 목록, 설정은 영향을 받지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Microsoft Word 沙盒容器内的缓存、临时文件和日志。文档、最近使用的文件列表和设置不受影响。"
+            "value": "Microsoft Word 沙盒容器内的缓存、临时文件和日志。文档、最近打开的项目列表和设置不受影响。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Microsoft Word 沙箱容器內的快取、暫存檔案和日誌。文件、最近使用的檔案清單和設定不受影響。"
+            "value": "Microsoft Word 沙箱容器內的快取、暫存檔案和日誌。文件、最近開啟的項目清單和設定不受影響。"
           }
         }
       }
