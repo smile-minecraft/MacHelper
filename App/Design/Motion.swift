@@ -19,6 +19,7 @@ enum Motion {
         case moveFromBottom
         case verticalRise(CGFloat)
         case pageIn(CGFloat)
+        case identity
 
         var anyTransition: AnyTransition {
             switch self {
@@ -29,7 +30,21 @@ enum Motion {
             case .verticalRise(let offset):
                 .asymmetric(insertion: .opacity.combined(with: .offset(y: offset)), removal: .opacity)
             case .pageIn(let offset):
-                .asymmetric(insertion: .opacity.combined(with: .offset(y: offset)), removal: .identity)
+                // Opaque from the first frame: fading in from zero would show one empty frame
+                // between the old page leaving and the new one arriving. Only the position moves,
+                // and the old page leaves at once so two heavy trees are never composited.
+                .asymmetric(insertion: .offset(y: offset), removal: .identity)
+            case .identity:
+                .identity
+            }
+        }
+
+        /// Whether the incoming view already has its final opacity on the first frame. Page
+        /// replacements must satisfy this; a row that fades in from zero is fine, a page is not.
+        var insertionBeginsVisible: Bool {
+            switch self {
+            case .identity, .pageIn: true
+            case .opacityOnly, .moveFromBottom, .verticalRise: false
             }
         }
     }
@@ -59,24 +74,38 @@ enum Motion {
         reduced ? .opacityOnly : .moveFromBottom
     }
 
-    /// The main window's page replacement: the old page leaves at once, the new one fades in.
+    /// The main window's page replacement: the old page leaves at once, the new one slides in
+    /// already opaque, so no frame shows an empty detail column.
     static var pageSwitch: Animation { pageSwitch(reduced: reduced) }
     static func pageSwitch(reduced: Bool) -> Animation {
         reduced ? .easeOut(duration: 0.15) : .smooth(duration: 0.32)
     }
 
-    /// Repeating placeholder shimmer. Callers skip it entirely with Reduce Motion.
+    /// A repeating placeholder shimmer. Callers pass Reduce Motion through so it stops when the
+    /// setting changes while the placeholder is on screen.
     static func shimmer(duration: Double) -> Animation {
         .easeInOut(duration: duration).repeatForever(autoreverses: true)
     }
+    static func shimmer(duration: Double, reduced: Bool) -> Animation? {
+        reduced ? nil : shimmer(duration: duration)
+    }
     /// A staggered first appearance. Callers skip it entirely with Reduce Motion.
     static func entrance(delay: Double) -> Animation { .smooth(duration: 0.4).delay(delay) }
+    /// Gentle vertical bob for scanning art, driven by the render server. Never used with Reduce Motion.
+    static func bob(reduced: Bool) -> Animation? {
+        reduced ? nil : .easeInOut(duration: 0.6).repeatForever(autoreverses: true)
+    }
     /// Color and opacity on hover. Kept with Reduce Motion: it is a fade, not a movement.
     static let hover: Animation = .easeOut(duration: 0.16)
 
     /// Press-down scale on buttons and tiles.
     static var press: Animation? { press(reduced: reduced) }
     static func press(reduced: Bool) -> Animation? { reduced ? nil : .spring(duration: 0.22, bounce: 0.2) }
+
+    /// Pixel controls drop and rise with a hard, short curve and no bounce; no movement at all
+    /// with Reduce Motion. Kept here rather than in the view so no timing is written twice.
+    static var pixelPress: Animation? { pixelPress(reduced: reduced) }
+    static func pixelPress(reduced: Bool) -> Animation? { reduced ? nil : .easeOut(duration: 0.06) }
 
     /// Gauges glide to a new value in the standard look, jump in the pixel look (it is drawn in
     /// whole blocks), and stand still with Reduce Motion.
@@ -106,13 +135,13 @@ enum Motion {
     }
 
     /// A whole page's content coming in: the window's page switch, and a page's own state swap
-    /// (one-click start → scanning → results). The old state leaves at once, so two heavy states
-    /// (lists, charts, scroll views) are never composited on top of each other mid-fade — that
-    /// double exposure re-renders both trees every frame and reads as a stutter. The new state
-    /// fades in and rises a few points. With Reduce Motion it is a plain fade.
+    /// (one-click start → scanning → results). The incoming page is already opaque and rises a few
+    /// points into place; the old state leaves at once, so two heavy states (lists, charts, scroll
+    /// views) are never composited on top of each other mid-transition. With Reduce Motion the page
+    /// changes in one step: no fade from zero, no movement, no empty frame.
     static var pageIn: AnyTransition { pageInKind(reduced: reduced).anyTransition }
     static func pageInKind(reduced: Bool) -> TransitionKind {
-        reduced ? .opacityOnly : .pageIn(10)
+        reduced ? .identity : .pageIn(10)
     }
 }
 

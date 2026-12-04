@@ -362,8 +362,7 @@ struct ScanningArt: View, Equatable {
     var body: some View {
         PixelIcon(name: art, size: 96)
             .offset(y: bobbing ? -6 : 0)
-            .animation(reduceMotion || !bobbing ? nil : .easeInOut(duration: 0.6).repeatForever(autoreverses: true),
-                       value: bobbing)
+            .animation(Motion.bob(reduced: reduceMotion), value: bobbing)
             .onAppear {
                 if !reduceMotion { bobbing = true }
             }

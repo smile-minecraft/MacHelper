@@ -82,6 +82,8 @@ struct UpdatesView: View {
                         }
                     }
                 }
+                .transition(Motion.stateSwap)
+                .animatesStateChanges(model.failure == nil)
             }
             if model.lastChecked != nil || model.failure == nil {
                 summary
@@ -93,17 +95,21 @@ struct UpdatesView: View {
                 }
             }
             if let notice = model.detailNotice {
-                switch notice {
-                case .detailsFailed(let f):
-                    Text("Homebrew couldn’t read app details: \(f). These apps can only be updated in Terminal.")
-                        .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
-                case .missingDetails(let tokens):
-                    Text("Homebrew didn’t return details for: \(tokens.joined(separator: ", ")). These apps can only be updated in Terminal.")
-                        .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
-                case .notReconfirmedAfterRefresh:
-                    Text("Homebrew’s index may have changed, but the new list couldn’t be read. These are the previous results and can only be updated in Terminal.")
-                        .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
+                Group {
+                    switch notice {
+                    case .detailsFailed(let f):
+                        Text("Homebrew couldn’t read app details: \(f). These apps can only be updated in Terminal.")
+                            .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
+                    case .missingDetails(let tokens):
+                        Text("Homebrew didn’t return details for: \(tokens.joined(separator: ", ")). These apps can only be updated in Terminal.")
+                            .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
+                    case .notReconfirmedAfterRefresh:
+                        Text("Homebrew’s index may have changed, but the new list couldn’t be read. These are the previous results and can only be updated in Terminal.")
+                            .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
+                    }
                 }
+                .transition(Motion.stateSwap)
+                .animatesStateChanges(model.detailNotice == nil)
             }
             if !model.casks.isEmpty {
                 VStack(spacing: 0) {
@@ -113,11 +119,13 @@ struct UpdatesView: View {
                     }
                 }
                 .card(padding: 0)
+                .transition(Motion.stateSwap)
             }
             let done = model.results.values.filter { r in r.ok && !model.casks.contains { $0.token == r.token } }.map(\.token).sorted()
             if !done.isEmpty {
                 Label("Updated: \(done.joined(separator: ", "))", systemImage: "checkmark.circle")
                     .font(.mhCallout).foregroundStyle(Palette.textMuted)
+                    .transition(Motion.stateSwap)
             }
             Text("Updates run brew upgrade --cask for each app, one at a time, and are recorded in the operation history. Apps that are open are quit first and reopened afterwards.")
                 .font(.mhCaption).foregroundStyle(Palette.textFaint).fixedSize(horizontal: false, vertical: true)
@@ -308,6 +316,7 @@ private struct CaskRow: View {
                     Button("Open Terminal") { model.openTerminal() }.controlSize(.small)
                 }
                 .padding(.leading, 66)
+                .transition(Motion.stateSwap)
             }
             if let r = result, !r.ok, !r.output.isEmpty {
                 DisclosureGroup("What Homebrew said", isExpanded: $showOutput) {
@@ -315,10 +324,12 @@ private struct CaskRow: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(.mhCaption).padding(.leading, 66)
+                .transition(Motion.stateSwap)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .opacity(model.canUpdate(cask) ? 1 : 0.75)
+        .animation(Motion.hover, value: model.canUpdate(cask))
     }
 
     @ViewBuilder private func status(_ result: HomebrewUpdates.UpgradeOutcome?) -> some View {

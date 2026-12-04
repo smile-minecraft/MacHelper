@@ -23,9 +23,9 @@ struct MainView: View {
             Sidebar(app: app, setUpHelper: { PermissionFlow.shared.showInSettings(.helper, start: true) })
                 .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
-            // The previous page leaves at once and the new one fades in, rising a few points, so a
-            // switch reads as one movement and two heavy pages are never blended mid-fade.
-            // With Reduce Motion it is a plain fade.
+            // The previous page leaves at once and the new one slides in already opaque, so a
+            // switch reads as one movement, no frame is empty, and two heavy pages are never
+            // blended mid-transition. With Reduce Motion the page changes in one step.
             ZStack {
                 detail
                     .id(app.section)
@@ -167,6 +167,7 @@ private struct SidebarFooter: View {
     @ViewBuilder private var helperStatus: some View {
         let row = HStack(spacing: 8) {
             Circle().fill(dotColor).frame(width: 8, height: 8)
+                .animation(Motion.hover, value: health.footerTone)
             Text(health.summaryLabel).font(.mhCaption).foregroundStyle(Palette.text)
         }
         if health.isHealthy {

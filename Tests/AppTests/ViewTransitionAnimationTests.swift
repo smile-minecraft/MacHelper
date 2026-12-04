@@ -2,6 +2,7 @@ import AppKit
 @testable import CleanEngine
 import Foundation
 @testable import MacHelper
+import Observation
 import os
 import QuartzCore
 import SwiftUI
@@ -60,6 +61,19 @@ struct ViewTransitionAnimationTests {
         let loadedPixels = host.distinctForegroundPixelCount()
         #expect(loadedPixels > 50, "UninstallView must remain visible after plan finishes loading (\(loadedPixels) pixels)")
         #expect(!host.containsView(NSSplitView.self))
+    }
+
+    @Test func pageInsertionKeepsContentVisibleOnTheFirstFrame() {
+        let state = PageSwapProbeState()
+        let host = OffscreenWindowHost(rootView: PageSwapProbe(state: state), width: 260, height: 180)
+        let backgroundPixels = host.distinctForegroundPixelCount()
+        #expect(backgroundPixels == 0, "probe background must be uniform before insertion (\(backgroundPixels))")
+
+        state.show = true
+        host.layout()
+        let insertedPixels = host.distinctForegroundPixelCount()
+        #expect(insertedPixels > 300,
+                "a newly inserted page must be visible at once, not start from an empty frame (\(insertedPixels))")
     }
 
     @Test func optimizeViewIdleEntryRendersVisibleContentWithoutScrollView() {
@@ -177,4 +191,28 @@ private struct TransitionStubAutoCleanAgent: AutoCleanAgentServicing {
     var status: AutoCleanAgentStatus { .notRegistered }
     func register() throws {}
     func unregister() async throws {}
+}
+
+/// A minimal page swap with the same transition and curve as the main window's detail column.
+@MainActor
+@Observable
+private final class PageSwapProbeState {
+    var show = false
+}
+
+private struct PageSwapProbe: View {
+    @Bindable var state: PageSwapProbeState
+
+    var body: some View {
+        ZStack {
+            if state.show {
+                Rectangle().fill(Color.red)
+                    .frame(width: 180, height: 110)
+                    .transition(Motion.pageIn)
+            }
+        }
+        .frame(width: 260, height: 180)
+        .background(Color.blue)
+        .animation(Motion.pageSwitch, value: state.show)
+    }
 }

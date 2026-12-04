@@ -39,6 +39,8 @@ struct AutoCleanView: View {
                             .controlSize(.small)
                     }
                     .padding(.vertical, 2)
+                    .transition(Motion.stateSwap)
+                    .animatesStateChanges(model.scheduleMigrationError)
                 }
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
@@ -62,6 +64,7 @@ struct AutoCleanView: View {
                             Text(row.available ? row.task.description : String(localized: "Not applicable on this Mac; skipped."))
                                 .font(.mhCaption).foregroundStyle(Palette.textMuted)
                         }
+                        .transition(Motion.stateSwap)
                     }
                 } header: {
                     Text("Maintenance")
@@ -100,8 +103,14 @@ struct AutoCleanView: View {
                     Button("Open Login Items") { PermissionFlow.shared.openGuided(.autoCleanSchedule) }
                 }
                 .font(.mhCallout)
+                .transition(Motion.stateSwap)
+                .animatesStateChanges(model.enabled && model.agentStatus == .requiresApproval)
             }
-            if let m = model.message { Text(m).font(.mhCaption).foregroundStyle(Palette.textMuted) }
+            if let m = model.message {
+                Text(m).font(.mhCaption).foregroundStyle(Palette.textMuted)
+                    .transition(Motion.stateSwap)
+                    .animatesStateChanges(m)
+            }
 
             HStack {
                 Text("You can also run it from the command line: machelper autoclean --now").font(.mhCaption).foregroundStyle(Palette.textFaint).textSelection(.enabled)
