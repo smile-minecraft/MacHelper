@@ -17,8 +17,8 @@ struct MonitorStateMachineAlertCenterTests {
         let defaults = UserDefaults(suiteName: Self.suiteName)!
         defaults.removePersistentDomain(forName: Self.suiteName)
         let recorder = MonitorStateMachineNotificationRecorder()
-        let center = AlertCenter(defaults: defaults) { identifier, title, body in
-            recorder.record(identifier: identifier, title: title, body: body)
+        let center = AlertCenter(defaults: defaults) { identifier, title, body, sound in
+            recorder.record(identifier: identifier, title: title, body: body, sound: sound)
         }
         return (center, recorder, defaults)
     }
@@ -84,6 +84,49 @@ struct MonitorStateMachineAlertCenterTests {
         #expect(recorder.count == 1, "one unreadable sample must not restart the streak")
     }
 
+    @Test func aLongUnreadableGapClearsTheHotWindow() {
+        let (center, recorder, defaults) = makeCenter()
+        defer { defaults.removePersistentDomain(forName: Self.suiteName) }
+        center.settings.temperatureEnabled = true
+        center.settings.temperatureCelsius = 95
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+
+        center.check(cpuCelsius: 100, now: start)
+        // The sensor stops answering for longer than the gap the window tolerates.
+        center.check(cpuCelsius: nil, now: start.addingTimeInterval(AlertCenter.temperatureReadingGap))
+        center.check(cpuCelsius: 100, now: start.addingTimeInterval(AlertCenter.temperatureReadingGap + 1))
+        #expect(recorder.count == 0, "a window measured before the gap must not fire afterwards")
+        center.check(cpuCelsius: 100, now: start.addingTimeInterval(AlertCenter.temperatureReadingGap + 1 + 120))
+        #expect(recorder.count == 1, "the window restarts once the sensor answers again")
+    }
+
+    @Test func aSettingsChangeClearsTheHotWindow() {
+        let (center, recorder, defaults) = makeCenter()
+        defer { defaults.removePersistentDomain(forName: Self.suiteName) }
+        center.settings.temperatureEnabled = true
+        center.settings.temperatureCelsius = 95
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+
+        center.check(cpuCelsius: 100, now: start)
+        center.check(cpuCelsius: 100, now: start.addingTimeInterval(119))
+        center.settings.temperatureCelsius = 90
+        center.check(cpuCelsius: 100, now: start.addingTimeInterval(120))
+        #expect(recorder.count == 0, "a changed threshold starts a fresh window")
+        center.check(cpuCelsius: 100, now: start.addingTimeInterval(119 + 120))
+        #expect(recorder.count == 1)
+    }
+
+    @Test func theTestNotificationHasNoSound() {
+        let (center, recorder, defaults) = makeCenter()
+        defer { defaults.removePersistentDomain(forName: Self.suiteName) }
+        center.sendTest()
+        #expect(recorder.identifiers == ["machelper.test"])
+        #expect(recorder.sounds == [false], "the settings test notification stays silent")
+        center.settings.memoryPressureEnabled = true
+        center.check(cpuCelsius: nil, memory: memory(.critical), disk: nil, now: Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(recorder.sounds == [false, true], "a real alert still plays the default sound")
+    }
+
     @Test func disablingTheTemperatureAlertClearsTheHotWindow() {
         let (center, recorder, defaults) = makeCenter()
         defer { defaults.removePersistentDomain(forName: Self.suiteName) }
@@ -114,10 +157,13 @@ struct MonitorStateMachineAlertCenterTests {
         center.check(cpuCelsius: 100, now: start)
         center.check(cpuCelsius: 100, now: start.addingTimeInterval(120))
         #expect(recorder.count == 1)
-        center.check(cpuCelsius: 100, now: start.addingTimeInterval(30 * 60 - 1))
-        #expect(recorder.count == 1, "the cooldown is still running")
-        center.check(cpuCelsius: 100, now: start.addingTimeInterval(30 * 60))
-        #expect(recorder.count == 2, "the cooldown ends after 30 minutes")
+        // The cooldown runs from the moment the notification was posted, not from the first hot
+        // sample: two minutes of watching have already passed at `start + 120`.
+        let firedAt = start.addingTimeInterval(120)
+        center.check(cpuCelsius: 100, now: firedAt.addingTimeInterval(30 * 60 - 1))
+        #expect(recorder.count == 1, "the cooldown is still running 29 minutes after the notification")
+        center.check(cpuCelsius: 100, now: firedAt.addingTimeInterval(30 * 60))
+        #expect(recorder.count == 2, "the cooldown ends 30 minutes after the notification")
     }
 
     @Test func eachAlertKindHasItsOwnCooldown() {
@@ -171,11 +217,11 @@ struct MonitorStateMachineAlertCenterTests {
 /// Records what would have been posted to the system notification centre.
 private final class MonitorStateMachineNotificationRecorder: @unchecked Sendable {
     private let lock = NSLock()
-    private var entries: [(identifier: String, title: String, body: String)] = []
+    private var entries: [(identifier: String, title: String, body: String, sound: Bool)] = []
 
-    func record(identifier: String, title: String, body: String) {
+    func record(identifier: String, title: String, body: String, sound: Bool) {
         lock.lock()
-        entries.append((identifier, title, body))
+        entries.append((identifier, title, body, sound))
         lock.unlock()
     }
 
@@ -189,5 +235,11 @@ private final class MonitorStateMachineNotificationRecorder: @unchecked Sendable
         lock.lock()
         defer { lock.unlock() }
         return entries.map(\.identifier)
+    }
+
+    var sounds: [Bool] {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.map(\.sound)
     }
 }

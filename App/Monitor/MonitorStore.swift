@@ -288,7 +288,6 @@ final class MonitorStore {
     func testing_stabilizeGPUProcesses(_ list: [GPUProcessUsage]) {
         gpuProcesses = stabilizedGPU(list)
     }
-    #endif
 
     private init(settings: MonitorSettingsStore, modules: Set<MonitorModule>, history: MetricsHistory?) {
         self.settings = settings

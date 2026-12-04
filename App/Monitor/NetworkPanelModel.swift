@@ -15,8 +15,12 @@ final class NetworkPanelModel {
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private let detailsSampler = NetworkDetailsSampler()
     @ObservationIgnored private let trafficSampler = ProcessNetworkSampler()
-    /// Test seams: the samplers and the delay are injected so the panel state machine can be driven
-    /// without reading the machine's network or waiting out the real cadence.
+
+    init() {}
+
+    #if DEBUG
+    // Test seams. The samplers and the delay are injected so the panel state machine can be driven
+    // without reading the machine's network or waiting out the real cadence.
     @ObservationIgnored private let wifiSample: (@Sendable () -> WiFiReading?)?
     @ObservationIgnored private let detailsSample: (@Sendable () -> NetworkDetailsSnapshot)?
     @ObservationIgnored private let trafficSample: (@Sendable () -> ProcessNetworkSnapshot?)?
@@ -31,6 +35,7 @@ final class NetworkPanelModel {
         self.trafficSample = trafficSample
         self.sleep = sleep
     }
+    #endif
 
     private static let initialRateWarmup: Duration = .milliseconds(450)
     private static let steadyTrafficInterval: Duration = .seconds(2)
@@ -39,34 +44,48 @@ final class NetworkPanelModel {
         guard tasks.isEmpty else { return }
         let detailsSampler = detailsSampler
         let trafficSampler = trafficSampler
-        let wifiSample = wifiSample
-        let detailsSample = detailsSample
-        let trafficSample = trafficSample
-        let sleep = sleep
+        #if DEBUG
+        let wifiSample = self.wifiSample
+        let detailsSample = self.detailsSample
+        let trafficSample = self.trafficSample
+        let sleep = self.sleep
+        #endif
         trafficSampler.reset()
         tasks = [
             Task { [weak self] in
                 while !Task.isCancelled {
                     let priority: TaskPriority = self?.wifi == nil ? .userInitiated : .utility
                     let reading = await Task.detached(priority: priority) { () -> WiFiReading? in
+                        #if DEBUG
                         if let wifiSample { return wifiSample() }
+                        #endif
                         return WiFiSampler.sample()
                     }.value
                     guard !Task.isCancelled else { return }
                     self?.wifi = reading
+                    #if DEBUG
                     await Self.wait(for: .seconds(3), sleep: sleep)
+                    #else
+                    try? await Task.sleep(for: .seconds(3))
+                    #endif
                 }
             },
             Task { [weak self] in
                 while !Task.isCancelled {
                     let priority: TaskPriority = self?.details == nil ? .userInitiated : .utility
                     let snapshot = await Task.detached(priority: priority) { () -> NetworkDetailsSnapshot in
+                        #if DEBUG
                         if let detailsSample { return detailsSample() }
+                        #endif
                         return detailsSampler.snapshot()
                     }.value
                     guard !Task.isCancelled else { return }
                     self?.details = snapshot
+                    #if DEBUG
                     await Self.wait(for: .seconds(30), sleep: sleep)
+                    #else
+                    try? await Task.sleep(for: .seconds(30))
+                    #endif
                 }
             },
             // With `-n` (no reverse DNS), each nettop snapshot finishes in tens of milliseconds.
@@ -76,18 +95,25 @@ final class NetworkPanelModel {
                 while !Task.isCancelled {
                     let priority: TaskPriority = self?.traffic == nil ? .userInitiated : .utility
                     let snapshot = await Task.detached(priority: priority) { () -> ProcessNetworkSnapshot? in
+                        #if DEBUG
                         if let trafficSample { return trafficSample() }
+                        #endif
                         return trafficSampler.sample()
                     }.value
                     guard !Task.isCancelled else { return }
                     if let snapshot { self?.traffic = snapshot }
                     let sleepDuration = (snapshot?.hasRates == false) ? Self.initialRateWarmup : Self.steadyTrafficInterval
+                    #if DEBUG
                     await Self.wait(for: sleepDuration, sleep: sleep)
+                    #else
+                    try? await Task.sleep(for: sleepDuration)
+                    #endif
                 }
             },
         ]
     }
 
+    #if DEBUG
     private static func wait(for duration: Duration, sleep: (@Sendable (Duration) async -> Void)?) async {
         if let sleep {
             await sleep(duration)
@@ -96,7 +122,6 @@ final class NetworkPanelModel {
         }
     }
 
-    #if DEBUG
     /// Test seam: whether the panel's sampling tasks are running.
     var testing_isRunning: Bool { !tasks.isEmpty }
     #endif

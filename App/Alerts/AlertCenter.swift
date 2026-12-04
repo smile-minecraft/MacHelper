@@ -20,12 +20,19 @@ struct AlertSettings: Codable, Equatable {
 final class AlertCenter {
     enum Kind: String { case temperature, memory, disk }
 
-    /// Posts one notification. Injected so the alert state machine can be exercised without the
-    /// system notification centre.
-    typealias Poster = @Sendable (String, String, String) -> Void
+    /// Posts one notification. The last argument asks for the default sound. Injected so the
+    /// alert state machine can be exercised without the system notification centre.
+    typealias Poster = @Sendable (String, String, String, Bool) -> Void
+
+    /// A temperature alert that has had no readable sample for this long drops its hot window;
+    /// a sensor that stops answering must not keep a stale "hot since" date alive.
+    nonisolated static let temperatureReadingGap: TimeInterval = 120
 
     var settings: AlertSettings {
         didSet {
+            // Any settings change starts a fresh hot window: the threshold, the switch and the
+            // cooldown all change what "already too hot for two minutes" means.
+            hotSince = nil
             if let data = try? JSONEncoder().encode(settings) { defaults.set(data, forKey: Self.key) }
         }
     }
@@ -39,6 +46,7 @@ final class AlertCenter {
     @ObservationIgnored private let post: Poster
     @ObservationIgnored private var lastSent: [Kind: Date] = [:]
     @ObservationIgnored private var hotSince: Date?
+    @ObservationIgnored private var lastTemperatureReading: Date?
 
     init(defaults: UserDefaults = .standard, post: @escaping Poster = AlertCenter.systemPoster) {
         self.defaults = defaults
@@ -56,9 +64,8 @@ final class AlertCenter {
     func check(cpuCelsius: Double?, memory: MemoryReading?, disk: DiskReading?, now: Date = Date()) {
         let s = settings
         if s.temperatureEnabled {
-            // A missing reading leaves the "hot for two minutes" window alone: one unreadable
-            // sample must not restart the streak.
             if let t = cpuCelsius {
+                lastTemperatureReading = now
                 if t >= s.temperatureCelsius {
                     if hotSince == nil { hotSince = now }
                     if let since = hotSince, now.timeIntervalSince(since) >= 120 {
@@ -68,11 +75,17 @@ final class AlertCenter {
                 } else {
                     hotSince = nil
                 }
+            } else if let last = lastTemperatureReading,
+                      now.timeIntervalSince(last) >= Self.temperatureReadingGap {
+                // The sensor stopped answering: the window measured a reading that no longer
+                // exists, so it must not fire when the reading comes back.
+                hotSince = nil
             }
         } else {
             // The temperature alert is off. The window must not survive it, or turning the alert
             // back on would fire at once because the old streak is already two minutes old.
             hotSince = nil
+            lastTemperatureReading = nil
         }
         if s.memoryPressureEnabled, let m = memory, m.pressure == .critical {
             send(.memory, title: String(localized: "Memory pressure is critical"),
@@ -90,7 +103,7 @@ final class AlertCenter {
         guard !authorizationDenied else { return }
         if let last = lastSent[kind], now.timeIntervalSince(last) < settings.cooldownMinutes * 60 { return }
         lastSent[kind] = now
-        post("machelper.\(kind.rawValue)", title, body)
+        post("machelper.\(kind.rawValue)", title, body, true)
     }
 
     /// The notification permission as macOS has it now, without asking.
@@ -105,15 +118,16 @@ final class AlertCenter {
     func sendTest() {
         post("machelper.test",
              String(localized: "MacHelper alerts are on"),
-             String(localized: "You’ll be notified like this when a threshold is crossed."))
+             String(localized: "You’ll be notified like this when a threshold is crossed."),
+             false)
     }
 
     /// The notification as the system delivers it.
-    private static let systemPoster: Poster = { identifier, title, body in
+    private static let systemPoster: Poster = { identifier, title, body, sound in
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
+        if sound { content.sound = .default }
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
