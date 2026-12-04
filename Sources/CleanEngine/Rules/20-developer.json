@@ -79,12 +79,13 @@
     {
       "id": "dev.npm",
       "title": "npm cache",
-      "description": "npm’s download cache (_cacache), downloaded again when needed.",
+      "description": "npm’s download cache (_cacache), its npx cache and prebuilt binaries, downloaded again when needed.",
       "category": "developer",
       "risk": "low",
       "paths": [
         "~/.npm/_cacache",
-        "~/.npm/_npx"
+        "~/.npm/_npx",
+        "~/.npm/_prebuilds"
       ]
     },
     {
@@ -133,12 +134,23 @@
     {
       "id": "dev.cargo",
       "title": "Cargo registry cache",
-      "description": "Rust crate archives and extracted sources, downloaded again when needed.",
+      "description": "Rust crate archives and extracted sources, downloaded again when needed. Installed binaries, toolchains and rustup’s toolchain downloads are not affected.",
       "category": "developer",
       "risk": "low",
       "paths": [
         "~/.cargo/registry/cache/*",
         "~/.cargo/registry/src/*"
+      ]
+    },
+    {
+      "id": "dev.rustup-downloads",
+      "title": "Rust toolchain downloads",
+      "description": "Installers rustup downloaded while adding or updating a toolchain. Installed toolchains are not affected; rustup downloads an installer again only when it needs one.",
+      "category": "developer",
+      "risk": "low",
+      "paths": [
+        "~/.rustup/downloads",
+        "~/.rustup/tmp"
       ]
     },
     {
@@ -196,7 +208,7 @@
     {
       "id": "dev.vscode",
       "title": "VS Code caches and logs",
-      "description": "Visual Studio Code’s web, code and GPU caches, downloaded extension packages and old logs. Settings, extensions and workspaces are not affected.",
+      "description": "Visual Studio Code’s web, code, GPU and shader caches, downloaded extension packages, finished crash reports and old logs. Settings, extensions and workspaces are not affected.",
       "category": "developer",
       "risk": "low",
       "paths": [
@@ -204,11 +216,34 @@
         "~/Library/Application Support/Code/CachedData/*",
         "~/Library/Application Support/Code/Code Cache/*",
         "~/Library/Application Support/Code/GPUCache/*",
+        "~/Library/Application Support/Code/DawnGraphiteCache/*",
+        "~/Library/Application Support/Code/DawnWebGPUCache/*",
         "~/Library/Application Support/Code/CachedExtensionVSIXs/*",
+        "~/Library/Application Support/Code/Crashpad/completed/*",
         "~/Library/Application Support/Code/logs/*"
       ],
       "skipIfRunning": [
         "com.microsoft.VSCode"
+      ]
+    },
+    {
+      "id": "dev.antigravity",
+      "title": "Antigravity caches",
+      "description": "Google Antigravity’s browser, code, GPU and shader caches. Conversations, settings and the browser profile are not affected.",
+      "category": "developer",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Antigravity/Cache/*",
+        "~/Library/Application Support/Antigravity/CachedData/*",
+        "~/Library/Application Support/Antigravity/Code Cache/*",
+        "~/Library/Application Support/Antigravity/GPUCache/*",
+        "~/Library/Application Support/Antigravity/DawnGraphiteCache/*",
+        "~/Library/Application Support/Antigravity/DawnWebGPUCache/*",
+        "~/Library/Application Support/Antigravity/CachedExtensionVSIXs/*",
+        "~/Library/Application Support/Antigravity/Crashpad/completed/*"
+      ],
+      "skipIfRunning": [
+        "com.google.antigravity"
       ]
     },
     {

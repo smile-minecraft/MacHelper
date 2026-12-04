@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "office.word-caches",
+      "title": "Microsoft Word caches and logs",
+      "description": "Caches, temporary files and logs of Microsoft Word’s sandboxed container. Documents, the recently opened list and settings are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.microsoft.Word/Data/Library/Caches/*",
+        "~/Library/Containers/com.microsoft.Word/Data/tmp/*",
+        "~/Library/Containers/com.microsoft.Word/Data/Library/Logs/*"
+      ],
+      "skipIfRunning": [
+        "com.microsoft.Word"
+      ]
+    }
+  ]
+}

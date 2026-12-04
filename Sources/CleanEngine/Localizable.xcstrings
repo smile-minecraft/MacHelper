@@ -2992,6 +2992,142 @@
           }
         }
       }
+    },
+    "Rotated diagnostic log files": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos de registro de diagnóstico rotados"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローテーション済みの診断ログ記録"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "교체된 진단 로그 기록 파일"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已轮替的系统诊断记录文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已輪替的系統診斷記錄檔"
+          }
+        }
+      }
+    },
+    "Record files of the unified log database in /private/var/db/diagnostics untouched for 7 days: tracev3. The database’s structure, its timeline and the folders stay, and macOS keeps writing new records.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos de registro del sistema en /private/var/db/diagnostics sin cambios en 7 días: tracev3. La estructura, la línea temporal y las carpetas de la base de datos de registros se conservan, y macOS sigue escribiendo registros nuevos."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/private/var/db/diagnostics にある 7 日間更新されていない統合ログの記録ファイル（tracev3）。ログデータベース自体の構造、タイムライン、フォルダーは残り、macOS は新しい記録を書き続けます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/private/var/db/diagnostics에 있는 7일간 변경되지 않은 통합 로그 기록 파일(tracev3). 로그 데이터베이스의 구조와 타임라인, 폴더는 그대로 남고 macOS는 새 기록을 계속 씁니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/private/var/db/diagnostics 里 7 天没动过的系统日志记录文件：tracev3。日志数据库自身的结构、时间线与文件夹会保留，macOS 会继续写入新记录。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/private/var/db/diagnostics 裡 7 天沒動過的系統日誌記錄檔：tracev3。日誌資料庫本身的結構、時間軸與資料夾會保留，macOS 會繼續寫入新的記錄。"
+          }
+        }
+      }
+    },
+    "Archived power logs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registros de energía archivados"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アーカイブ済みの電源ログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보관된 전원 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档的电源记录"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "封存的電源記錄"
+          }
+        }
+      }
+    },
+    "Archived power logs in /private/var/db/powerlog untouched for 7 days. The current powerlog database is kept, so battery history keeps recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registros de energía archivados en /private/var/db/powerlog sin cambios en 7 días. La base de datos powerlog actual se conserva, así que el historial de batería sigue registrándose."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/private/var/db/powerlog にある 7 日間更新されていないアーカイブ済みの電源ログ。現在の powerlog データベースは残るため、バッテリー履歴は記録され続けます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/private/var/db/powerlog에 있는 7일간 변경되지 않은 보관된 전원 로그. 현재 powerlog 데이터베이스는 그대로 남아 배터리 기록이 계속 쌓입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/private/var/db/powerlog 里 7 天没动过的归档电源记录。当前的 powerlog 数据库会保留，电源记录会继续写入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/private/var/db/powerlog 裡 7 天沒動過的封存電源記錄。目前的 powerlog 資料庫會保留，電源記錄會繼續寫入。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

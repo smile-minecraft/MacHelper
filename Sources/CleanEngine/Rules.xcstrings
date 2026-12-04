@@ -1296,6 +1296,744 @@
         }
       }
     },
+    "rule.app-support.caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scratch folders that browser-based apps keep in Application Support: code, GPU, shader and finished crash-report caches. Settings, accounts, extensions and documents are not affected, and Apple’s own folders are left alone. An app may need a restart after its cache is removed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpetas de trabajo que las apps basadas en navegador guardan en Application Support: cachés de código, GPU, sombreadores e informes de fallos ya enviados. Los ajustes, las cuentas, las extensiones y los documentos no se ven afectados, y las carpetas de Apple no se tocan. Puede que haya que reiniciar una app tras borrar su caché."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザベースのアプリが Application Support に置く作業用フォルダー（コード・GPU・シェーダーのキャッシュと送信済みクラッシュレポート）です。設定、アカウント、拡張機能、書類は影響を受けず、Apple のフォルダーは対象外です。キャッシュを削除した後はアプリの再起動が必要な場合があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "브라우저 기반 앱이 Application Support에 두는 작업용 폴더(코드, GPU, 셰이더 캐시와 전송이 끝난 충돌 보고서)입니다. 설정, 계정, 확장 프로그램, 문서는 영향을 받지 않으며 Apple 폴더는 건드리지 않습니다. 캐시를 지운 뒤 앱을 다시 시작해야 할 수 있습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基于浏览器的 App 存放在 Application Support 里的工作文件夹：代码、GPU、着色器缓存和已发送的崩溃报告。设置、账户、扩展和文档不受影响，Apple 自己的文件夹不会被处理。删除缓存后可能需要重新启动 App。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以瀏覽器為基礎的 App 放在 Application Support 裡的工作資料夾：程式碼、GPU、著色器快取和已送出的當機報告。設定、帳號、擴充功能和文件不受影響，Apple 自己的資料夾不會被處理。刪除快取後可能需要重新啟動 App。"
+          }
+        }
+      }
+    },
+    "rule.app-support.caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App caches in Application Support"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés de apps en Application Support"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application Support 内のアプリキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application Support의 앱 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application Support 内的 App 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application Support 內的 App 快取"
+          }
+        }
+      }
+    },
+    "rule.apple.geod-temp.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temporary files of geod, the location service behind Maps. Saved places, routes and downloaded maps are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos temporales de geod, el servicio de ubicación de Mapas. Los lugares guardados, las rutas y los mapas descargados no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マップの位置情報サービス geod の一時ファイルです。保存した場所、経路、ダウンロード済みの地図は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지도 뒤에서 동작하는 위치 서비스 geod의 임시 파일입니다. 저장한 장소, 경로, 내려받은 지도는 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geod（地图背后的定位服务）的临时文件。保存的地点、路线和已下载的地图不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geod（地圖背後的地位服務）的暫存檔案。儲存的地點、路線和下載的地圖不受影響。"
+          }
+        }
+      }
+    },
+    "rule.apple.geod-temp.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maps location temporary files"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivos temporales de ubicación de Mapas"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マップの位置情報一時ファイル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지도 위치 임시 파일"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地图位置临时文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "地圖位置暫存檔案"
+          }
+        }
+      }
+    },
+    "rule.apple.help-cache.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The index and cached pages behind the Help menu and Help Viewer. Rebuilt the first time you open an app’s help again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El índice y las páginas en caché del menú Ayuda y del Visor de Ayuda. Se reconstruyen la próxima vez que abras la ayuda de una app."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘルプメニューとヘルプビューアで使う索引とキャッシュ済みページです。次にアプリのヘルプを開いたときに再構築されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도움말 메뉴와 도움말 보기에서 쓰는 색인과 캐시된 페이지입니다. 앱 도움말을 다시 열 때 새로 만들어집니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“帮助”菜单和帮助查看器使用的索引与缓存页面。下次打开某个 App 的帮助时会重新建立。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「輔助說明」選單和輔助說明檢視器使用的索引與快取頁面。下次開啟某個 App 的輔助說明時會重新建立。"
+          }
+        }
+      }
+    },
+    "rule.apple.help-cache.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Help cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Ayuda de macOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS ヘルプのキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 도움말 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 帮助缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 輔助說明快取"
+          }
+        }
+      }
+    },
+    "rule.apple.media-analysis.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches mediaanalysisd builds while scanning photos and videos for people, pets and scenes. Rebuilt in the background, which can take hours and uses power for a while. Your photos and videos are not touched."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés que mediaanalysisd crea al analizar fotos y vídeos para reconocer personas, mascotas y escenas. Se reconstruyen en segundo plano, lo que puede tardar horas y consume energía durante un tiempo. Tus fotos y vídeos no se tocan."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写真やビデオを解析して人物・ペット・情景を認識する際に mediaanalysisd が作るキャッシュです。バックグラウンドで再構築されるため、数時間かかり、しばらく電力を消費します。写真やビデオ自体は変更されません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사진과 동영상에서 사람, 반려동물, 장면을 인식할 때 mediaanalysisd가 만드는 캐시입니다. 백그라운드에서 다시 만들어지며 몇 시간이 걸리고 한동안 전력을 사용합니다. 사진과 동영상 자체는 건드리지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mediaanalysisd 分析照片和视频、识别人物、宠物和场景时建立的缓存。会在后台重建，可能需要数小时并在一段时间内耗电。照片和视频本身不会被改动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mediaanalysisd 分析照片和影片、辨識人物、寵物和場景時建立的快取。會在背景重建，可能需要數小時並在一段時間內耗電。照片和影片本身不會被更動。"
+          }
+        }
+      }
+    },
+    "rule.apple.media-analysis.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media analysis cache and temporary files"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché y archivos temporales de análisis multimedia"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メディア解析のキャッシュと一時ファイル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미디어 분석 캐시 및 임시 파일"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "媒体分析缓存与临时文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "媒體分析快取與暫存檔案"
+          }
+        }
+      }
+    },
+    "rule.apple.media-services.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store responses the App Store, Music and other Apple apps keep for a while, plus temporary files of their store extension. Downloaded again when needed; purchases and downloads are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuestas de la tienda que App Store, Música y otras apps de Apple guardan un tiempo, además de los archivos temporales de su extensión de tienda. Se descargan de nuevo cuando hacen falta; las compras y descargas no se ven afectadas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store やミュージックなどの Apple 製アプリが一時的に保持するストアの応答と、ストア用エクステンションの一時ファイルです。必要になれば再取得され、購入やダウンロードには影響しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store, 음악 등 Apple 앱이 잠시 보관하는 스토어 응답과 스토어 확장 프로그램의 임시 파일입니다. 필요할 때 다시 내려받으며 구입과 다운로드는 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store、音乐等 Apple App 暂存的商店响应，以及其商店扩展的临时文件。需要时会重新下载；购买和已下载的内容不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App Store、音樂等 Apple App 暫存的商店回應，以及其商店擴充功能的暫存檔案。需要時會重新下載；購買和已下載的內容不受影響。"
+          }
+        }
+      }
+    },
+    "rule.apple.media-services.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Media Services cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Apple Media Services"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Media Services のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Media Services 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Media Services 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Media Services 快取"
+          }
+        }
+      }
+    },
+    "rule.apple.parsecd.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search results parsecd keeps for Spotlight, Safari suggestions and Siri. Rebuilt as you search."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resultados de búsqueda que parsecd guarda para Spotlight, las sugerencias de Safari y Siri. Se reconstruyen a medida que buscas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parsecd が Spotlight、Safari の提案、Siri のために保持する検索結果です。検索するたびに作り直されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parsecd가 Spotlight, Safari 제안, Siri를 위해 보관하는 검색 결과입니다. 검색할 때마다 다시 만들어집니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parsecd 为 Spotlight、Safari 建议和 Siri 保留的搜索结果。会随着搜索重新生成。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parsecd 為 Spotlight、Safari 建議和 Siri 保留的搜尋結果。會隨著搜尋重新產生。"
+          }
+        }
+      }
+    },
+    "rule.apple.parsecd.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight and Siri search cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de búsqueda de Spotlight y Siri"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight と Siri の検索キャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight 및 Siri 검색 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight 与 Siri 搜索缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight 與 Siri 搜尋快取"
+          }
+        }
+      }
+    },
+    "rule.apple.python.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bytecode cached by the Python that comes with the developer tools. Python writes it again the next time a script runs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código de bytes en caché del Python que incluyen las herramientas de desarrollo. Python lo vuelve a escribir la próxima vez que se ejecuta un script."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デベロッパツールに含まれる Python がキャッシュするバイトコードです。次にスクリプトを実行したときに再生成されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "개발자 도구에 포함된 Python이 캐시하는 바이트코드입니다. 스크립트를 다시 실행할 때 새로 만들어집니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开发者工具自带 Python 缓存的字节码。下次运行脚本时会重新写入。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開發者工具內建 Python 快取的中間碼。下次執行腳本時會重新寫入。"
+          }
+        }
+      }
+    },
+    "rule.apple.python.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Python cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Python de Apple"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Python のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Python 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Python 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Python 快取"
+          }
+        }
+      }
+    },
+    "rule.apple.siri-suggestions.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The index macOS builds for Siri suggestions and Spotlight lookups. Its databases and their journals stay: macOS keeps them open, and removing one leaves a store it is still writing to. Only files that are not part of a database are offered. The index is rebuilt in the background; until it has learned again, suggestions stay less personal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El índice que macOS construye para las sugerencias de Siri y las búsquedas de Spotlight. Sus bases de datos y sus diarios se conservan: macOS las mantiene abiertas y quitar una deja un almacén en el que sigue escribiendo. Solo se ofrecen los archivos que no forman parte de una base de datos. El índice se reconstruye en segundo plano; hasta que vuelva a aprender, las sugerencias serán menos personales."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS が Siri の提案と Spotlight の検索のために作る索引です。データベースとそのジャーナルは残ります。macOS が開いたままにしており、削除すると書き込み中のストアが壊れます。データベースの一部ではないファイルだけが対象になります。索引はバックグラウンドで再構築されるため、学習し直すまでは提案の精度が下がります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS가 Siri 제안과 Spotlight 검색을 위해 만드는 색인입니다. 데이터베이스와 저널은 그대로 남습니다. macOS가 계속 열어 두고 있어 지우면 쓰고 있던 저장소가 망가집니다. 데이터베이스에 속하지 않는 파일만 대상이 됩니다. 색인은 백그라운드에서 다시 만들어지며, 다시 학습할 때까지 제안은 덜 개인화됩니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 为 Siri 建议和 Spotlight 搜索建立的索引。它的数据库和日志会保留：macOS 一直开着它们，删掉一个就会留下仍在写入的存储。只提供不属于数据库的文件。索引会在后台重建，重新学习之前，建议会比较不个性化。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 為 Siri 建議和 Spotlight 搜尋建立的索引。它的資料庫和日誌會保留：macOS 一直開著它們，刪掉一個就會留下仍在寫入的儲存。只提供不屬於資料庫的檔案。索引會在背景重建，重新學習之前，建議會比較不個人化。"
+          }
+        }
+      }
+    },
+    "rule.apple.siri-suggestions.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri suggestions cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de sugerencias de Siri"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri の提案キャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri 제안 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri 建议缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri 建議快取"
+          }
+        }
+      }
+    },
+    "rule.apple.wallpaper-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches of the wallpaper agent and leftover temporary files of the aerial wallpaper extension. The wallpapers you chose and the previews in System Settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés del agente de fondos de pantalla y archivos temporales sobrantes de la extensión de fondos aéreos. Los fondos que elegiste y las vistas previas de Ajustes del Sistema no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁紙エージェントのキャッシュと、空中風景壁紙エクステンションの一時ファイルの残りです。選択中の壁紙やシステム設定に表示されるプレビューは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배경 화면 에이전트의 캐시와 항공 배경 화면 확장 프로그램의 남은 임시 파일입니다. 선택한 배경 화면과 시스템 설정의 미리보기는 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁纸代理的缓存，以及动态壁纸扩展残留的临时文件。你选择的壁纸和系统设置中的预览不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌布代理的快取，以及動態桌布擴充功能殘留的暫存檔案。你選擇的桌布和系統設定中的預覽不受影響。"
+          }
+        }
+      }
+    },
+    "rule.apple.wallpaper-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wallpaper caches and temporary files"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés de fondo de pantalla y archivos temporales"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁紙のキャッシュと一時ファイル"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "배경 화면 캐시 및 임시 파일"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "壁纸缓存与临时文件"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "桌布快取與暫存檔案"
+          }
+        }
+      }
+    },
     "rule.browser.arc-service-worker.description": {
       "extractionState": "manual",
       "localizations": {
@@ -1870,6 +2608,170 @@
         }
       }
     },
+    "rule.browser.zen.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen’s web and startup caches. Profiles, tabs, bookmarks and extensions are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web y de inicio de Zen. Los perfiles, las pestañas, los marcadores y las extensiones no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen のウェブキャッシュと起動時のキャッシュです。プロファイル、タブ、ブックマーク、拡張機能は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen의 웹 및 시작 캐시입니다. 프로필, 탭, 북마크, 확장 프로그램은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen 的网页与启动缓存。配置文件、标签页、书签和扩展不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen 的網頁與啟動快取。設定檔、分頁、書籤和擴充功能不受影響。"
+          }
+        }
+      }
+    },
+    "rule.browser.zen.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Zen"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zen 快取"
+          }
+        }
+      }
+    },
+    "rule.dev.antigravity.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Antigravity’s browser, code, GPU and shader caches. Conversations, settings and the browser profile are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés de navegador, código, GPU y sombreadores de Google Antigravity. Los chats, los ajustes y el perfil del navegador no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Antigravity のブラウザー・コード・GPU・シェーダーのキャッシュです。チャット、設定、ブラウザープロファイルは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Antigravity의 브라우저, 코드, GPU, 셰이더 캐시입니다. 채팅, 설정, 브라우저 프로필은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Antigravity 的浏览器、代码、GPU 与着色器缓存。对话、设置和浏览器配置文件不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Antigravity 的瀏覽器、程式碼、GPU 與著色器快取。對話、設定和瀏覽器設定檔不受影響。"
+          }
+        }
+      }
+    },
+    "rule.dev.antigravity.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity caches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés de Antigravity"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antigravity 快取"
+          }
+        }
+      }
+    },
     "rule.dev.bun.description": {
       "extractionState": "manual",
       "localizations": {
@@ -1958,37 +2860,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rust crate archives and extracted sources, downloaded again when needed."
+            "value": "Rust crate archives and extracted sources, downloaded again when needed. Installed binaries, toolchains and rustup’s toolchain downloads are not affected."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Archivos de crates de Rust y fuentes extraídas; se vuelven a descargar cuando hace falta."
+            "value": "Archivos de crates de Rust y fuentes extraídas; se descargan de nuevo cuando hacen falta. Los binarios instalados, los toolchains y las descargas de toolchains de rustup no se ven afectados."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rust の crate アーカイブと展開したソースで、必要なときに再ダウンロードされます。"
+            "value": "Rust クレートのアーカイブと展開済みソースです。必要になれば再ダウンロードされます。インストール済みのバイナリ、ツールチェーン、rustup のツールチェーン取得には影響しません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rust 크레이트 압축 파일과 압축 해제된 소스로, 필요할 때 다시 내려받습니다."
+            "value": "Rust 크레이트 압축 파일과 압축을 푼 소스입니다. 필요할 때 다시 내려받습니다. 설치된 바이너리, 툴체인, rustup의 툴체인 다운로드는 영향을 받지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rust crate 的压缩文件与解压后的源代码，需要时会重新下载。"
+            "value": "Rust crate 压缩包与解压后的源码。需要时会重新下载。已安装的二进制文件、工具链和 rustup 的工具链下载不受影响。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rust crate 的壓縮檔與解壓縮後的原始碼，需要時會重新下載。"
+            "value": "Rust crate 壓縮檔與解壓後的原始碼。需要時會重新下載。已安裝的二進位檔、工具鏈和 rustup 的工具鏈下載不受影響。"
           }
         }
       }
@@ -2696,37 +3598,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "npm’s download cache (_cacache), downloaded again when needed."
+            "value": "npm’s download cache (_cacache), its npx cache and prebuilt binaries, downloaded again when needed."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Caché de descargas de npm (_cacache); se vuelve a descargar cuando hace falta."
+            "value": "Caché de descargas de npm (_cacache), su caché de npx y los binarios precompilados; se descargan de nuevo cuando hacen falta."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "npm のダウンロードキャッシュ（_cacache）で、必要なときに再ダウンロードされます。"
+            "value": "npm のダウンロードキャッシュ（_cacache）、npx のキャッシュ、ビルド済みバイナリです。必要になれば再ダウンロードされます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "npm 다운로드 캐시(_cacache)로, 필요할 때 다시 내려받습니다."
+            "value": "npm의 다운로드 캐시(_cacache), npx 캐시, 미리 빌드된 바이너리입니다. 필요할 때 다시 내려받습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "npm 的下载缓存（_cacache），需要时会重新下载。"
+            "value": "npm 的下载缓存（_cacache）、npx 缓存和预编译二进制文件。需要时会重新下载。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "npm 的下載快取（_cacache），需要時會重新下載。"
+            "value": "npm 的下載快取（_cacache）、npx 快取和預編譯二進位檔。需要時會重新下載。"
           }
         }
       }
@@ -3100,6 +4002,88 @@
         }
       }
     },
+    "rule.dev.rustup-downloads.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installers rustup downloaded while adding or updating a toolchain. Installed toolchains are not affected; rustup downloads an installer again only when it needs one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instaladores que rustup descargó al añadir o actualizar un toolchain. Los toolchains instalados no se ven afectados; rustup solo vuelve a descargar un instalador cuando lo necesita."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ツールチェーンを追加・更新するときに rustup がダウンロードしたインストーラーです。インストール済みのツールチェーンは影響を受けず、rustup は必要になったときだけ再ダウンロードします。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "툴체인을 추가하거나 업데이트할 때 rustup이 내려받은 설치 파일입니다. 설치된 툴체인은 영향을 받지 않으며 rustup은 필요할 때만 다시 내려받습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rustup 在添加或更新工具链时下载的安装包。已安装的工具链不受影响；rustup 只在需要时重新下载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rustup 在新增或更新工具鏈時下載的安裝檔。已安裝的工具鏈不受影響；rustup 只在需要時重新下載。"
+          }
+        }
+      }
+    },
+    "rule.dev.rustup-downloads.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust toolchain downloads"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargas de toolchains de Rust"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust ツールチェーンのダウンロード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust 툴체인 다운로드"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust 工具链下载"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rust 工具鏈下載"
+          }
+        }
+      }
+    },
     "rule.dev.swiftpm.description": {
       "extractionState": "manual",
       "localizations": {
@@ -3188,37 +4172,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code’s web, code and GPU caches, downloaded extension packages and old logs. Settings, extensions and workspaces are not affected."
+            "value": "Visual Studio Code’s web, code, GPU and shader caches, downloaded extension packages, finished crash reports and old logs. Settings, extensions and workspaces are not affected."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cachés web, de código y de GPU de Visual Studio Code, paquetes de extensiones descargados y registros antiguos. No afecta a los ajustes, las extensiones ni los espacios de trabajo."
+            "value": "Cachés web, de código, de GPU y de sombreadores de Visual Studio Code, paquetes de extensiones descargados, informes de fallos completados y registros antiguos. No afecta a los ajustes, las extensiones ni los espacios de trabajo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code の Web、コード、GPU のキャッシュ、ダウンロードした拡張機能パッケージ、古いログ。設定、拡張機能、ワークスペースには影響しません。"
+            "value": "Visual Studio Code の Web、コード、GPU、シェーダーのキャッシュ、ダウンロードした拡張機能パッケージ、完了したクラッシュレポート、古いログ。設定、拡張機能、ワークスペースには影響しません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code의 웹, 코드, GPU 캐시, 내려받은 확장 프로그램 패키지, 오래된 로그. 설정, 확장 프로그램, 작업 영역에는 영향을 주지 않습니다."
+            "value": "Visual Studio Code의 웹, 코드, GPU, 셰이더 캐시, 내려받은 확장 프로그램 패키지, 완료된 충돌 보고서, 오래된 로그. 설정, 확장 프로그램, 작업 영역에는 영향을 주지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code 的网页、代码与 GPU 缓存、下载过的扩展安装包和旧日志。设置、扩展与工作区不受影响。"
+            "value": "Visual Studio Code 的网页、代码、GPU 与着色器缓存、下载过的扩展安装包、已完成的崩溃报告和旧日志。设置、扩展与工作区不受影响。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visual Studio Code 的網頁、程式碼與 GPU 快取、下載過的擴充套件安裝檔和舊日誌。設定、擴充套件與工作區不受影響。"
+            "value": "Visual Studio Code 的網頁、程式碼、GPU 與著色器快取、下載過的擴充套件安裝檔、已完成的當機報告和舊日誌。設定、擴充套件與工作區不受影響。"
           }
         }
       }
@@ -3342,6 +4326,88 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yarn 快取"
+          }
+        }
+      }
+    },
+    "rule.office.word-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches, temporary files and logs of Microsoft Word’s sandboxed container. Documents, the recently opened list and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés, archivos temporales y registros del contenedor aislado de Microsoft Word. Los documentos, la lista de abiertos recientemente y los ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word のサンドボックスコンテナ内のキャッシュ、一時ファイル、ログです。書類、最近開いた項目のリスト、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word의 샌드박스 컨테이너에 있는 캐시, 임시 파일, 로그입니다. 문서, 최근 연 항목 목록, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word 沙盒容器内的缓存、临时文件和日志。文档、最近打开的项目列表和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word 沙箱容器內的快取、暫存檔案和日誌。文件、最近開啟的項目清單和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.office.word-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Microsoft Word"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word 缓存与日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Word 快取與日誌"
           }
         }
       }
