@@ -98,6 +98,10 @@ struct MonitorPanel: View {
             }
             // The old tab leaves at once instead of cross-fading two heavy chart trees together.
             .animation(Motion.pageSwitch, value: shownTab)
+            // Match the main window's transition contract: an incoming page is opaque and offset
+            // during its entry, so keep that offset inside this column instead of letting it cover
+            // the quick bar below.
+            .clipped()
             QuickBar(actions: actions)
             footer
         }
