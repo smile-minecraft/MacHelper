@@ -29,19 +29,21 @@ struct AutoCleanView: View {
                          : "Items are deleted directly and free space immediately: caches, logs, and (if enabled) expired temporary files. In-use items and items managed by the system are never touched.")
                         .font(.mhCaption).foregroundStyle(Palette.textMuted)
                 }
-                if let scheduleError = model.scheduleMigrationError {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label("Background schedule update failed", systemImage: "exclamationmark.triangle")
-                            .font(.mhCaption).foregroundStyle(Theme.orange)
-                        Text(scheduleError).font(.mhCaption).foregroundStyle(Palette.textMuted)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("Retry schedule update") { model.retryScheduleMigration() }
-                            .controlSize(.small)
+                Group {
+                    if let scheduleError = model.scheduleMigrationError {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Background schedule update failed", systemImage: "exclamationmark.triangle")
+                                .font(.mhCaption).foregroundStyle(Theme.orange)
+                            Text(scheduleError).font(.mhCaption).foregroundStyle(Palette.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Retry schedule update") { model.retryScheduleMigration() }
+                                .controlSize(.small)
+                        }
+                        .padding(.vertical, 2)
                     }
-                    .padding(.vertical, 2)
-                    .transition(Motion.stateSwap)
-                    .animatesStateChanges(model.scheduleMigrationError)
                 }
+                .transition(Motion.stateSwap)
+                .animatesStateChanges(model.scheduleMigrationError)
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Toggle("Clean expired temporary files", isOn: Binding(get: { model.tempClean },
@@ -64,7 +66,6 @@ struct AutoCleanView: View {
                             Text(row.available ? row.task.description : String(localized: "Not applicable on this Mac; skipped."))
                                 .font(.mhCaption).foregroundStyle(Palette.textMuted)
                         }
-                        .transition(Motion.stateSwap)
                     }
                 } header: {
                     Text("Maintenance")
@@ -96,21 +97,25 @@ struct AutoCleanView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if model.enabled && model.agentStatus == .requiresApproval {
-                HStack {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.orange)
-                    Text("The background schedule needs your approval in Login Items.")
-                    Button("Open Login Items") { PermissionFlow.shared.openGuided(.autoCleanSchedule) }
+            Group {
+                if model.enabled && model.agentStatus == .requiresApproval {
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.orange)
+                        Text("The background schedule needs your approval in Login Items.")
+                        Button("Open Login Items") { PermissionFlow.shared.openGuided(.autoCleanSchedule) }
+                    }
+                    .font(.mhCallout)
                 }
-                .font(.mhCallout)
-                .transition(Motion.stateSwap)
-                .animatesStateChanges(model.enabled && model.agentStatus == .requiresApproval)
             }
-            if let m = model.message {
-                Text(m).font(.mhCaption).foregroundStyle(Palette.textMuted)
-                    .transition(Motion.stateSwap)
-                    .animatesStateChanges(m)
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(model.enabled && model.agentStatus == .requiresApproval)
+            Group {
+                if let m = model.message {
+                    Text(m).font(.mhCaption).foregroundStyle(Palette.textMuted)
+                }
             }
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(model.message)
 
             HStack {
                 Text("You can also run it from the command line: machelper autoclean --now").font(.mhCaption).foregroundStyle(Palette.textFaint).textSelection(.enabled)

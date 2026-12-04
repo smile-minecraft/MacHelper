@@ -70,21 +70,23 @@ struct UpdatesView: View {
             }
             .frame(maxWidth: .infinity).padding(.top, 60)
         } else {
-            if let f = model.failure {
-                // The page can stay open for days; keep "last result from …" honest as time passes.
-                TimelineView(.everyMinute) { context in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Homebrew couldn’t check for updates: \(f)")
-                            .font(.mhCallout).foregroundStyle(Theme.amber).textSelection(.enabled)
-                        if let d = model.lastChecked {
-                            Text("Showing the last result from \(relative(d, at: context.date)).")
-                                .font(.mhCaption).foregroundStyle(Palette.textMuted)
+            Group {
+                if let f = model.failure {
+                    // The page can stay open for days; keep "last result from …" honest as time passes.
+                    TimelineView(.everyMinute) { context in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Homebrew couldn’t check for updates: \(f)")
+                                .font(.mhCallout).foregroundStyle(Theme.amber).textSelection(.enabled)
+                            if let d = model.lastChecked {
+                                Text("Showing the last result from \(relative(d, at: context.date)).")
+                                    .font(.mhCaption).foregroundStyle(Palette.textMuted)
+                            }
                         }
                     }
                 }
-                .transition(Motion.stateSwap)
-                .animatesStateChanges(model.failure == nil)
             }
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(model.failure == nil)
             if model.lastChecked != nil || model.failure == nil {
                 summary
             } else if model.showsFreshnessWithoutSummary {
@@ -94,8 +96,8 @@ struct UpdatesView: View {
                     }
                 }
             }
-            if let notice = model.detailNotice {
-                Group {
+            Group {
+                if let notice = model.detailNotice {
                     switch notice {
                     case .detailsFailed(let f):
                         Text("Homebrew couldn’t read app details: \(f). These apps can only be updated in Terminal.")
@@ -108,25 +110,31 @@ struct UpdatesView: View {
                             .font(.mhCaption).foregroundStyle(Theme.amber).textSelection(.enabled)
                     }
                 }
-                .transition(Motion.stateSwap)
-                .animatesStateChanges(model.detailNotice == nil)
             }
-            if !model.casks.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(Array(model.casks.enumerated()), id: \.element.id) { i, c in
-                        if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
-                        CaskRow(model: model, cask: c)
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(model.detailNotice == nil)
+            Group {
+                if !model.casks.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(model.casks.enumerated()), id: \.element.id) { i, c in
+                            if i > 0 { Rectangle().fill(Palette.hairline).frame(height: 1) }
+                            CaskRow(model: model, cask: c)
+                        }
                     }
+                    .card(padding: 0)
                 }
-                .card(padding: 0)
-                .transition(Motion.stateSwap)
             }
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(model.casks.isEmpty)
             let done = model.results.values.filter { r in r.ok && !model.casks.contains { $0.token == r.token } }.map(\.token).sorted()
-            if !done.isEmpty {
-                Label("Updated: \(done.joined(separator: ", "))", systemImage: "checkmark.circle")
-                    .font(.mhCallout).foregroundStyle(Palette.textMuted)
-                    .transition(Motion.stateSwap)
+            Group {
+                if !done.isEmpty {
+                    Label("Updated: \(done.joined(separator: ", "))", systemImage: "checkmark.circle")
+                        .font(.mhCallout).foregroundStyle(Palette.textMuted)
+                }
             }
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(done.isEmpty)
             Text("Updates run brew upgrade --cask for each app, one at a time, and are recorded in the operation history. Apps that are open are quit first and reopened afterwards.")
                 .font(.mhCaption).foregroundStyle(Palette.textFaint).fixedSize(horizontal: false, vertical: true)
         }
@@ -307,25 +315,31 @@ private struct CaskRow: View {
                 Spacer(minLength: 8)
                 status(result)
             }
-            if cask.needsAdmin || result?.neededPassword == true {
-                HStack(spacing: 8) {
-                    Text("Its installer needs your administrator password, which only Terminal can ask for:")
-                        .font(.mhCaption).foregroundStyle(Theme.amber)
-                    Text(verbatim: cask.terminalCommand).font(.mhCaption.monospaced()).foregroundStyle(Palette.text).textSelection(.enabled)
-                    Button("Copy") { model.copyCommand(cask) }.controlSize(.small)
-                    Button("Open Terminal") { model.openTerminal() }.controlSize(.small)
+            Group {
+                if cask.needsAdmin || result?.neededPassword == true {
+                    HStack(spacing: 8) {
+                        Text("Its installer needs your administrator password, which only Terminal can ask for:")
+                            .font(.mhCaption).foregroundStyle(Theme.amber)
+                        Text(verbatim: cask.terminalCommand).font(.mhCaption.monospaced()).foregroundStyle(Palette.text).textSelection(.enabled)
+                        Button("Copy") { model.copyCommand(cask) }.controlSize(.small)
+                        Button("Open Terminal") { model.openTerminal() }.controlSize(.small)
+                    }
+                    .padding(.leading, 66)
                 }
-                .padding(.leading, 66)
-                .transition(Motion.stateSwap)
             }
-            if let r = result, !r.ok, !r.output.isEmpty {
-                DisclosureGroup("What Homebrew said", isExpanded: $showOutput) {
-                    Text(r.output).font(.mhCaption.monospaced()).foregroundStyle(Palette.textMuted).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(cask.needsAdmin || result?.neededPassword == true)
+            Group {
+                if let r = result, !r.ok, !r.output.isEmpty {
+                    DisclosureGroup("What Homebrew said", isExpanded: $showOutput) {
+                        Text(r.output).font(.mhCaption.monospaced()).foregroundStyle(Palette.textMuted).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.mhCaption).padding(.leading, 66)
                 }
-                .font(.mhCaption).padding(.leading, 66)
-                .transition(Motion.stateSwap)
             }
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(result.map { !$0.ok && !$0.output.isEmpty } ?? false)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .opacity(model.canUpdate(cask) ? 1 : 0.75)

@@ -146,6 +146,71 @@ struct ViewTransitionAnimationTests {
         #expect(start < mid && mid < end, "linear fade-in must progress monotonically")
     }
 
+    /// The container that stays in the tree owns the transition. `Motion.stateSwap` starts 4pt
+    /// below its rest position (`verticalRise(4)`), so the first frame and the settled frame differ.
+    @Test func persistentGroupConditionalInsertionRisesBeforeItSettles() {
+        let state = InsertionProbeState()
+        let sample = sampleInsertion(PersistentGroupInsertionProbe(state: state), state: state)
+        #expect(sample.firstY > 0 && sample.settledY > 0, "inserted swatch was not in the layer tree")
+        if Motion.reduced {
+            #expect(sample.settledPixels > sample.firstPixels + 80,
+                    "Reduce Motion still fades the insertion in (\(sample.firstPixels) → \(sample.settledPixels))")
+        } else {
+            #expect(sample.firstY - sample.settledY > 2,
+                    "stateSwap must still be rising on the first frame (\(sample.firstY) → \(sample.settledY))")
+        }
+    }
+
+    /// The same modifiers on the view that is being inserted do not animate that insertion:
+    /// the value they watch is already constant for the whole time the view exists.
+    @Test func animationOnTheInsertedViewLeavesTheFirstFrameAtRest() {
+        let state = InsertionProbeState()
+        let sample = sampleInsertion(InnerInsertionProbe(state: state), state: state)
+        #expect(sample.firstY > 0 && sample.settledY > 0, "inserted swatch was not in the layer tree")
+        if Motion.reduced {
+            #expect(abs(sample.settledPixels - sample.firstPixels) < 40,
+                    "an inner animation must not fade its own insertion (\(sample.firstPixels) → \(sample.settledPixels))")
+        } else {
+            #expect(abs(sample.firstY - sample.settledY) < 0.5,
+                    "an inner animation must not move its own insertion (\(sample.firstY) → \(sample.settledY))")
+        }
+    }
+
+    private func sampleInsertion<V: View>(_ root: V, state: InsertionProbeState) -> InsertionFrameSample {
+        let host = OffscreenWindowHost(rootView: root, width: 220, height: 140)
+        host.window.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+        host.window.orderFrontRegardless()
+        state.show = true
+        host.layout()
+        let firstY = contentOriginY(host.contentView.layer)
+        let firstPixels = host.distinctForegroundPixelCount()
+        spin(0.6)
+        host.layout()
+        let settledY = contentOriginY(host.contentView.layer)
+        let settledPixels = host.distinctForegroundPixelCount()
+        host.window.orderOut(nil)
+        return InsertionFrameSample(firstY: firstY, settledY: settledY, firstPixels: firstPixels, settledPixels: settledPixels)
+    }
+
+    private func spin(_ seconds: TimeInterval) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    /// Y of the inserted swatch. SwiftUI drives the rise by moving this layer, not by a Core
+    /// Animation key, so the model position is the frame we can see offscreen.
+    private func contentOriginY(_ layer: CALayer?) -> CGFloat {
+        var match: CGFloat = -1
+        func walk(_ layer: CALayer?) {
+            guard let layer else { return }
+            if abs(layer.bounds.width - 120) < 2, abs(layer.bounds.height - 70) < 2 {
+                match = layer.position.y
+            }
+            layer.sublayers?.forEach(walk)
+        }
+        walk(layer)
+        return match
+    }
+
     @Test func nsAnimationContextDrivesAlphaToTarget() throws {
         let window = NSWindow(
             contentRect: NSRect(x: -4000, y: -4000, width: 420, height: 52),
@@ -198,6 +263,54 @@ private struct TransitionStubAutoCleanAgent: AutoCleanAgentServicing {
 @Observable
 private final class PageSwapProbeState {
     var show = false
+}
+
+/// Drives the conditional-insertion probes. The container watches this flag.
+@MainActor
+@Observable
+private final class InsertionProbeState {
+    var show = false
+}
+
+private struct InsertionFrameSample {
+    var firstY: CGFloat
+    var settledY: CGFloat
+    var firstPixels: Int
+    var settledPixels: Int
+}
+
+/// Same shape as a settings row: a `Group` that is always in the tree owns the transition.
+private struct PersistentGroupInsertionProbe: View {
+    @Bindable var state: InsertionProbeState
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Color.blue
+            Group {
+                if state.show {
+                    Color.red.frame(width: 120, height: 70)
+                }
+            }
+            .transition(Motion.stateSwap)
+            .animatesStateChanges(state.show)
+        }
+    }
+}
+
+/// The rejected shape: transition and animation live on the view that is being inserted.
+private struct InnerInsertionProbe: View {
+    @Bindable var state: InsertionProbeState
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Color.blue
+            if state.show {
+                Color.red.frame(width: 120, height: 70)
+                    .transition(Motion.stateSwap)
+                    .animatesStateChanges(state.show)
+            }
+        }
+    }
 }
 
 private struct PageSwapProbe: View {
