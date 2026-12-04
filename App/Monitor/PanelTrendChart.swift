@@ -207,9 +207,11 @@ struct PanelTrendChart: View {
         let layout = stackedLayout
         let d = domain(stackedMax: layout.maxY)
         let yTicks = ticks(in: d)
-        // Gap splitting is needed both for the marks and for hover snapping; do it once per body
-        // instead of allocating the same runs twice inside the Chart content.
-        let plotted = series.map { (series: $0, runs: segments($0.points)) }
+        // Gap splitting is needed only for the non-stacked marks and hover snapping; the stacked
+        // layout already owns its runs, so a stacked chart must not build a second copy.
+        let plotted: [(series: TrendSeries, runs: [[ChartPoint]])] = stacked
+            ? []
+            : series.map { (series: $0, runs: segments($0.points)) }
         Chart {
             if stacked {
                 ForEach(layout.bands) { band in
