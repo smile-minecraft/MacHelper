@@ -82,8 +82,9 @@ public enum FinderMenuRequestRules {
     /// The path with its volume aliases spelled the way the prefix table writes them. Purely textual:
     /// symlinks need the file system and are resolved through `Environment.canonical`.
     static func canonicalVolumeAlias(_ path: String) -> String {
-        for (alias, canonical) in volumeAliases
-        where path == alias || path.hasPrefix(alias + "/") {
+        // Compared the way the file system compares folder names: `/VAR/db` and `/private/var/db` are
+        // the same folder, so the spelling alone must not decide whether a path is protected.
+        for (alias, canonical) in volumeAliases where hasPrefix(path, alias) {
             return canonical + path.dropFirst(alias.count)
         }
         return path
@@ -151,21 +152,22 @@ public enum FinderMenuRequestRules {
             let path = (raw as NSString).standardizingPath
             guard isSafePath(path), isUserLocation(path), environment.exists(path) else { return nil }
             // The spelling passed every textual check, but the folder it resolves to could still be
-            // a system location (a symlink inside a person's folder). Compare the resolved location
-            // once, and keep it: every later step names the same folder the check approved.
+            // a system location (a symlink inside a person's folder, another way of spelling a
+            // volume alias). Check the resolved location once, and keep it: every later step names
+            // the same folder the check approved.
             let resolved = (environment.canonical(path) as NSString).standardizingPath
-            guard resolved == path || (isSafePath(resolved) && isUserLocation(resolved)) else { return nil }
-            paths.append(path)
+            guard isSafePath(resolved), isUserLocation(resolved) else { return nil }
+            paths.append(resolved)
         }
         switch request.action {
         case .newFile:
             // One folder to create the file in. A right-click on files names the files, and the
             // new file belongs next to them, in the folder the window shows.
             let folder = newFileFolder(for: paths, isDirectory: environment.isDirectory)
-            guard isUserLocation(folder), environment.isWritableDirectory(folder) else { return nil }
             let resolvedFolder = (environment.canonical(folder) as NSString).standardizingPath
-            guard resolvedFolder == folder || (isSafePath(resolvedFolder) && isUserLocation(resolvedFolder)) else { return nil }
-            paths = [folder]
+            guard isSafePath(resolvedFolder), isUserLocation(resolvedFolder),
+                  environment.isWritableDirectory(resolvedFolder) else { return nil }
+            paths = [resolvedFolder]
         case .copyPath, .cut, .openTerminal:
             break
         }
