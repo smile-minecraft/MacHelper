@@ -19,11 +19,14 @@ static inline void take(void *dst, const char **cursor, size_t n) {
 int mh_read_dir_entries(int dirfd, MHDirEntry *out, int capacity) {
     struct attrlist req = {0};
     req.bitmapcount = ATTR_BIT_MAP_COUNT;
+    // ATTR_CMNEXT_PRIVATESIZE is left out on purpose: on APFS, asking getattrlistbulk for it
+    // roughly doubles the time to list a directory, and only a file whose blocks are shared
+    // with another file needs it. The clone identity stays in: it costs a few percent, and it
+    // is what says whether a file needs the per-file query at all (mh_read_clone_info).
     req.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_NAME | ATTR_CMN_DEVID | ATTR_CMN_OBJTYPE |
                      ATTR_CMN_MODTIME | ATTR_CMN_FLAGS | ATTR_CMN_FILEID | ATTR_CMN_ERROR;
     req.fileattr = ATTR_FILE_LINKCOUNT | ATTR_FILE_TOTALSIZE | ATTR_FILE_ALLOCSIZE;
-    // With FSOPT_ATTR_CMN_EXTENDED, forkattr carries ATTR_CMNEXT_* bits.
-    req.forkattr = ATTR_CMNEXT_PRIVATESIZE | ATTR_CMNEXT_CLONEID | ATTR_CMNEXT_CLONE_REFCNT;
+    req.forkattr = ATTR_CMNEXT_CLONEID | ATTR_CMNEXT_CLONE_REFCNT;
 
     // Without FSOPT_PACK_INVAL_ATTRS only valid attributes are packed, and the returned set says
     // which, so every field below is gated on it. Smallest possible entry is over 64 bytes, so the buffer never holds more than
@@ -85,4 +88,31 @@ int mh_read_dir_entries(int dirfd, MHDirEntry *out, int capacity) {
         entry += length;
     }
     return written;
+}
+
+int mh_read_clone_info(int dirfd, const char *name, uint64_t *privateSize, uint64_t *cloneID, uint32_t *cloneRefCount) {
+    *privateSize = 0;
+    *cloneID = 0;
+    *cloneRefCount = 0;
+
+    struct attrlist req = {0};
+    req.bitmapcount = ATTR_BIT_MAP_COUNT;
+    req.commonattr = ATTR_CMN_RETURNED_ATTRS;
+    req.forkattr = ATTR_CMNEXT_PRIVATESIZE | ATTR_CMNEXT_CLONEID | ATTR_CMNEXT_CLONE_REFCNT;
+
+    // u_int32_t total length, then the attributes in request order, each 4-byte aligned.
+    // getattrlistat resolves `name` against the directory already open, so no path is built.
+    char buffer[128];
+    if (getattrlistat(dirfd, name, &req, buffer, sizeof(buffer), FSOPT_NOFOLLOW | FSOPT_ATTR_CMN_EXTENDED) != 0) {
+        return -1;
+    }
+    const char *cur = buffer + sizeof(uint32_t);
+    attribute_set_t returned;
+    take(&returned, &cur, sizeof(returned));
+    // A volume that does not track clones reports nothing here; the caller treats zeros as
+    // "no clone information", the same as before.
+    if (returned.forkattr & ATTR_CMNEXT_PRIVATESIZE) { off_t v; take(&v, &cur, sizeof(v)); *privateSize = (uint64_t)v; }
+    if (returned.forkattr & ATTR_CMNEXT_CLONEID) take(cloneID, &cur, sizeof(uint64_t));
+    if (returned.forkattr & ATTR_CMNEXT_CLONE_REFCNT) take(cloneRefCount, &cur, sizeof(uint32_t));
+    return 0;
 }

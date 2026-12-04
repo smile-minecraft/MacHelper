@@ -128,4 +128,12 @@ typedef struct {
 /// or -1 with errno set. Call repeatedly until it returns 0.
 int mh_read_dir_entries(int dirfd, MHDirEntry *_Nonnull out, int capacity);
 
+/// Reads APFS clone information for one file, which `mh_read_dir_entries` deliberately leaves
+/// out of its bulk request: asking getattrlistbulk for ATTR_CMNEXT_PRIVATESIZE makes every
+/// directory listing roughly twice as slow on APFS, while only files that share their storage
+/// need the answer. `dirfd` and `name` identify the file relative to the directory being read.
+/// Fills `privateSize`, `cloneID` and `cloneRefCount`; attributes the volume does not report are
+/// left 0. Returns 0 on success, -1 with errno set otherwise.
+int mh_read_clone_info(int dirfd, const char *name, uint64_t *privateSize, uint64_t *cloneID, uint32_t *cloneRefCount);
+
 #endif
