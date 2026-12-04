@@ -1378,6 +1378,1072 @@
         }
       }
     },
+    "rule.app.discord-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord’s web, code, GPU and shader caches, finished crash reports and old logs. Messages, servers, friends and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código, de GPU y de shaders de Discord, informes de fallos ya completados y registros antiguos. Los mensajes, los servidores, los amigos y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord のウェブ、コード、GPU、シェーダーのキャッシュ、完了済みのクラッシュレポート、古いログです。メッセージ、サーバー、フレンド、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord의 웹, 코드, GPU, 셰이더 캐시와 완료된 충돌 보고서, 오래된 로그입니다. 메시지, 서버, 친구, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord 的网页、代码、GPU 与着色器缓存、已完成的崩溃报告和旧日志。消息、服务器、好友和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord 的網頁、程式碼、GPU 與著色器快取、已完成的當機報告和舊日誌。訊息、伺服器、好友和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.discord-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Discord"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discord 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.figma-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma’s web, code and GPU caches, finished crash reports and old logs. Open files, drafts, comments and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de GPU de Figma, informes de fallos ya completados y registros antiguos. Los archivos abiertos, los borradores, los comentarios y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma のウェブ、コード、GPU のキャッシュ、完了済みのクラッシュレポート、古いログです。開いているファイル、下書き、コメント、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma의 웹, 코드, GPU 캐시와 완료된 충돌 보고서, 오래된 로그입니다. 열린 파일, 임시 저장, 댓글, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma 的网页、代码与 GPU 缓存、已完成的崩溃报告和旧日志。打开的文件、草稿、评论和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma 的網頁、程式碼與 GPU 快取、已完成的當機報告和舊日誌。開啟的檔案、草稿、留言和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.figma-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Figma"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Figma 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.notion-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion’s web, code and GPU caches, finished crash reports and old logs. Pages, databases, comments and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de GPU de Notion, informes de fallos ya completados y registros antiguos. Las páginas, las bases de datos, los comentarios y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion のウェブ、コード、GPU のキャッシュ、完了済みのクラッシュレポート、古いログです。ページ、データベース、コメント、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion의 웹, 코드, GPU 캐시와 완료된 충돌 보고서, 오래된 로그입니다. 페이지, 데이터베이스, 댓글, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion 的网页、代码与 GPU 缓存、已完成的崩溃报告和旧日志。页面、数据库、评论和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion 的網頁、程式碼與 GPU 快取、已完成的當機報告和舊日誌。頁面、資料庫、留言和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.notion-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Notion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notion 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.obsidian-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian’s web, code and GPU caches and finished crash reports. Vaults, notes, plug-ins and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de GPU de Obsidian e informes de fallos ya completados. Las bóvedas, las notas, los complementos y los ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian のウェブ、コード、GPU のキャッシュと完了済みのクラッシュレポートです。保管庫、ノート、プラグイン、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian의 웹, 코드, GPU 캐시와 완료된 충돌 보고서입니다. 보관함, 노트, 플러그인, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian 的网页、代码与 GPU 缓存，以及已完成的崩溃报告。仓库、笔记、插件和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian 的網頁、程式碼與 GPU 快取，以及已完成的當機報告。儲存庫、筆記、外掛和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.obsidian-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian caches"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés de Obsidian"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obsidian 快取"
+          }
+        }
+      }
+    },
+    "rule.app.postman-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman’s web, code and GPU caches, finished crash reports and old logs. Collections, environments, history and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de GPU de Postman, informes de fallos ya completados y registros antiguos. Las colecciones, los entornos, el historial y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman のウェブ、コード、GPU のキャッシュ、完了済みのクラッシュレポート、古いログです。コレクション、環境、履歴、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman의 웹, 코드, GPU 캐시와 완료된 충돌 보고서, 오래된 로그입니다. 컬렉션, 환경, 기록, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman 的网页、代码与 GPU 缓存、已完成的崩溃报告和旧日志。集合、环境、历史记录和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman 的網頁、程式碼與 GPU 快取、已完成的當機報告和舊日誌。集合、環境、歷史紀錄和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.postman-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Postman"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Postman 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.signal-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal Desktop’s web, code and GPU caches, finished crash reports and old logs. Messages, attachments, calls and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de GPU de Signal Desktop, informes de fallos ya completados y registros antiguos. Los mensajes, los archivos adjuntos, las llamadas y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal Desktop のウェブ、コード、GPU のキャッシュ、完了済みのクラッシュレポート、古いログです。メッセージ、添付ファイル、通話、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal Desktop의 웹, 코드, GPU 캐시와 완료된 충돌 보고서, 오래된 로그입니다. 메시지, 첨부 파일, 통화, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal Desktop 的网页、代码与 GPU 缓存、已完成的崩溃报告和旧日志。消息、附件、通话和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal Desktop 的網頁、程式碼與 GPU 快取、已完成的當機報告和舊日誌。訊息、附件、通話和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.signal-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Signal"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signal 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.slack-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack’s web, code and GPU caches, finished crash reports and old logs. Workspaces, messages, drafts and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés web, de código y de GPU de Slack, informes de fallos ya completados y registros antiguos. Los espacios de trabajo, los mensajes, los borradores y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack のウェブ、コード、GPU のキャッシュ、完了済みのクラッシュレポート、古いログです。ワークスペース、メッセージ、下書き、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack의 웹, 코드, GPU 캐시와 완료된 충돌 보고서, 오래된 로그입니다. 워크스페이스, 메시지, 임시 저장, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 的网页、代码与 GPU 缓存、已完成的崩溃报告和旧日志。工作区、消息、草稿和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 的網頁、程式碼與 GPU 快取、已完成的當機報告和舊日誌。工作區、訊息、草稿和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.slack-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Slack"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slack 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.spotify-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify’s cache folder. Downloaded playlists for offline listening, saved music and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carpeta de caché de Spotify. Las listas descargadas para escuchar sin conexión, la música guardada y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify のキャッシュフォルダです。オフライン再生用にダウンロードしたプレイリスト、保存した曲、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify의 캐시 폴더입니다. 오프라인 재생용으로 내려받은 재생목록, 저장한 음악, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify 的缓存文件夹。为离线收听下载的播放列表、已保存的音乐和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify 的快取資料夾。為離線收聽下載的播放清單、已儲存的音樂和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.spotify-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Spotify"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotify 快取"
+          }
+        }
+      }
+    },
+    "rule.app.teams-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches, temporary files and logs of the new Microsoft Teams (work or school) container. Chats, files, meetings and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés, archivos temporales y registros del contenedor de Microsoft Teams (trabajo o centro educativo). Los chats, los archivos, las reuniones y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい Microsoft Teams（仕事用または学校用）のコンテナにあるキャッシュ、一時ファイル、ログです。チャット、ファイル、会議、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 Microsoft Teams(직장 또는 학교) 컨테이너에 있는 캐시, 임시 파일, 로그입니다. 채팅, 파일, 모임, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新版 Microsoft Teams（工作或学校）容器内的缓存、临时文件和日志。聊天、文件、会议和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新版 Microsoft Teams（公司或學校）容器內的快取、暫存檔案和日誌。聊天、檔案、會議和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.teams-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams (new) caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Microsoft Teams (nuevo)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams（新しい）のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams(신규) 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams（新版）缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams（新版）快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.teams-classic-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache folders, old logs and temporary files of classic Microsoft Teams. Chats, files, meetings and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carpetas de caché, registros antiguos y archivos temporales del Microsoft Teams clásico. Los chats, los archivos, las reuniones y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クラシック Microsoft Teams のキャッシュフォルダ、古いログ、一時ファイルです。チャット、ファイル、会議、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클래식 Microsoft Teams의 캐시 폴더, 오래된 로그, 임시 파일입니다. 채팅, 파일, 모임, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典版 Microsoft Teams 的缓存文件夹、旧日志和临时文件。聊天、文件、会议和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典版 Microsoft Teams 的快取資料夾、舊日誌和暫存檔案。聊天、檔案、會議和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.teams-classic-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams (classic) caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Microsoft Teams (clásico)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams（クラシック）のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams(클래식) 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams（经典版）缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Teams（經典版）快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.telegram-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram’s cache folder, where it keeps downloaded media for quick reopening. Chats and their history stay; media downloads again when needed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carpeta de caché de Telegram, donde guarda los archivos multimedia descargados para abrirlos rápido. Los chats y su historial se conservan; los archivos se descargan de nuevo cuando hacen falta."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram がダウンロードしたメディアをすぐ開けるように保存するキャッシュフォルダです。チャットとその履歴は残り、メディアは必要になったときに再ダウンロードされます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram이 내려받은 미디어를 빠르게 열기 위해 보관하는 캐시 폴더입니다. 채팅과 대화 기록은 그대로 남고, 미디어는 필요할 때 다시 내려받습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 保存已下载媒体以便快速打开的缓存文件夹。聊天及其记录会保留，媒体在需要时重新下载。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 儲存已下載媒體以便快速開啟的快取資料夾。聊天及其紀錄會保留，媒體在需要時重新下載。"
+          }
+        }
+      }
+    },
+    "rule.app.telegram-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram cache"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caché de Telegram"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram のキャッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 캐시"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 缓存"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telegram 快取"
+          }
+        }
+      }
+    },
+    "rule.app.whatsapp-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp’s cache folder, temporary files and logs. Chats, media you saved, calls and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carpeta de caché de WhatsApp, sus archivos temporales y sus registros. Los chats, los archivos multimedia que guardaste, las llamadas y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp のキャッシュフォルダ、一時ファイル、ログです。チャット、保存したメディア、通話、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp의 캐시 폴더, 임시 파일, 로그입니다. 채팅, 저장한 미디어, 통화, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp 的缓存文件夹、临时文件和日志。聊天、你保存的媒体、通话和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp 的快取資料夾、暫存檔案和日誌。聊天、你儲存的媒體、通話和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.whatsapp-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de WhatsApp"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WhatsApp 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.app.zoom-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom’s cache folder and its logs. Recordings, scheduled meetings, contacts and sign-ins are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carpeta de caché de Zoom y sus registros. Las grabaciones, las reuniones programadas, los contactos y los inicios de sesión no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom のキャッシュフォルダとログです。録画、予定された会議、連絡先、サインインは影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom의 캐시 폴더와 로그입니다. 녹화, 예약된 회의, 연락처, 로그인은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom 的缓存文件夹和日志。录制文件、已安排的会议、联系人和登录状态不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom 的快取資料夾和日誌。錄影、已安排的會議、聯絡人和登入狀態不受影響。"
+          }
+        }
+      }
+    },
+    "rule.app.zoom-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Zoom"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom 快取和日誌"
+          }
+        }
+      }
+    },
     "rule.apple.geod-temp.description": {
       "extractionState": "manual",
       "localizations": {
@@ -5392,6 +6458,334 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yarn 快取"
+          }
+        }
+      }
+    },
+    "rule.office.excel-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches, temporary files and logs of Microsoft Excel’s sandboxed container and its own cache folder. Workbooks, the recently opened list and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés, archivos temporales y registros del contenedor aislado de Microsoft Excel y de su propia carpeta de caché. Los libros, la lista de archivos recientes y los ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel のサンドボックスコンテナと専用キャッシュフォルダにあるキャッシュ、一時ファイル、ログです。ブック、最近使ったファイル、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel의 샌드박스 컨테이너와 전용 캐시 폴더에 있는 캐시, 임시 파일, 로그입니다. 통합 문서, 최근 사용한 파일 목록, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel 沙盒容器和专属缓存文件夹内的缓存、临时文件和日志。工作簿、最近使用的文件列表和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel 沙箱容器和專屬快取資料夾內的快取、暫存檔案和日誌。活頁簿、最近使用的檔案清單和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.office.excel-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Microsoft Excel"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Excel 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.office.onenote-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches, temporary files and logs of Microsoft OneNote’s sandboxed container. Notebooks, their sync state and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés, archivos temporales y registros del contenedor aislado de Microsoft OneNote. Los blocs de notas, su estado de sincronización y los ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote のサンドボックスコンテナにあるキャッシュ、一時ファイル、ログです。ノートブック、その同期状態、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote의 샌드박스 컨테이너에 있는 캐시, 임시 파일, 로그입니다. 전자 필기장, 동기화 상태, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote 沙盒容器内的缓存、临时文件和日志。笔记本、其同步状态和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote 沙箱容器內的快取、暫存檔案和日誌。筆記本、其同步狀態和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.office.onenote-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Microsoft OneNote"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft OneNote 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.office.outlook-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches, temporary files and logs of Microsoft Outlook’s sandboxed container. Mail, calendars, contacts and accounts are not affected; they live in Outlook’s own group container, which no rule touches."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés, archivos temporales y registros del contenedor aislado de Microsoft Outlook. El correo, los calendarios, los contactos y las cuentas no se ven afectados: viven en el contenedor de grupo de Outlook, que ninguna regla toca."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook のサンドボックスコンテナにあるキャッシュ、一時ファイル、ログです。メール、カレンダー、連絡先、アカウントは影響を受けません。これらは Outlook 専用のグループコンテナにあり、どのルールも触れません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook의 샌드박스 컨테이너에 있는 캐시, 임시 파일, 로그입니다. 메일, 캘린더, 연락처, 계정은 영향을 받지 않습니다. 이들은 Outlook 전용 그룹 컨테이너에 있으며 어떤 규칙도 건드리지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook 沙盒容器内的缓存、临时文件和日志。邮件、日历、联系人和账户不受影响，它们位于 Outlook 专属的群组容器内，任何规则都不会触碰。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook 沙箱容器內的快取、暫存檔案和日誌。郵件、行事曆、聯絡人和帳號不受影響，它們位於 Outlook 專屬的群組容器內，任何規則都不會觸碰。"
+          }
+        }
+      }
+    },
+    "rule.office.outlook-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Microsoft Outlook"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Outlook 快取和日誌"
+          }
+        }
+      }
+    },
+    "rule.office.powerpoint-caches.description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caches, temporary files and logs of Microsoft PowerPoint’s sandboxed container and its own cache folder. Presentations, the recently opened list and settings are not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés, archivos temporales y registros del contenedor aislado de Microsoft PowerPoint y de su propia carpeta de caché. Las presentaciones, la lista de archivos recientes y los ajustes no se ven afectados."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint のサンドボックスコンテナと専用キャッシュフォルダにあるキャッシュ、一時ファイル、ログです。プレゼンテーション、最近使ったファイル、設定は影響を受けません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint의 샌드박스 컨테이너와 전용 캐시 폴더에 있는 캐시, 임시 파일, 로그입니다. 프레젠테이션, 최근 사용한 파일 목록, 설정은 영향을 받지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint 沙盒容器和专属缓存文件夹内的缓存、临时文件和日志。演示文稿、最近使用的文件列表和设置不受影响。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint 沙箱容器和專屬快取資料夾內的快取、暫存檔案和日誌。簡報、最近使用的檔案清單和設定不受影響。"
+          }
+        }
+      }
+    },
+    "rule.office.powerpoint-caches.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint caches and logs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cachés y registros de Microsoft PowerPoint"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint のキャッシュとログ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint 캐시 및 로그"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint 缓存和日志"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft PowerPoint 快取和日誌"
           }
         }
       }

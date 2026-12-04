@@ -15,6 +15,298 @@
       "skipIfRunning": [
         "com.microsoft.Word"
       ]
+    },
+    {
+      "id": "office.excel-caches",
+      "title": "Microsoft Excel caches and logs",
+      "description": "Caches, temporary files and logs of Microsoft Excel’s sandboxed container and its own cache folder. Workbooks, the recently opened list and settings are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.microsoft.Excel/Data/Library/Caches/*",
+        "~/Library/Containers/com.microsoft.Excel/Data/tmp/*",
+        "~/Library/Containers/com.microsoft.Excel/Data/Library/Logs/*",
+        "~/Library/Caches/com.microsoft.Excel/*"
+      ],
+      "skipIfRunning": [
+        "com.microsoft.Excel"
+      ]
+    },
+    {
+      "id": "office.powerpoint-caches",
+      "title": "Microsoft PowerPoint caches and logs",
+      "description": "Caches, temporary files and logs of Microsoft PowerPoint’s sandboxed container and its own cache folder. Presentations, the recently opened list and settings are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.microsoft.Powerpoint/Data/Library/Caches/*",
+        "~/Library/Containers/com.microsoft.Powerpoint/Data/tmp/*",
+        "~/Library/Containers/com.microsoft.Powerpoint/Data/Library/Logs/*",
+        "~/Library/Caches/com.microsoft.Powerpoint/*"
+      ],
+      "skipIfRunning": [
+        "com.microsoft.Powerpoint"
+      ]
+    },
+    {
+      "id": "office.outlook-caches",
+      "title": "Microsoft Outlook caches and logs",
+      "description": "Caches, temporary files and logs of Microsoft Outlook’s sandboxed container. Mail, calendars, contacts and accounts are not affected; they live in Outlook’s own group container, which no rule touches.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.microsoft.Outlook/Data/Library/Caches/*",
+        "~/Library/Containers/com.microsoft.Outlook/Data/tmp/*",
+        "~/Library/Containers/com.microsoft.Outlook/Data/Library/Logs/*",
+        "~/Library/Caches/com.microsoft.Outlook/*"
+      ],
+      "skipIfRunning": [
+        "com.microsoft.Outlook"
+      ]
+    },
+    {
+      "id": "office.onenote-caches",
+      "title": "Microsoft OneNote caches and logs",
+      "description": "Caches, temporary files and logs of Microsoft OneNote’s sandboxed container. Notebooks, their sync state and settings are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.microsoft.onenote.mac/Data/Library/Caches/*",
+        "~/Library/Containers/com.microsoft.onenote.mac/Data/tmp/*",
+        "~/Library/Containers/com.microsoft.onenote.mac/Data/Library/Logs/*"
+      ],
+      "skipIfRunning": [
+        "com.microsoft.onenote.mac"
+      ]
+    },
+    {
+      "id": "app.slack-caches",
+      "title": "Slack caches and logs",
+      "description": "Slack’s web, code and GPU caches, finished crash reports and old logs. Workspaces, messages, drafts and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Slack/Cache/*",
+        "~/Library/Application Support/Slack/Code Cache/*",
+        "~/Library/Application Support/Slack/GPUCache/*",
+        "~/Library/Application Support/Slack/DawnGraphiteCache/*",
+        "~/Library/Application Support/Slack/DawnWebGPUCache/*",
+        "~/Library/Application Support/Slack/Crashpad/completed/*",
+        "~/Library/Application Support/Slack/logs/*",
+        "~/Library/Containers/com.tinyspeck.slackmacgap/Data/Library/Caches/*",
+        "~/Library/Caches/com.tinyspeck.slackmacgap/*"
+      ],
+      "skipIfRunning": [
+        "com.tinyspeck.slackmacgap"
+      ]
+    },
+    {
+      "id": "app.discord-caches",
+      "title": "Discord caches and logs",
+      "description": "Discord’s web, code, GPU and shader caches, finished crash reports and old logs. Messages, servers, friends and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/discord/Cache/*",
+        "~/Library/Application Support/discord/Code Cache/*",
+        "~/Library/Application Support/discord/GPUCache/*",
+        "~/Library/Application Support/discord/DawnGraphiteCache/*",
+        "~/Library/Application Support/discord/DawnWebGPUCache/*",
+        "~/Library/Application Support/discord/Crashpad/completed/*",
+        "~/Library/Application Support/discord/logs/*",
+        "~/Library/Caches/com.hnc.Discord/*"
+      ],
+      "skipIfRunning": [
+        "com.hnc.Discord"
+      ]
+    },
+    {
+      "id": "app.teams-caches",
+      "title": "Microsoft Teams (new) caches and logs",
+      "description": "Caches, temporary files and logs of the new Microsoft Teams (work or school) container. Chats, files, meetings and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Containers/com.microsoft.teams2/Data/Library/Caches/*",
+        "~/Library/Containers/com.microsoft.teams2/Data/tmp/*",
+        "~/Library/Containers/com.microsoft.teams2/Data/Library/Logs/*",
+        "~/Library/Caches/com.microsoft.teams2/*"
+      ],
+      "skipIfRunning": [
+        "com.microsoft.teams2"
+      ]
+    },
+    {
+      "id": "app.teams-classic-caches",
+      "title": "Microsoft Teams (classic) caches and logs",
+      "description": "Cache folders, old logs and temporary files of classic Microsoft Teams. Chats, files, meetings and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Microsoft/Teams/Cache/*",
+        "~/Library/Application Support/Microsoft/Teams/Code Cache/*",
+        "~/Library/Application Support/Microsoft/Teams/GPUCache/*",
+        "~/Library/Application Support/Microsoft/Teams/logs/*",
+        "~/Library/Application Support/Microsoft/Teams/tmp/*",
+        "~/Library/Caches/com.microsoft.teams/*"
+      ],
+      "skipIfRunning": [
+        "com.microsoft.teams"
+      ]
+    },
+    {
+      "id": "app.zoom-caches",
+      "title": "Zoom caches and logs",
+      "description": "Zoom’s cache folder and its logs. Recordings, scheduled meetings, contacts and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/us.zoom.xos/*",
+        "~/Library/Logs/zoom.us/*"
+      ],
+      "skipIfRunning": [
+        "us.zoom.xos"
+      ]
+    },
+    {
+      "id": "app.spotify-caches",
+      "title": "Spotify cache",
+      "description": "Spotify’s cache folder. Downloaded playlists for offline listening, saved music and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/com.spotify.client/*"
+      ],
+      "skipIfRunning": [
+        "com.spotify.client"
+      ]
+    },
+    {
+      "id": "app.notion-caches",
+      "title": "Notion caches and logs",
+      "description": "Notion’s web, code and GPU caches, finished crash reports and old logs. Pages, databases, comments and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Notion/Cache/*",
+        "~/Library/Application Support/Notion/Code Cache/*",
+        "~/Library/Application Support/Notion/GPUCache/*",
+        "~/Library/Application Support/Notion/DawnGraphiteCache/*",
+        "~/Library/Application Support/Notion/DawnWebGPUCache/*",
+        "~/Library/Application Support/Notion/Crashpad/completed/*",
+        "~/Library/Application Support/Notion/logs/*",
+        "~/Library/Caches/notion.id/*"
+      ],
+      "skipIfRunning": [
+        "notion.id"
+      ]
+    },
+    {
+      "id": "app.figma-caches",
+      "title": "Figma caches and logs",
+      "description": "Figma’s web, code and GPU caches, finished crash reports and old logs. Open files, drafts, comments and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Figma/Cache/*",
+        "~/Library/Application Support/Figma/Code Cache/*",
+        "~/Library/Application Support/Figma/GPUCache/*",
+        "~/Library/Application Support/Figma/DawnGraphiteCache/*",
+        "~/Library/Application Support/Figma/DawnWebGPUCache/*",
+        "~/Library/Application Support/Figma/Crashpad/completed/*",
+        "~/Library/Application Support/Figma/logs/*",
+        "~/Library/Caches/com.figma.Desktop/*"
+      ],
+      "skipIfRunning": [
+        "com.figma.Desktop"
+      ]
+    },
+    {
+      "id": "app.obsidian-caches",
+      "title": "Obsidian caches",
+      "description": "Obsidian’s web, code and GPU caches and finished crash reports. Vaults, notes, plug-ins and settings are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/obsidian/Cache/*",
+        "~/Library/Application Support/obsidian/Code Cache/*",
+        "~/Library/Application Support/obsidian/GPUCache/*",
+        "~/Library/Application Support/obsidian/DawnGraphiteCache/*",
+        "~/Library/Application Support/obsidian/DawnWebGPUCache/*",
+        "~/Library/Application Support/obsidian/Crashpad/completed/*",
+        "~/Library/Caches/md.obsidian/*"
+      ],
+      "skipIfRunning": [
+        "md.obsidian"
+      ]
+    },
+    {
+      "id": "app.telegram-caches",
+      "title": "Telegram cache",
+      "description": "Telegram’s cache folder, where it keeps downloaded media for quick reopening. Chats and their history stay; media downloads again when needed.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/ru.keepcoder.Telegram/*"
+      ],
+      "skipIfRunning": [
+        "ru.keepcoder.Telegram"
+      ]
+    },
+    {
+      "id": "app.whatsapp-caches",
+      "title": "WhatsApp caches and logs",
+      "description": "WhatsApp’s cache folder, temporary files and logs. Chats, media you saved, calls and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Caches/net.whatsapp.WhatsApp/*",
+        "~/Library/Containers/net.whatsapp.WhatsApp/Data/Library/Caches/*",
+        "~/Library/Containers/net.whatsapp.WhatsApp/Data/tmp/*",
+        "~/Library/Containers/net.whatsapp.WhatsApp/Data/Library/Logs/*"
+      ],
+      "skipIfRunning": [
+        "net.whatsapp.WhatsApp"
+      ]
+    },
+    {
+      "id": "app.signal-caches",
+      "title": "Signal caches and logs",
+      "description": "Signal Desktop’s web, code and GPU caches, finished crash reports and old logs. Messages, attachments, calls and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Signal/Cache/*",
+        "~/Library/Application Support/Signal/Code Cache/*",
+        "~/Library/Application Support/Signal/GPUCache/*",
+        "~/Library/Application Support/Signal/DawnGraphiteCache/*",
+        "~/Library/Application Support/Signal/DawnWebGPUCache/*",
+        "~/Library/Application Support/Signal/Crashpad/completed/*",
+        "~/Library/Application Support/Signal/logs/*"
+      ],
+      "skipIfRunning": [
+        "org.whispersystems.signal-desktop"
+      ]
+    },
+    {
+      "id": "app.postman-caches",
+      "title": "Postman caches and logs",
+      "description": "Postman’s web, code and GPU caches, finished crash reports and old logs. Collections, environments, history and sign-ins are not affected.",
+      "category": "caches",
+      "risk": "low",
+      "paths": [
+        "~/Library/Application Support/Postman/Cache/*",
+        "~/Library/Application Support/Postman/Code Cache/*",
+        "~/Library/Application Support/Postman/GPUCache/*",
+        "~/Library/Application Support/Postman/DawnGraphiteCache/*",
+        "~/Library/Application Support/Postman/DawnWebGPUCache/*",
+        "~/Library/Application Support/Postman/Crashpad/completed/*",
+        "~/Library/Application Support/Postman/logs/*",
+        "~/Library/Caches/Postman/*"
+      ],
+      "skipIfRunning": [
+        "com.postmanlabs.mac"
+      ]
     }
   ]
 }
