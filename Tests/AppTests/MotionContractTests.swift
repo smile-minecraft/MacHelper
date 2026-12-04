@@ -11,6 +11,7 @@ struct MotionContractTests {
         #expect(Motion.snappy(reduced: false) != nil)
         #expect(Motion.press(reduced: false) != nil)
         #expect(Motion.meter(0.4, reduced: false, isPixel: false) != nil)
+        #expect(Motion.pageSwitch(reduced: false) != nil)
 
         #expect(Motion.bottomBarKind(reduced: false) == .moveFromBottom)
         #expect(Motion.swapKind(reduced: false) == .verticalRise(6))
@@ -29,7 +30,9 @@ struct MotionContractTests {
 
         // Plain opacity fades remain active so hover and state changes still read clearly.
         #expect(Motion.stateChange(reduced: true) == Motion.fade)
-        #expect(Motion.pageSwitch(reduced: true) == .easeOut(duration: 0.15))
+        // A page replacement is a whole-page slide; with Reduce Motion it becomes a hard cut
+        // rather than a fade across two heavy page trees.
+        #expect(Motion.pageSwitch(reduced: true) == nil)
 
         // Every transition degrades to opacity-only (no translation or slide).
         #expect(Motion.bottomBarKind(reduced: true) == .opacityOnly)
