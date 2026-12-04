@@ -37,6 +37,12 @@ import Testing
     }
 
     static let newRules: [AppRule] = [
+        AppRule(id: "browser.firefox",
+                bundleIDs: ["org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly"],
+                caches: ["Library/Caches/Firefox/Profiles/q7w8e9.default-release/cache2/entries/8E7D6C"],
+                userData: ["Library/Application Support/Firefox/Profiles/q7w8e9.default-release/cookies.sqlite",
+                           "Library/Application Support/Firefox/Profiles/q7w8e9.default-release/prefs.js",
+                           "Library/Application Support/Firefox/Profiles/q7w8e9.default-release/key4.db"]),
         AppRule(id: "browser.firefox-developer-edition", bundleIDs: ["org.mozilla.firefoxdeveloperedition"],
                 caches: ["Library/Caches/Firefox/Profiles/a1b2c3.dev-edition-default/cache2/entries/0F2A1C"],
                 userData: ["Library/Application Support/Firefox/Profiles/a1b2c3.dev-edition-default/cookies.sqlite",
@@ -49,7 +55,7 @@ import Testing
         AppRule(id: "browser.vivaldi", bundleIDs: ["com.vivaldi.Vivaldi"],
                 caches: ["Library/Application Support/Vivaldi/Default/Code Cache/js/index",
                          "Library/Application Support/Vivaldi/Default/GPUCache/data_0",
-                         "Library/Application Support/Vivaldi/Default/Crashpad/completed/report.dmp",
+                         "Library/Application Support/Vivaldi/Crashpad/completed/report.dmp",
                          "Library/Caches/Vivaldi/Cache/Cache_Data/data_0"],
                 userData: ["Library/Application Support/Vivaldi/Default/Cookies",
                            "Library/Application Support/Vivaldi/Default/Local Storage/leveldb/000005.log",
@@ -58,6 +64,7 @@ import Testing
         AppRule(id: "browser.opera", bundleIDs: ["com.operasoftware.Opera"],
                 caches: ["Library/Application Support/com.operasoftware.Opera/Default/Code Cache/js/index",
                          "Library/Application Support/com.operasoftware.Opera/Default/GPUCache/data_0",
+                         "Library/Application Support/com.operasoftware.Opera/Crashpad/completed/report.dmp",
                          "Library/Caches/com.operasoftware.Opera/Cache/Cache_Data/data_1"],
                 userData: ["Library/Application Support/com.operasoftware.Opera/Default/Cookies",
                            "Library/Application Support/com.operasoftware.Opera/Default/Local Storage/leveldb/000003.log",
@@ -66,6 +73,7 @@ import Testing
         AppRule(id: "browser.opera-gx", bundleIDs: ["com.operasoftware.OperaGX"],
                 caches: ["Library/Application Support/com.operasoftware.OperaGX/Default/Code Cache/js/index",
                          "Library/Application Support/com.operasoftware.OperaGX/Default/GPUCache/data_0",
+                         "Library/Application Support/com.operasoftware.OperaGX/Crashpad/completed/report.dmp",
                          "Library/Caches/com.operasoftware.OperaGX/Cache/Cache_Data/data_2"],
                 userData: ["Library/Application Support/com.operasoftware.OperaGX/Default/Cookies",
                            "Library/Application Support/com.operasoftware.OperaGX/Default/Local Storage/leveldb/000007.log",
@@ -73,7 +81,7 @@ import Testing
         AppRule(id: "browser.chromium", bundleIDs: ["org.chromium.Chromium"],
                 caches: ["Library/Application Support/Chromium/Default/Code Cache/js/index",
                          "Library/Application Support/Chromium/Default/GPUCache/data_0",
-                         "Library/Application Support/Chromium/Default/Crashpad/completed/report.dmp",
+                         "Library/Application Support/Chromium/Crashpad/completed/report.dmp",
                          "Library/Caches/Chromium/Cache/Cache_Data/data_3"],
                 userData: ["Library/Application Support/Chromium/Default/Cookies",
                            "Library/Application Support/Chromium/Default/Local Storage/leveldb/000009.log",
@@ -199,7 +207,9 @@ import Testing
                            "Documents/Zoom/meeting recording.mp4"]),
         AppRule(id: "app.spotify-caches", bundleIDs: ["com.spotify.client"],
                 caches: ["Library/Caches/com.spotify.client/Cache/Cache_Data/data_0"],
-                userData: ["Library/Application Support/Spotify/Persisted/offline.bnk",
+                userData: ["Library/Caches/com.spotify.client/Data/offline.bnk",
+                           "Library/Caches/com.spotify.client/Storage/offline.bnk",
+                           "Library/Application Support/Spotify/Persisted/offline.bnk",
                            "Library/Application Support/Spotify/prefs"]),
         AppRule(id: "app.notion-caches", bundleIDs: ["notion.id"],
                 caches: ["Library/Application Support/Notion/Cache/Cache_Data/data_0",
@@ -302,11 +312,20 @@ import Testing
                            "Library/Group Containers/group.com.docker/settings-store.json",
                            "Library/Containers/com.docker.docker/Data/vms/0/config/hypervisor.json"]),
         AppRule(id: "dev.jetbrains-caches",
-                bundleIDs: ["com.jetbrains.intellij", "com.jetbrains.intellij.ce", "com.jetbrains.intellij-EAP",
-                            "com.jetbrains.WebStorm", "com.jetbrains.pycharm", "com.jetbrains.pycharm.ce",
-                            "com.jetbrains.CLion", "com.jetbrains.goland", "com.jetbrains.rider",
-                            "com.jetbrains.PhpStorm", "com.jetbrains.rubymine", "com.jetbrains.AppCode",
-                            "com.jetbrains.datagrip"],
+                bundleIDs: ["com.jetbrains.intellij", "com.jetbrains.intellij-EAP",
+                            "com.jetbrains.intellij.ce", "com.jetbrains.intellij.ce-EAP",
+                            "com.jetbrains.WebStorm", "com.jetbrains.WebStorm-EAP",
+                            "com.jetbrains.pycharm", "com.jetbrains.pycharm-EAP",
+                            "com.jetbrains.pycharm.ce", "com.jetbrains.pycharm.ce-EAP",
+                            "com.jetbrains.CLion", "com.jetbrains.CLion-EAP",
+                            "com.jetbrains.goland", "com.jetbrains.goland-EAP",
+                            "com.jetbrains.rider", "com.jetbrains.rider-EAP",
+                            "com.jetbrains.PhpStorm", "com.jetbrains.PhpStorm-EAP",
+                            "com.jetbrains.rubymine", "com.jetbrains.rubymine-EAP",
+                            "com.jetbrains.AppCode", "com.jetbrains.AppCode-EAP",
+                            "com.jetbrains.datagrip", "com.jetbrains.datagrip-EAP",
+                            "com.jetbrains.rustrover", "com.jetbrains.rustrover-EAP",
+                            "com.jetbrains.toolbox"],
                 caches: ["Library/Caches/JetBrains/IntelliJIdea2024.1/caches/content.dat",
                          "Library/Caches/JetBrains/IntelliJIdea2024.1/index/stubs.dat",
                          "Library/Logs/JetBrains/IntelliJIdea2024.1/idea.log"],
@@ -487,6 +506,46 @@ import Testing
             #expect(shipped.selectedByDefault == (shipped.risk == .low), "\(item.id): only low-risk rules start selected")
             #expect(shipped.action == CleanAction.default(for: shipped.risk), "\(item.id): action must follow its risk")
         }
+    }
+
+    // MARK: Review findings
+
+    @Test func chromiumCrashpadReportsSitAtTheTopLevel() throws {
+        // Chromium writes finished crash reports beside the profile folders, not inside one, so a
+        // path with an extra wildcard before Crashpad never matches anything on disk.
+        for (id, folder) in [("browser.vivaldi", "Vivaldi"),
+                             ("browser.opera", "com.operasoftware.Opera"),
+                             ("browser.opera-gx", "com.operasoftware.OperaGX"),
+                             ("browser.chromium", "Chromium")] {
+            let wanted = "~/Library/Application Support/\(folder)/Crashpad/completed/*"
+            let crashpad = try rule(id).paths.filter { $0.contains("Crashpad") }
+            #expect(crashpad == [wanted], "\(id): \(crashpad)")
+
+            let rel = "Library/Application Support/\(folder)/Crashpad/completed/report.dmp"
+            let t = try home([rel])
+            let result = try #require(CleanScanner(rules: [try syntheticRule(id, home: t)], safety: safety(t))
+                .scan().results.first)
+            #expect(result.candidates.contains { reaches($0.path, t.path + "/" + rel) },
+                    "\(id) offered \(result.candidates.map(\.path))")
+        }
+    }
+
+    @Test func spotifyOfflineDownloadsStayAndTheRuleStartsUnselected() throws {
+        // Downloaded playlists live in Data and Storage inside the cache folder Spotify owns, so the
+        // rule leaves both alone and starts unselected: removing them makes the person download
+        // their playlists again, which their connection may not allow.
+        let shipped = try rule("app.spotify-caches")
+        #expect(shipped.risk == .medium)
+        #expect(shipped.selectedByDefault == false)
+
+        let folder = "Library/Caches/com.spotify.client"
+        let t = try home([folder + "/Cache/Cache_Data/data_0",
+                          folder + "/Data/offline.bnk",
+                          folder + "/Storage/offline.bnk"])
+        let result = try #require(CleanScanner(rules: [try syntheticRule("app.spotify-caches", home: t)],
+                                               safety: safety(t)).scan().results.first)
+        let offered = result.candidates.map { $0.path.replacingOccurrences(of: t.path + "/", with: "") }
+        #expect(offered == [folder + "/Cache"], "offered \(offered)")
     }
 
     // MARK: Translations
