@@ -3,7 +3,7 @@ import Observation
 import Permissions
 
 /// The one button a permission row offers, decided from its live state.
-enum PermissionPrimaryAction: Equatable, Sendable {
+enum PermissionPrimaryAction: Hashable, Sendable, CaseIterable {
     case installHelper
     case repairHelper
     /// Open the System Settings page where the switch lives.
