@@ -5,6 +5,25 @@ import SwiftUI
 /// the person is in the middle of a Finder action, so the message only explains what to allow.
 @MainActor
 enum FinderHUD {
+    /// What the hide step does when the hint's time is up.
+    enum HideAction: Equatable {
+        /// Reduce Motion has no fade to run: the panel leaves the screen at once.
+        case orderOutNow
+        /// Fade out, then order the panel out once it is invisible.
+        case fadeOutThenOrderOutIfStillHidden
+    }
+
+    static func hideAction(reduced: Bool) -> HideAction {
+        reduced ? .orderOutNow : .fadeOutThenOrderOutIfStillHidden
+    }
+
+    /// Whether a finished fade-out also has to order the panel out. A fade only makes the panel
+    /// invisible; it stays in the window list and keeps taking space until it is ordered out. A
+    /// hint that arrived during the fade took it over, so it stays up.
+    static func ordersOutAfterFadeOut(alpha: CGFloat, isVisible: Bool) -> Bool {
+        alpha <= 0.01 && !isVisible
+    }
+
     private static var panel: NSPanel?
     private static var hosted: NSHostingView<FinderHUDView>?
     private static var hideTask: Task<Void, Never>?
@@ -39,13 +58,25 @@ enum FinderHUD {
         hideTask = Task { @MainActor in
             // A newer hint replaced this one: leave it on screen.
             guard (try? await Task.sleep(for: .milliseconds(4200))) != nil, !Task.isCancelled else { return }
-            if !Motion.reduced {
+            switch Self.hideAction(reduced: Motion.reduced) {
+            case .orderOutNow:
+                isVisible = false
+                panel.alphaValue = 0
+                panel.orderOut(nil)
+            case .fadeOutThenOrderOutIfStillHidden:
+                isVisible = false
                 NSAnimationContext.beginGrouping()
                 NSAnimationContext.current.duration = Self.fadeOutDuration
+                // The fade leaves the panel invisible but still in the window list; ordering it out
+                // here is what actually takes it off the screen. `isVisible` is false already, so a
+                // hint that arrives during the fade sets it back to true and keeps the panel up.
+                NSAnimationContext.current.completionHandler = {
+                    guard Self.ordersOutAfterFadeOut(alpha: panel.alphaValue, isVisible: Self.isVisible) else { return }
+                    panel.orderOut(nil)
+                }
                 panel.animator().alphaValue = 0
                 NSAnimationContext.endGrouping()
             }
-            isVisible = false
         }
     }
 
