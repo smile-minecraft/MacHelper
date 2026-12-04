@@ -23,8 +23,23 @@ final class EventTapService: @unchecked Sendable {
 
     private let filter: Filter
     private let lock = NSLock()
+    /// What the tap thread and its callback hold: a weak reference to the service.
+    ///
+    /// The tap thread blocks in `CFRunLoopRun()` for as long as the port runs, so a closure that
+    /// captured the service strongly would keep it alive exactly as long as the tap does, and `deinit`
+    /// — one of the ways the tap is torn down — could never happen. The thread holds this box instead,
+    /// and every step it takes reaches the service only while the service still exists.
+    private final class TapContext: @unchecked Sendable {
+        weak var owner: EventTapService?
+
+        init(owner: EventTapService) {
+            self.owner = owner
+        }
+    }
+
     // Guarded by `lock`.
     private var lifecycle = EventTapLifecycle()
+    private var ports = EventTapPorts()
     private var port: CFMachPort?
     private var runLoop: CFRunLoop?
 
@@ -65,31 +80,31 @@ final class EventTapService: @unchecked Sendable {
 
     private func create(mask: CGEventMask, generation: UInt64) {
         let ready = DispatchSemaphore(value: 0)
-        let thread = Thread { [weak self] in
-            guard let self else { return }
+        let context = TapContext(owner: self)
+        let thread = Thread(block: { [context] in
             let callback: CGEventTapCallBack = { _, type, event, refcon in
-                guard let refcon else { return Unmanaged.passUnretained(event) }
-                return Unmanaged<EventTapService>.fromOpaque(refcon).takeUnretainedValue().receive(type: type, event: event)
+                guard let refcon,
+                      let owner = Unmanaged<TapContext>.fromOpaque(refcon).takeUnretainedValue().owner
+                else { return Unmanaged.passUnretained(event) }
+                return owner.receive(type: type, event: event)
             }
             guard let created = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                                   eventsOfInterest: mask, callback: callback,
-                                                  userInfo: Unmanaged.passUnretained(self).toOpaque()) else {
-                self.lock.withLock { self.lifecycle.createFailed(generation: generation) }
+                                                  userInfo: Unmanaged.passUnretained(context).toOpaque()) else {
+                context.owner?.createFailed(generation: generation)
                 ready.signal()
                 return
             }
             let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0)
-            let loop = CFRunLoopGetCurrent()
+            guard let loop = CFRunLoopGetCurrent() else {
+                CFMachPortInvalidate(created)
+                ready.signal()
+                return
+            }
             // Adopt before the port is enabled. A teardown that happened while the port was being
             // created leaves this generation stale, and the port is thrown away: adopting it would
             // leave a session-wide tap in front of every event with nobody asking for it.
-            let adopted = self.lock.withLock { () -> Bool in
-                guard self.lifecycle.adopt(generation: generation) else { return false }
-                self.port = created
-                self.runLoop = loop
-                return true
-            }
-            guard adopted else {
+            guard context.owner?.adopt(generation: generation, port: created, runLoop: loop) ?? false else {
                 CFMachPortInvalidate(created)
                 ready.signal()
                 return
@@ -99,24 +114,46 @@ final class EventTapService: @unchecked Sendable {
             ready.signal()
             // The engine can tear the tap down between the adopt and this point; then the run loop
             // must not start at all, or it would never be stopped.
-            let stillWanted = self.lock.withLock {
-                self.lifecycle.isRunning && self.lifecycle.generation == generation
-            }
-            guard stillWanted else {
+            guard context.owner?.isCurrent(generation: generation) ?? false else {
                 CFRunLoopRemoveSource(loop, source, .commonModes)
                 CFMachPortInvalidate(created)
                 return
             }
             CFRunLoopRun()
-            self.lock.withLock {
-                self.lifecycle.portDidStop(generation: generation)
-                if self.port === created { self.port = nil; self.runLoop = nil }
-            }
-        }
+            context.owner?.portDidStop(generation: generation)
+        })
         thread.name = "MacHelper event tap"
         thread.qualityOfService = .userInteractive
         thread.start()
         _ = ready.wait(timeout: .now() + 2)
+    }
+
+    // MARK: - The tap thread's reports
+
+    private func createFailed(generation: UInt64) {
+        lock.withLock { lifecycle.createFailed(generation: generation) }
+    }
+
+    /// Adopts the port the tap thread created, unless the request it belongs to was cancelled.
+    private func adopt(generation: UInt64, port created: CFMachPort, runLoop loop: CFRunLoop) -> Bool {
+        lock.withLock {
+            guard lifecycle.adopt(generation: generation) else { return false }
+            ports.adopt(generation: generation)
+            port = created
+            runLoop = loop
+            return true
+        }
+    }
+
+    private func isCurrent(generation: UInt64) -> Bool {
+        lock.withLock { lifecycle.isRunning && lifecycle.generation == generation }
+    }
+
+    private func portDidStop(generation: UInt64) {
+        lock.withLock {
+            lifecycle.portDidStop(generation: generation)
+            if ports.release(generation: generation) { port = nil; runLoop = nil }
+        }
     }
 
     private func enable(generation: UInt64) {
@@ -128,9 +165,12 @@ final class EventTapService: @unchecked Sendable {
     }
 
     private func stop(generation: UInt64) {
-        // Steps run in the order the lifecycle produced them, so whatever this service holds now is
-        // the port that generation created; a create that had not adopted yet discards itself.
+        // A stop names the generation that asked for it. `CFRunLoopStop` returns before the run loop
+        // has stopped, and a teardown can run on another thread than the install, so this stop may
+        // arrive after a newer port is already installed: stopping that one would silently remove the
+        // tap the engine wants. Only the generation that installed the port may stop it.
         let (port, loop) = lock.withLock { () -> (CFMachPort?, CFRunLoop?) in
+            guard ports.release(generation: generation) else { return (nil, nil) }
             defer { self.port = nil; runLoop = nil }
             return (self.port, runLoop)
         }

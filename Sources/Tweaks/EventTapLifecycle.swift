@@ -1,6 +1,49 @@
 import CoreGraphics
 import Foundation
 
+/// The Mach port the tap service holds right now, as plain values.
+///
+/// `CFRunLoopStop` returns before the run loop has actually stopped, and a teardown and a new install
+/// can run on different threads: the stop of an old generation can arrive after a newer port is
+/// already installed and running. Stopping whatever is installed at that moment would silently remove
+/// a working tap (or leave a dead run loop behind), so the port remembers the generation that created
+/// it and only that generation may stop it.
+///
+/// States:
+/// - `empty`: no port is installed.
+/// - `installed(generation)`: the port created for `generation` is installed.
+///
+/// Legal transitions:
+/// - `adopt(generation)`: → `installed`, for the generation the lifecycle just adopted.
+/// - `release(generation)`: `installed` with that generation → `empty`; any other generation is
+///   stale, changes nothing, and the caller must leave the installed port alone.
+public struct EventTapPorts: Equatable, Sendable {
+    public private(set) var generation: UInt64?
+
+    public init() {}
+
+    public var isEmpty: Bool { generation == nil }
+
+    /// The tap thread created and adopted the port for `generation`.
+    public mutating func adopt(generation: UInt64) {
+        self.generation = generation
+    }
+
+    /// Whether the installed port belongs to `generation`, so stopping it is this request's business.
+    public func owns(generation: UInt64) -> Bool {
+        self.generation == generation
+    }
+
+    /// Gives up the port of `generation`. False when that generation no longer owns the port; the
+    /// caller must then leave whatever is installed now untouched.
+    @discardableResult
+    public mutating func release(generation: UInt64) -> Bool {
+        guard owns(generation: generation) else { return false }
+        self.generation = nil
+        return true
+    }
+}
+
 /// The lifecycle of the one session event tap, as plain values.
 ///
 /// `EventTapService` owns a Mach port that has to be created on the thread that will run it, while

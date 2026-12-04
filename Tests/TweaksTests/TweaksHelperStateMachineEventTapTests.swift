@@ -247,4 +247,76 @@ import Testing
         lifecycle.portDidStop(generation: new)
         #expect(!lifecycle.isRunning)
     }
+
+    // MARK: - The port slot
+
+    private enum PortEvent: Equatable {
+        case adopt(UInt64)
+        case stop(UInt64)
+    }
+
+    /// `CFRunLoopStop` returns before the run loop stops, and a teardown may run on another thread
+    /// than the install, so a stop of an old generation can arrive after the next port is installed.
+    /// Only the generation that installed the port may stop it; anything else must be ignored.
+    @Test func aLateStopOfAnOldGenerationLeavesTheNewPortAlone() {
+        var ports = EventTapPorts()
+        ports.adopt(generation: 1)
+        // The engine asked for a new mask and the new port is already installed when the old stop
+        // finally runs.
+        ports.adopt(generation: 2)
+        let stoppedOld = ports.release(generation: 1)
+        #expect(!stoppedOld)
+        #expect(ports.owns(generation: 2))
+        let stoppedNew = ports.release(generation: 2)
+        #expect(stoppedNew)
+        #expect(ports.isEmpty)
+    }
+
+    /// A stop that names a generation which never installed a port changes nothing.
+    @Test func aStopWithoutAnInstalledPortChangesNothing() {
+        var ports = EventTapPorts()
+        let stoppedNothing = ports.release(generation: 7)
+        #expect(!stoppedNothing)
+        #expect(ports.isEmpty)
+        ports.adopt(generation: 3)
+        let stoppedOther = ports.release(generation: 4)
+        #expect(!stoppedOther)
+        #expect(ports.owns(generation: 3))
+    }
+
+    /// Replaying interleaved installs and stops: a stop is only ever carried out for the generation
+    /// that installed the port at that moment, and the slot always matches what the caller believes.
+    @Test func onlyTheInstallingGenerationMayStopThePort() {
+        func events(_ generator: inout TweaksStateMachineFuzz.SeededGenerator) -> [PortEvent] {
+            var result: [PortEvent] = []
+            for _ in 0..<(4 + generator.int(below: 10)) {
+                let generation = UInt64(generator.int(below: 6) + 1)
+                if generator.chance(45) {
+                    result.append(.adopt(UInt64(generator.int(below: 4) + 1)))
+                } else {
+                    result.append(.stop(generation))
+                }
+            }
+            return result
+        }
+        TweaksStateMachineFuzz.check(events, { events in
+            var ports = EventTapPorts()
+            var installed: UInt64?
+            for event in events {
+                switch event {
+                case .adopt(let generation):
+                    ports.adopt(generation: generation)
+                    installed = generation
+                case .stop(let generation):
+                    let released = ports.release(generation: generation)
+                    if released != (installed == generation) {
+                        let held = installed.map(String.init) ?? "none"
+                        return "release(\(generation)) reported \(released) while \(held) was installed"
+                    }
+                    if released { installed = nil }
+                }
+            }
+            return ports.generation == installed ? nil : "the slot and the caller disagree"
+        })
+    }
 }
