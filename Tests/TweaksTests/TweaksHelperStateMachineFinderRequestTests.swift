@@ -87,6 +87,46 @@ import Testing
         })
     }
 
+    /// macOS compares folder names case-insensitively, so another spelling of a protected folder
+    /// names the same place: `/VAR/db/dslocal` is `/private/var/db/dslocal`.
+    @Test func otherSpellingsOfProtectedFoldersAreRefused() {
+        let spellings = ["/VAR/db/dslocal", "/Var/DB/TCC/TCC.db", "/Private/Var/db/dslocal",
+                         "/SYSTEM/Library/CoreServices", "/usr/LOCAL/bin/tool", "/ETC/hosts",
+                         "/private/VAR/db/ConfigurationProfiles"]
+        for path in spellings {
+            #expect(!FinderMenuRequestRules.isUserLocation(path), "accepted \(path) as a user location")
+            for action in [FinderMenuAction.newFile, .copyPath, .openTerminal, .cut] {
+                let request = FinderMenuRequest(action: action, paths: [path], template: nil, id: "probe")
+                #expect(FinderMenuRequestRules.validate(request, Self.permissive) == nil,
+                        "\(action.rawValue) accepted \(path)")
+            }
+        }
+    }
+
+    /// The request that reaches the app names the folder the checks approved, not the spelling that
+    /// was sent: when a path resolves to another folder, every later step must use that one.
+    @Test func validationReturnsTheResolvedPath() {
+        let environment = FinderMenuRequestRules.Environment(
+            exists: { _ in true }, isDirectory: { _ in false }, isWritableDirectory: { _ in true },
+            canonical: { $0 == "/Users/me/Projects/link" ? "/Users/me/Real Projects" : $0 })
+        let request = FinderMenuRequest(action: .copyPath, paths: ["/Users/me/Projects/link"],
+                                        template: nil, id: "probe")
+        #expect(FinderMenuRequestRules.validate(request, environment)?.paths == ["/Users/me/Real Projects"])
+    }
+
+    /// A symlink inside a person's folder that resolves into a system folder is refused: the folder
+    /// it really names is the one the prefix table has to see.
+    @Test func symlinksThatResolveIntoSystemFoldersAreRefused() {
+        let environment = FinderMenuRequestRules.Environment(
+            exists: { _ in true }, isDirectory: { _ in true }, isWritableDirectory: { _ in true },
+            canonical: { $0 == "/Users/me/escape" ? "/private/var/db/dslocal" : $0 })
+        for action in [FinderMenuAction.newFile, .copyPath, .openTerminal, .cut] {
+            let request = FinderMenuRequest(action: action, paths: ["/Users/me/escape"], template: nil, id: "probe")
+            #expect(FinderMenuRequestRules.validate(request, environment) == nil,
+                    "\(action.rawValue) accepted a symlink into /private/var/db")
+        }
+    }
+
     /// A request naming a folder a person owns must still be accepted: the rules may not become a
     /// blanket refusal.
     @Test func ordinaryUserFoldersAreStillWritable() {

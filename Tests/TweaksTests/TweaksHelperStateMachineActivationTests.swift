@@ -254,6 +254,25 @@ import Testing
         #expect(!probe.restartRequired(granted: false, needed: true))
     }
 
+    /// The engine re-runs the probe every ten seconds while a tweak waits, and the answer it had must
+    /// stay published until the new process answers: flicking "restart required" off and on would
+    /// rebuild every tweak state twice a minute and hide the reason the tweak is not running.
+    @Test func reProbingKeepsTheLastAnswerUntilTheNewOneArrives() {
+        var probe = AccessibilityProbe()
+        let first = probe.begin() ?? 0
+        probe.finish(generation: first, fresh: true)
+        #expect(probe.lastAnswer)
+        let second = probe.begin() ?? 0
+        #expect(probe.isProbing)
+        #expect(probe.lastAnswer)
+        #expect(probe.restartRequired(granted: false, needed: true))
+        // The new answer replaces the old one when it arrives.
+        let applied = probe.finish(generation: second, fresh: false)
+        #expect(applied)
+        #expect(!probe.lastAnswer)
+        #expect(!probe.restartRequired(granted: false, needed: true))
+    }
+
     /// Restart-required is only reported while it still matters, so turning the last tweak off clears
     /// the banner without waiting for another probe.
     @Test func restartRequiredIsOnlyReportedWhileATweakStillWaits() {
