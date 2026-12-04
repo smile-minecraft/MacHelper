@@ -120,6 +120,7 @@
         "~/Library/Application Support/MacHelper/*",
         "~/Library/Application Support/com.machelper.*/*"
       ],
+      "skipIfOwnerRunning": true,
       "minAgeDays": 7,
       "selectedByDefault": false
     },
@@ -139,7 +140,8 @@
         "~/Library/Caches/GeoServices",
         "~/Library/Caches/MacHelper*",
         "~/Library/Caches/com.machelper.*"
-      ]
+      ],
+      "skipIfOwnerRunning": true
     },
     {
       "id": "user.logs",
@@ -154,7 +156,8 @@
       "exclude": [
         "~/Library/Logs/MacHelper",
         "~/Library/Logs/DiagnosticReports"
-      ]
+      ],
+      "skipIfOwnerRunning": true
     }
   ]
 }

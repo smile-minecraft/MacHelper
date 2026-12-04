@@ -63,6 +63,14 @@ import Testing
 
     // MARK: Scanning
 
+    @Test func shippedWildcardRulesAskForTheOwnerGuard() throws {
+        let rules = try RuleSet.load(includeUserRules: false)
+        for id in ["app-support.caches", "user.caches", "user.logs"] {
+            let rule = try #require(rules.first { $0.id == id }, "\(id) is missing")
+            #expect(rule.skipIfOwnerRunning, "\(id) matches folders of every app, so it must ask who owns them")
+        }
+    }
+
     @Test func cacheFolderOfARunningAppIsNotOffered() throws {
         let t = try TempDir()
         try t.file("Library/Caches/com.tinyspeck.slackmacgap/Cache.db", bytes: 8_192, ageDays: staleDays)
