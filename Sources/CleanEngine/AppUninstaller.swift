@@ -120,6 +120,7 @@ public enum UninstallError: Error, CustomStringConvertible {
     case ambiguous(String, [String])
     case protected(String)
     case running(String)
+    case homebrew(String)
 
     public var description: String {
         switch self {
@@ -127,6 +128,7 @@ public enum UninstallError: Error, CustomStringConvertible {
         case .ambiguous(let q, let names): "\"\(q)\" matches several apps: \(names.joined(separator: ", "))"
         case .protected(let r): r
         case .running(let n): "\(n) is running; quit it first"
+        case .homebrew(let detail): detail
         }
     }
 }
@@ -338,20 +340,41 @@ public enum AppUninstaller {
     /// Removes the selected items. `removeBundle` lets the app use NSWorkspace.recycle (which can ask for
     /// an administrator password for root-owned App Store apps); the CLI uses the default.
     public static func execute(_ plan: UninstallPlan, dryRun: Bool, permanent: Bool = false,
-                               removeBundle: (@Sendable (URL) throws -> Void)? = nil) throws -> CleanReport {
+                               removeBundle: (@Sendable (URL) throws -> Void)? = nil,
+                               homebrew: HomebrewCaskClient? = .system) throws -> CleanReport {
         if let reason = plan.app.protectedReason { throw UninstallError.protected(reason) }
         if !dryRun, !NSRunningApplication.runningApplications(withBundleIdentifier: plan.app.bundleID).isEmpty {
             throw UninstallError.running(plan.app.name)
         }
         let selected = plan.items.filter(\.selected)
         let source = "uninstall.\(plan.app.bundleID)"
+        let bundle = selected.first { $0.kind == .appBundle }
+        // Homebrew deletes the bundle itself, so the same gate that guards a direct removal has to
+        // pass first: an app the person excluded, or one in a protected folder, never reaches brew.
+        let bundleAllowed = bundle.map { bundleSafety.check($0.path) == .allowed } ?? false
+        // Homebrew owns the bundle when a cask staged this exact app. Decide and run before any
+        // leftover is touched: a brew failure must leave the whole uninstall untouched.
+        let cask = !dryRun && bundleAllowed ? homebrew?.managedCask(forAppAt: plan.app.path) : nil
+        if let cask, let homebrew {
+            do {
+                try homebrew.uninstall(cask)
+            } catch {
+                let detail = String(describing: error)
+                throw UninstallError.homebrew(detail)
+            }
+        }
+        // brew removed the app and its Caskroom registration only; leftovers that vanished on their
+        // own are not reported as failures.
+        let remaining = cask == nil ? selected : selected.filter {
+            $0.kind == .appBundle || FileManager.default.fileExists(atPath: $0.path)
+        }
         if !dryRun {
             // A loaded agent keeps running after its plist is gone: stop it first.
-            for agent in selected where agent.kind == .launchAgent { bootOut(agent.path) }
+            for agent in remaining where agent.kind == .launchAgent { bootOut(agent.path) }
         }
         var outcomes: [ItemOutcome] = []
         var buckets: [RemovalArea: [RemovalItem]] = [:]
-        for item in selected where item.kind != .appBundle {
+        for item in remaining where item.kind != .appBundle {
             guard let area = RemovalArea(path: item.path) else {
                 outcomes.append(ItemOutcome(path: item.path, source: source, bytes: 0, result: .skipped, message: "safety"))
                 continue
@@ -363,10 +386,18 @@ public enum AppUninstaller {
         }
 
         if let bundle = selected.first(where: { $0.kind == .appBundle }) {
-            let item = RemovalItem(path: bundle.path, source: source, bytes: bundle.size, action: .trash)
-            if let removeBundle, !dryRun, !permanent {
+            if let cask {
+                // `brew uninstall --cask` deletes the app. It does not move the bundle to the Trash.
+                let message = "Homebrew cask \(cask.token)"
+                outcomes.append(ItemOutcome(path: bundle.path, source: "homebrew.\(cask.token)",
+                                            bytes: bundle.size, result: .deleted, message: message))
+                OperationLog.shared.append([.init(time: Date(), command: "uninstall", path: bundle.path,
+                                                  source: source, bytes: bundle.size, result: "deleted",
+                                                  message: message)])
+            } else if let removeBundle, !dryRun, !permanent {
                 // Custom remover still goes through the same safety check first.
-                if bundleSafety.check(bundle.path) == .allowed {
+                let item = RemovalItem(path: bundle.path, source: source, bytes: bundle.size, action: .trash)
+                if bundleAllowed {
                     do {
                         try removeBundle(URL(fileURLWithPath: bundle.path))
                         outcomes.append(ItemOutcome(path: bundle.path, source: item.source, bytes: bundle.size, result: .trashed, message: nil))
@@ -379,6 +410,7 @@ public enum AppUninstaller {
                     outcomes.append(ItemOutcome(path: bundle.path, source: item.source, bytes: 0, result: .skipped, message: "safety"))
                 }
             } else {
+                let item = RemovalItem(path: bundle.path, source: source, bytes: bundle.size, action: .trash)
                 outcomes += CleanExecutor(safety: bundleSafety, permanent: permanent)
                     .execute([item], dryRun: dryRun, command: "uninstall").items
             }
