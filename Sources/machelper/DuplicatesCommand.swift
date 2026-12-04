@@ -31,28 +31,13 @@ struct Duplicates: ParsableCommand {
         let result = try DiskScanner(options: options).scan(URL(fileURLWithPath: expandTilde(path)))
         var files: [String] = []
         result.root.forEach { if !$0.isDirectory && $0.size >= minBytes / 2 { files.append($0.path) } }
-        let start = Date()
-        let found: DuplicateSearchResult
-        do {
-            found = try DuplicateFinder.findChecked(paths: files, minSize: minBytes)
-        } catch {
-            // Same notice and exit status as before: a protection failure is not a command failure.
-            FileHandle.standardError.write(Data("duplicate search aborted: the system would not let it run without downloading cloud-only files; no files were read\n".utf8))
-            return
-        }
-        let seconds = Date().timeIntervalSince(start)
-        let groups = found.groups
+        let groups = DuplicateFinder.find(paths: files, minSize: minBytes)
         let total = groups.reduce(0) { $0 + $1.reclaimable }
         if output.json {
-            struct Out: Encodable {
-                let schemaVersion = 1; let reclaimable: UInt64; let groups: [DuplicateGroup]
-                /// Seconds spent comparing content, after the scan: the part this command's search owns.
-                let seconds: Double
-            }
-            return try Output.json(Out(reclaimable: total, groups: Array(groups.prefix(top)),
-                                       seconds: (seconds * 1000).rounded() / 1000))
+            struct Out: Encodable { let schemaVersion = 1; let reclaimable: UInt64; let groups: [DuplicateGroup] }
+            return try Output.json(Out(reclaimable: total, groups: Array(groups.prefix(top))))
         }
-        Output.line("\(groups.count) groups of duplicates among \(files.count) files ≥ \(minSize) MB; \(Output.bytes(total)) reclaimable. (compared in \(String(format: "%.2f", seconds)) s)")
+        Output.line("\(groups.count) groups of duplicates among \(files.count) files ≥ \(minSize) MB; \(Output.bytes(total)) reclaimable.")
         for g in groups.prefix(top) {
             Output.line("\n\(Output.bytes(g.size)) × \(g.files.count)  (frees \(Output.bytes(g.reclaimable)))")
             for f in g.files {

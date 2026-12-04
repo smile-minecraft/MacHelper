@@ -190,7 +190,7 @@ PY
 
 run_workload() {
     local workload="$1" dir="$2"
-    local a_times=() b_times=() a_search=() b_search=() i
+    local a_times=() b_times=() i
     local a_json="$FIXTURE/$workload.baseline.json" b_json="$FIXTURE/$workload.current.json"
     local args=("$dir" --json --min-size "$MIN_SIZE_MB" --top 100000)
 
@@ -213,18 +213,6 @@ run_workload() {
         echo "  baseline median ${a_median}s  runs: ${a_times[*]}"
         echo "  current  median ${b_median}s  runs: ${b_times[*]}"
         python3 -c "import sys; print(f'  speedup: {float(sys.argv[1]) / float(sys.argv[2]):.2f}x')" "$a_median" "$b_median"
-        # Search-only seconds: both binaries print the time spent comparing content, after the scan.
-        python3 - "$a_json" "$b_json" <<'PY'
-import json, sys
-with open(sys.argv[1]) as f:
-    before = json.load(f).get("seconds")
-with open(sys.argv[2]) as f:
-    after = json.load(f).get("seconds")
-if before and after:
-    print(f"  search only: {before}s before, {after}s after, {before / after:.2f}x")
-else:
-    print(f"  search only: before {before}, after {after}")
-PY
     else
         for ((i = 0; i < RUNS; i++)); do
             b_times+=("$(measure "$CURRENT" duplicates "${args[@]}")")
