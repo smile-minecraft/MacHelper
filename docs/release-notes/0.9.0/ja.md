@@ -1,4 +1,4 @@
-MacHelper はディスク解析、重複ファイル検索、リアルタイム指標、履歴クエリ、CLI コマンドの実行速度を大幅に引き上げ、メインウィンドウ・メニューバーパネル・すべての機能ページのアニメーションを共有の **Motion** トークンに統一しました。さらにクリーンアップルールを拡充して実行中アプリの所有フォルダ保護を追加し、Homebrew 管理アプリの削除を `brew` 経由に改め、主要な状態機械をシード固定のプロパティテストで検証しています。
+MacHelper はディスク解析、重複ファイル検索、リアルタイム指標、履歴クエリ、CLI コマンドの実行速度を高め、メインウィンドウ・メニューバーパネル・すべての機能ページのアニメーションを共有の **Motion** トークンに統一しました。さらにクリーンアップルールを拡充して実行中アプリの所有フォルダ保護を追加し、Homebrew 管理アプリの削除を `brew` 経由に改め、主要な状態機械をシード固定のプロパティテストで検証しています。
 
 ### パフォーマンス
 - **ディスク解析（`DiskScanner`、`ScanCache`）**：`getattrlistbulk` 列挙から `ATTR_CMNEXT_PRIVATESIZE` を外し、`cloneRefCount > 1` の共有ファイルのみ `getattrlistat` でクローンサイズを取得するように変更しました。保存済みスキャンはネスト JSON からフラットな先行順配列の `ScanCache` v2 へ移行しています。
@@ -9,7 +9,7 @@ MacHelper はディスク解析、重複ファイル検索、リアルタイム�
 
 ### クリーンアップとアンインストール
 - **Homebrew Cask のアンインストール**：**アンインストール** 画面と `machelper uninstall` が `Caskroom` 配下のアプリを検出し、`brew uninstall --cask`（`--zap` は付けない）で本体と登録情報を削除します。選択した関連ファイルは引き続き MacHelper がゴミ箱へ移動し、`--no-homebrew` で従来方式へ切り替えられます。
-- **ルールの拡充とディープクリーン**：Apple システムサービス、主要ブラウザ（Zen、Vivaldi、Opera、Opera GX、Chromium、DuckDuckGo、Yandex、Firefox Developer Edition / Nightly）、Office・コミュニケーションアプリ・開発ツール（Antigravity、Cursor、Windsurf、Docker Desktop、JetBrains 各 IDE の EAP／RustRover／Toolbox、rustup、npm）向けのルールと、ローテート済み診断記録・アーカイブ済み電源ログ用のディープクリーン対象を追加しました。
+- **ルールの拡充とディープクリーン**：Apple システムサービス、主要ブラウザ（Zen、Vivaldi、Opera、Opera GX、Chromium、DuckDuckGo、Yandex、Firefox Developer Edition / Nightly）、Office・コミュニケーションアプリ・開発ツール（Antigravity、Cursor、Windsurf、Docker Desktop、JetBrains 各 IDE の EAP／RustRover／Toolbox、rustup）向けのルール、npm ルールの拡張（`_prebuilds` を追加）と、ローテート済み診断記録・アーカイブ済み電源ログ用のディープクリーン対象を追加しました。
 - **DB・オフラインデータ・実行中アプリ保護**：使用中のシステム SQLite データベース（`-wal`/`-shm` 含む）と `.timesync` を保護し、Spotify のオフライン再生データ（`Data`／`Storage`）を `app.spotify-caches` と `user.caches` の両方から除外しました。ワイルドカードルール（`app-support.caches`、`user.caches`、`user.logs`）は汎用サフィックスを除外しつつ実行中アプリのフォルダをスキャン時・削除時ともにスキップします。
 
 ### インターフェースとアニメーション

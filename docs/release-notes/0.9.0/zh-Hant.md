@@ -1,4 +1,4 @@
-MacHelper 大幅提升磁碟掃描、重複檔案搜尋、即時指標、歷史紀錄查詢與 CLI 指令的執行速度，將主視窗、選單列彈窗與所有功能頁的動畫統一至共享的 **Motion** 標記，擴充清理規則並加入執行中 App 擁有者保護，透過 `brew` 完整移除 Homebrew 安裝的 App，並為各核心模組建立顯式狀態機與屬性測試。
+MacHelper 加快磁碟掃描、重複檔案搜尋、即時指標、歷史紀錄查詢與 CLI 指令的執行速度，將主視窗、選單列彈窗與所有功能頁的動畫統一至共享的 **Motion** 標記，擴充清理規則並加入執行中 App 擁有者保護，透過 `brew` 移除 Homebrew 安裝的 App，並為各核心模組建立顯式狀態機與屬性測試。
 
 ### 效能優化
 - **磁碟分析（`DiskScanner`、`ScanCache`）**：從 `getattrlistbulk` 列舉移除 `ATTR_CMNEXT_PRIVATESIZE`，僅在 `cloneRefCount > 1` 的共享檔案補查 clone 大小；以扁平前序陣列結構的 `ScanCache` v2 取代巢狀 JSON（載入時驗證 `parentIndex` 完整性）。
@@ -9,7 +9,7 @@ MacHelper 大幅提升磁碟掃描、重複檔案搜尋、即時指標、歷史�
 
 ### 清理與解除安裝
 - **Homebrew Cask 卸載**：**解除安裝** 頁面與 `machelper uninstall` 現在會偵測位於 `Caskroom` 的 Homebrew `.app`，透過 `brew uninstall --cask`（不帶 `--zap`）移除本體與登錄資訊，勾選的殘留項目仍交由 MacHelper 移至垃圾桶處理，亦保留 `--no-homebrew` 作為後備選項。
-- **擴充清理規則與深度清理**：新增多項 Apple 系統服務、常見瀏覽器（Zen、Vivaldi、Opera、Opera GX、Chromium、DuckDuckGo、Yandex、Firefox Developer Edition 與 Nightly）、通訊／辦公／生產力 App（Excel、PowerPoint、Outlook、OneNote、Slack、Discord、Teams、Zoom、Spotify、Notion、Figma、Obsidian、Telegram、WhatsApp、Signal、Postman）與開發者工具（Antigravity、Cursor、Windsurf、Docker Desktop、JetBrains 各款 IDE 含 EAP／RustRover／Toolbox、rustup、npm）快取規則，並新增兩項系統診斷輪替紀錄與封存電源日誌的深度清理目標。
+- **擴充清理規則與深度清理**：新增多項 Apple 系統服務、常見瀏覽器（Zen、Vivaldi、Opera、Opera GX、Chromium、DuckDuckGo、Yandex、Firefox Developer Edition 與 Nightly）、通訊／辦公／生產力 App（Excel、PowerPoint、Outlook、OneNote、Slack、Discord、Teams、Zoom、Spotify、Notion、Figma、Obsidian、Telegram、WhatsApp、Signal、Postman）與開發者工具（Antigravity、Cursor、Windsurf、Docker Desktop、JetBrains 各款 IDE 含 EAP／RustRover／Toolbox、rustup）快取規則，並擴充 npm 規則納入 `_prebuilds`，另新增兩項系統診斷輪替紀錄與封存電源日誌的深度清理目標。
 - **資料庫、離線媒體與執行中 App 保護**：保護使用中的系統 SQLite 資料庫（連同 `-wal`/`-shm`）與 `.timesync` 標記；`app.spotify-caches` 與 `user.caches` 一併排除 Spotify 離線下載資料夾（`Data` 與 `Storage`），並將 Spotify 規則設為中風險且預設不勾選。廣域規則（`app-support.caches`、`user.caches`、`user.logs`）於掃描與執行階段皆會略過執行中 App 所屬資料夾，並過濾 `desktop`、`helper`、`agent` 等泛用 bundle ID 尾段。
 
 ### 介面與動畫

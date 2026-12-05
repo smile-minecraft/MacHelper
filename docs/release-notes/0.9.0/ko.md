@@ -1,4 +1,4 @@
-MacHelper가 디스크 분석, 중복 파일 검색, 실시간 지표, 기록 조회 및 CLI 명령의 속도를 크게 높이고, 메인 창·메뉴 막대 팝오버·모든 기능 페이지의 애니메이션을 공유 **Motion** 토큰으로 통일했습니다. 또한 정리 규칙을 확장하고 실행 중인 앱 소유 폴더 보호를 추가했으며, Homebrew로 설치한 앱을 `brew`로 제거하고 핵심 상태 머신에 시드 기반 속성 테스트를 도입했습니다.
+MacHelper가 디스크 분석, 중복 파일 검색, 실시간 지표, 기록 조회 및 CLI 명령의 속도를 높이고, 메인 창·메뉴 막대 팝오버·모든 기능 페이지의 애니메이션을 공유 **Motion** 토큰으로 통일했습니다. 또한 정리 규칙을 확장하고 실행 중인 앱 소유 폴더 보호를 추가했으며, Homebrew로 설치한 앱을 `brew`로 제거하고 핵심 상태 머신에 시드 기반 속성 테스트를 도입했습니다.
 
 ### 성능 개선
 - **디스크 분석(`DiskScanner`, `ScanCache`)**: `getattrlistbulk` 열거에서 `ATTR_CMNEXT_PRIVATESIZE`를 제외해 `cloneRefCount > 1`인 공유 파일만 `getattrlistat`으로 클론 크기를 조회하고, 저장된 스캔을 중첩 JSON 대신 평면 전위 배열 형식의 `ScanCache` v2로 전환했습니다.
@@ -9,7 +9,7 @@ MacHelper가 디스크 분석, 중복 파일 검색, 실시간 지표, 기록 �
 
 ### 정리 및 제거
 - **Homebrew Cask 제거**: **제거** 화면과 `machelper uninstall`이 `Caskroom`의 Homebrew `.app`을 감지해 `--zap` 없이 `brew uninstall --cask`로 본체와 등록 정보를 제거하며, 선택한 잔여 파일은 기존처럼 MacHelper가 휴지통으로 옮깁니다(`--no-homebrew` 폴백 유지).
-- **규칙 확장 및 정밀 정리**: Apple 시스템 서비스, 주요 브라우저(Zen, Vivaldi, Opera, Opera GX, Chromium, DuckDuckGo, Yandex, Firefox Developer Edition/Nightly), 오피스·메신저·생산성 앱 및 개발자 도구(Antigravity, Cursor, Windsurf, Docker Desktop, JetBrains 전 IDE 및 EAP/RustRover/Toolbox, rustup, npm) 캐시 규칙과 순환 진단 로그·아카이브 전원 로그용 정밀 정리 대상을 추가했습니다.
+- **규칙 확장 및 정밀 정리**: Apple 시스템 서비스, 주요 브라우저(Zen, Vivaldi, Opera, Opera GX, Chromium, DuckDuckGo, Yandex, Firefox Developer Edition/Nightly), 오피스·메신저·생산성 앱 및 개발자 도구(Antigravity, Cursor, Windsurf, Docker Desktop, JetBrains 전 IDE 및 EAP/RustRover/Toolbox, rustup) 캐시 규칙, `_prebuilds`를 포함하도록 확장한 npm 규칙과 순환 진단 로그·아카이브 전원 로그용 정밀 정리 대상을 추가했습니다.
 - **데이터베이스·오프라인 미디어·실행 중 앱 보호**: 사용 중인 시스템 SQLite DB(`-wal`/`-shm` 포함)와 `.timesync` 표식을 보호하고, Spotify 오프라인 재생 목록(`Data`, `Storage`)을 `app.spotify-caches`와 `user.caches` 모두에서 제외했습니다. 와일드카드 규칙(`app-support.caches`, `user.caches`, `user.logs`)은 일반 접미사를 거른 뒤 실행 중인 앱이 소유한 폴더를 스캔과 실행 단계에서 모두 건너뜁니다.
 
 ### 인터페이스 및 애니메이션

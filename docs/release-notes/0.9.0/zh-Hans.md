@@ -1,4 +1,4 @@
-MacHelper 显著提升了磁盘扫描、重复文件查找、实时指标、历史查询与 CLI 命令的执行速度，将主窗口、菜单栏弹窗及所有功能页的动画统一至共享的 **Motion** 标记，扩充清理规则并加入运行中应用归属保护，通过 `brew` 完整移除 Homebrew 安装的应用，并为各核心模块建立显式状态机与属性测试。
+MacHelper 加快磁盘扫描、重复文件查找、实时指标、历史查询与 CLI 命令的执行速度，将主窗口、菜单栏弹窗及所有功能页的动画统一至共享的 **Motion** 标记，扩充清理规则并加入运行中应用归属保护，通过 `brew` 移除 Homebrew 安装的应用，并为各核心模块建立显式状态机与属性测试。
 
 ### 性能优化
 - **磁盘分析（`DiskScanner`、`ScanCache`）**：从 `getattrlistbulk` 枚举移除 `ATTR_CMNEXT_PRIVATESIZE`，仅对 `cloneRefCount > 1` 的共享文件补查 clone 大小；以扁平前序数组结构的 `ScanCache` v2 替代嵌套 JSON（加载时校验 `parentIndex` 完整性）。
@@ -9,7 +9,7 @@ MacHelper 显著提升了磁盘扫描、重复文件查找、实时指标、历�
 
 ### 清理与卸载
 - **Homebrew Cask 卸载**：**卸载** 页面与 `machelper uninstall` 现可识别 `Caskroom` 下的 Homebrew `.app`，通过 `brew uninstall --cask`（不带 `--zap`）移除应用本体与登记信息，勾选的残留项仍交由 MacHelper 移至废纸篓，并保留 `--no-homebrew` 作为回退。
-- **扩充规则与深度清理**：新增多项 Apple 系统服务、常见浏览器（Zen、Vivaldi、Opera、Opera GX、Chromium、DuckDuckGo、Yandex、Firefox Developer Edition 与 Nightly）、通信/办公/效率应用与开发者工具（Antigravity、Cursor、Windsurf、Docker Desktop、JetBrains 全系列含 EAP/RustRover/Toolbox、rustup、npm）缓存规则，并新增两项诊断轮替日志与归档电源日志的深度清理目标。
+- **扩充规则与深度清理**：新增多项 Apple 系统服务、常见浏览器（Zen、Vivaldi、Opera、Opera GX、Chromium、DuckDuckGo、Yandex、Firefox Developer Edition 与 Nightly）、通信/办公/效率应用与开发者工具（Antigravity、Cursor、Windsurf、Docker Desktop、JetBrains 全系列含 EAP/RustRover/Toolbox、rustup）缓存规则，扩充 npm 规则纳入 `_prebuilds`，并新增两项诊断轮替日志与归档电源日志的深度清理目标。
 - **数据库、离线媒体与运行中应用保护**：保护使用中的系统 SQLite 数据库（含 `-wal`/`-shm`）及 `.timesync` 标记；`app.spotify-caches` 与 `user.caches` 一并排除 Spotify 离线下载目录（`Data` 与 `Storage`），并将 Spotify 规则设为中风险且默认不勾选。广域规则在扫描与执行阶段均跳过运行中应用所属目录，并过滤 `desktop`、`helper`、`agent` 等通用 bundle ID 后缀。
 
 ### 界面与动画
