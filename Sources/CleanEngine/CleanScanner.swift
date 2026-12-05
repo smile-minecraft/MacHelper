@@ -70,8 +70,8 @@ public struct CleanPlan: Codable, Sendable {
 public struct RunningApplications: Sendable {
     public let bundleIDs: @Sendable () -> Set<String>
     public let processNames: @Sendable () -> Set<String>
-    /// The running apps as their folders see them. Read once per scan; the executor reads it again for
-    /// every item it is about to remove.
+    /// The running apps as their folders see them. Read once per scan and once per removal batch,
+    /// not once per rule, path or item.
     public let runningOwners: @Sendable () -> RunningOwners
 
     public init(bundleIDs: @escaping @Sendable () -> Set<String>,

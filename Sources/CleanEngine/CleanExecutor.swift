@@ -92,8 +92,9 @@ public struct CleanExecutor: Sendable {
     public let alwaysTrash: Bool
 
     let removal: RemovalBackend
-    /// Where the per-item guard reads "is it running?" from. Re-read for every item, never a
-    /// snapshot from the start of the batch.
+    /// Where the per-item guard reads "is it running?" from. The process and bundle identifier
+    /// tables are re-read for every item; the app list behind the owner guard is read once per batch
+    /// (`RunningApplications.runningOwners` costs a workspace scan per call).
     let running: RunningApplications
     /// The home folder owner detection compares an item's path against.
     let home: String
@@ -134,39 +135,44 @@ public struct CleanExecutor: Sendable {
     }
 
     /// Re-checks right before removal, so an agent that started after the scan stops the removal.
-    /// Queried fresh for every guarded item: an agent that started while earlier items of the same
-    /// batch were being removed is caught too. Unguarded items (uninstall leftovers, the Trash…)
-    /// skip the query entirely.
-    private func busyMarker(for item: RemovalItem) -> String? {
+    /// Every guard the item asks for gets its turn: a name that is not running says nothing about the
+    /// next guard. Unguarded items (uninstall leftovers, the Trash…) skip the queries entirely.
+    ///
+    /// `owners` is the app list the caller read for this batch; nil reads it now, for the single-item
+    /// callers that are not running a batch.
+    private func busyMarker(for item: RemovalItem, owners: RunningOwners?) -> String? {
         if !item.skipIfRunning.isEmpty,
            let app = item.skipIfRunning.first(where: running.bundleIDs().contains) { return app }
         if !item.skipIfProcessRunning.isEmpty {
             let runningNames = Set(running.processNames().map { $0.lowercased() })
-            return item.skipIfProcessRunning.first {
+            if let process = item.skipIfProcessRunning.first(where: {
                 runningNames.contains(String($0.prefix(CleanScanner.processNameLength)).lowercased())
-            }
+            }) { return process }
         }
         if item.skipIfOwnerRunning,
-           let app = running.runningOwners().owner(of: PathSafety.normalize(item.path),
-                                                   home: PathSafety.normalize(home)) {
+           let app = (owners ?? running.runningOwners()).owner(of: PathSafety.normalize(item.path),
+                                                               home: PathSafety.normalize(home)) {
             return app.displayName
         }
         return nil
     }
 
     public func execute(_ items: [RemovalItem], dryRun: Bool, command: String) -> CleanReport {
-        let outcomes = items.map { executeItem($0, dryRun: dryRun) }
+        // One read per batch: the app list costs a workspace scan, and a batch of guarded items would
+        // pay for it once per item. A batch that asks for no owner guard never pays for it at all.
+        let owners = items.contains { $0.skipIfOwnerRunning } ? running.runningOwners() : nil
+        let outcomes = items.map { executeItem($0, dryRun: dryRun, owners: owners) }
         if !dryRun { log.append(command: command, outcomes: outcomes) }
         return CleanReport(schemaVersion: 1, dryRun: dryRun, items: outcomes)
     }
 
     /// Executes a single item without logging so callers can interleave checks and operations,
     /// then append the outcomes in one batch.
-    func executeItem(_ item: RemovalItem, dryRun: Bool) -> ItemOutcome {
+    func executeItem(_ item: RemovalItem, dryRun: Bool, owners: RunningOwners? = nil) -> ItemOutcome {
         let action = action(for: item)
         // Re-check the agent's guard right before removal: it may have started after the scan
         // or while this batch was already running.
-        if let busy = busyMarker(for: item) {
+        if let busy = busyMarker(for: item, owners: owners) {
             return ItemOutcome(path: item.path, source: item.source, bytes: 0, result: .skipped,
                                        message: "guard: \(busy) is running")
         }

@@ -180,6 +180,61 @@ import Testing
         #expect(backend.trashedPaths.isEmpty && backend.deletedPaths.isEmpty)
     }
 
+    /// A rule can ask both guards at once. An executable name that is not running must not end the
+    /// check before the owner gets its turn: the folder is live data either way.
+    @Test func unmatchedProcessGuardStillChecksTheOwner() throws {
+        let t = try TempDir()
+        try t.file("Library/Caches/com.tinyspeck.slackmacgap/Cache.db", bytes: 512, ageDays: staleDays)
+        let folder = t.path + "/Library/Caches/com.tinyspeck.slackmacgap"
+        let backend = TestTrashBackend(trashDirectory: t.url.appending(path: "test-trash"))
+        let executor = CleanExecutor.injected(safety: safety(t),
+                                              log: OperationLog(url: t.url.appending(path: "operations.jsonl")),
+                                              removal: backend.backend,
+                                              running: owners([slack]), home: t.path)
+        let item = RemovalItem(path: folder, source: "test.owner", bytes: 512, action: .trash,
+                               skipIfProcessRunning: ["cursor"], skipIfOwnerRunning: true)
+
+        let report = executor.execute([item], dryRun: false, command: "test")
+
+        #expect(report.items.map(\.result) == [.skipped], "Slack owns the folder even though cursor is not running")
+        #expect(report.items.first?.message?.contains("Slack is running") == true)
+        #expect(t.exists("Library/Caches/com.tinyspeck.slackmacgap/Cache.db"))
+        #expect(backend.trashedPaths.isEmpty && backend.deletedPaths.isEmpty)
+    }
+
+    /// The app list costs a workspace scan, so a batch asks for it once instead of once per item.
+    @Test func aBatchReadsTheOwnerListOnce() throws {
+        let t = try TempDir()
+        var items: [RemovalItem] = []
+        for folder in ["Slack", "Other", "Third"] {
+            try t.file("Library/Caches/\(folder)/x.bin", bytes: 512, ageDays: staleDays)
+            items.append(RemovalItem(path: t.path + "/Library/Caches/\(folder)", source: "test.owner",
+                                     bytes: 512, action: .trash, skipIfOwnerRunning: true))
+        }
+        let counter = OwnerReadCounter()
+        let backend = TestTrashBackend(trashDirectory: t.url.appending(path: "test-trash"))
+        let executor = CleanExecutor.injected(safety: safety(t),
+                                              log: OperationLog(url: t.url.appending(path: "operations.jsonl")),
+                                              removal: backend.backend,
+                                              running: counter.source(owners: [slack]), home: t.path)
+
+        let report = executor.execute(items, dryRun: false, command: "test")
+
+        #expect(counter.reads == 1, "a batch reads the app list once, not once per item")
+        #expect(report.items.map(\.result) == [.skipped, .trashed, .trashed])
+        #expect(report.items.first?.message?.contains("Slack is running") == true)
+
+        // A batch that asks for no owner guard never pays for the list.
+        let unused = OwnerReadCounter()
+        let plain = CleanExecutor.injected(safety: safety(t),
+                                           log: OperationLog(url: t.url.appending(path: "plain.jsonl")),
+                                           removal: backend.backend,
+                                           running: unused.source(owners: [slack]), home: t.path)
+        _ = plain.execute([RemovalItem(path: t.path + "/Library/Caches/Other", source: "test.owner",
+                                       bytes: 512, action: .trash)], dryRun: true, command: "test")
+        #expect(unused.reads == 0)
+    }
+
     // MARK: Property
 
     @Test func skippedPathsAreExactlyTheRunningOwners() throws {
