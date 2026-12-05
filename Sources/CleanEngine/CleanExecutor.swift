@@ -41,17 +41,21 @@ public struct RemovalItem: Sendable {
     /// Executable names that must not be running for this item to be removed. Matched against the
     /// first 32 characters of the name, case-insensitively.
     public let skipIfProcessRunning: [String]
+    /// The app that owns this item must not be running for it to be removed.
+    public let skipIfOwnerRunning: Bool
     /// The rule's age condition, re-checked at removal time: a file modified since the preview
     /// (a resumed session appending to it, for example) is left in place. 0 means no condition.
     public let minAgeDays: Int
     public init(path: String, source: String, bytes: UInt64, action: CleanAction,
-                skipIfRunning: [String] = [], skipIfProcessRunning: [String] = [], minAgeDays: Int = 0) {
+                skipIfRunning: [String] = [], skipIfProcessRunning: [String] = [], skipIfOwnerRunning: Bool = false,
+                minAgeDays: Int = 0) {
         self.path = path
         self.source = source
         self.bytes = bytes
         self.action = action
         self.skipIfRunning = skipIfRunning
         self.skipIfProcessRunning = skipIfProcessRunning
+        self.skipIfOwnerRunning = skipIfOwnerRunning
         self.minAgeDays = minAgeDays
     }
 }
@@ -88,33 +92,38 @@ public struct CleanExecutor: Sendable {
     public let alwaysTrash: Bool
 
     let removal: RemovalBackend
-    /// Where the per-item guard reads "is it running?" from. Re-read for every item, never a
-    /// snapshot from the start of the batch.
+    /// Where the per-item guard reads "is it running?" from. The process and bundle identifier
+    /// tables are re-read for every item; the app list behind the owner guard is read once per batch
+    /// (`RunningApplications.runningOwners` costs a workspace scan per call).
     let running: RunningApplications
+    /// The home folder owner detection compares an item's path against.
+    let home: String
 
-    public init(safety: PathSafety, log: OperationLog = .shared, permanent: Bool = false, alwaysTrash: Bool = false) {
+    public init(safety: PathSafety, log: OperationLog = .shared, permanent: Bool = false, alwaysTrash: Bool = false,
+                home: String = MacHelperPaths.home.path) {
         self.init(safety: safety, log: log, permanent: permanent, alwaysTrash: alwaysTrash, removal: .system,
-                  running: .system)
+                  running: .system, home: home)
     }
 
     /// Test-only entry point. `removal`, `log` and `running` have no defaults, so a test that omits
     /// one fails to compile instead of silently using the system Trash, the shared operations log
     /// or this machine's process table.
     static func injected(safety: PathSafety, log: OperationLog, removal: RemovalBackend,
-                         running: RunningApplications,
+                         running: RunningApplications, home: String = MacHelperPaths.home.path,
                          permanent: Bool = false, alwaysTrash: Bool = false) -> CleanExecutor {
         CleanExecutor(safety: safety, log: log, permanent: permanent, alwaysTrash: alwaysTrash, removal: removal,
-                      running: running)
+                      running: running, home: home)
     }
 
     private init(safety: PathSafety, log: OperationLog, permanent: Bool, alwaysTrash: Bool,
-                 removal: RemovalBackend, running: RunningApplications) {
+                 removal: RemovalBackend, running: RunningApplications, home: String) {
         self.safety = safety
         self.log = log
         self.permanent = permanent
         self.alwaysTrash = alwaysTrash
         self.removal = removal
         self.running = running
+        self.home = home
     }
 
     static let trashDirectory = MacHelperPaths.home.appending(path: ".Trash").path
@@ -126,34 +135,44 @@ public struct CleanExecutor: Sendable {
     }
 
     /// Re-checks right before removal, so an agent that started after the scan stops the removal.
-    /// Queried fresh for every guarded item: an agent that started while earlier items of the same
-    /// batch were being removed is caught too. Unguarded items (uninstall leftovers, the Trash…)
-    /// skip the query entirely.
-    private func busyMarker(for item: RemovalItem) -> String? {
+    /// Every guard the item asks for gets its turn: a name that is not running says nothing about the
+    /// next guard. Unguarded items (uninstall leftovers, the Trash…) skip the queries entirely.
+    ///
+    /// `owners` is the app list the caller read for this batch; nil reads it now, for the single-item
+    /// callers that are not running a batch.
+    private func busyMarker(for item: RemovalItem, owners: RunningOwners?) -> String? {
         if !item.skipIfRunning.isEmpty,
            let app = item.skipIfRunning.first(where: running.bundleIDs().contains) { return app }
         if !item.skipIfProcessRunning.isEmpty {
             let runningNames = Set(running.processNames().map { $0.lowercased() })
-            return item.skipIfProcessRunning.first {
+            if let process = item.skipIfProcessRunning.first(where: {
                 runningNames.contains(String($0.prefix(CleanScanner.processNameLength)).lowercased())
-            }
+            }) { return process }
+        }
+        if item.skipIfOwnerRunning,
+           let app = (owners ?? running.runningOwners()).owner(of: PathSafety.normalize(item.path),
+                                                               home: PathSafety.normalize(home)) {
+            return app.displayName
         }
         return nil
     }
 
     public func execute(_ items: [RemovalItem], dryRun: Bool, command: String) -> CleanReport {
-        let outcomes = items.map { executeItem($0, dryRun: dryRun) }
+        // One read per batch: the app list costs a workspace scan, and a batch of guarded items would
+        // pay for it once per item. A batch that asks for no owner guard never pays for it at all.
+        let owners = items.contains { $0.skipIfOwnerRunning } ? running.runningOwners() : nil
+        let outcomes = items.map { executeItem($0, dryRun: dryRun, owners: owners) }
         if !dryRun { log.append(command: command, outcomes: outcomes) }
         return CleanReport(schemaVersion: 1, dryRun: dryRun, items: outcomes)
     }
 
     /// Executes a single item without logging so callers can interleave checks and operations,
     /// then append the outcomes in one batch.
-    func executeItem(_ item: RemovalItem, dryRun: Bool) -> ItemOutcome {
+    func executeItem(_ item: RemovalItem, dryRun: Bool, owners: RunningOwners? = nil) -> ItemOutcome {
         let action = action(for: item)
         // Re-check the agent's guard right before removal: it may have started after the scan
         // or while this batch was already running.
-        if let busy = busyMarker(for: item) {
+        if let busy = busyMarker(for: item, owners: owners) {
             return ItemOutcome(path: item.path, source: item.source, bytes: 0, result: .skipped,
                                        message: "guard: \(busy) is running")
         }
@@ -202,6 +221,7 @@ extension CleanPlan {
             r.candidates.filter(\.selected).map {
                 RemovalItem(path: $0.path, source: r.rule.id, bytes: $0.size, action: r.rule.action,
                             skipIfRunning: r.rule.skipIfRunning, skipIfProcessRunning: r.rule.skipIfProcessRunning,
+                            skipIfOwnerRunning: r.rule.skipIfOwnerRunning,
                             minAgeDays: r.rule.minAgeDays)
             }
         }

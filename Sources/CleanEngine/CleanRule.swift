@@ -43,6 +43,9 @@ public struct CleanRule: Codable, Sendable, Identifiable, Hashable {
     /// without a bundle identifier, e.g. "opencode"). Matched against the first 32 characters of the name,
     /// case-insensitively.
     public var skipIfProcessRunning: [String]
+    /// Skip the paths whose owning app (see `RunningOwners`) is running. For rules that match folders
+    /// of every app and therefore cannot list bundle identifiers in `skipIfRunning`.
+    public var skipIfOwnerRunning: Bool
     public var selectedByDefault: Bool
     public var action: CleanAction
     /// Rule needs Full Disk Access to see its paths (shown as a hint in the UI).
@@ -50,13 +53,14 @@ public struct CleanRule: Codable, Sendable, Identifiable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case id, title, description, category, risk, paths, exclude, minAgeDays, skipIfRunning, skipIfProcessRunning,
-             selectedByDefault, action, needsFullDiskAccess
+             skipIfOwnerRunning, selectedByDefault, action, needsFullDiskAccess
     }
 
     /// For rules built in code (for example the Trash of external drives), not loaded from a file.
     public init(id: String, title: String, description: String, category: String, risk: RiskLevel, paths: [String],
                 exclude: [String] = [], minAgeDays: Int = 0, skipIfRunning: [String] = [], skipIfProcessRunning: [String] = [],
-                selectedByDefault: Bool? = nil, action: CleanAction? = nil, needsFullDiskAccess: Bool = false) {
+                skipIfOwnerRunning: Bool = false, selectedByDefault: Bool? = nil, action: CleanAction? = nil,
+                needsFullDiskAccess: Bool = false) {
         self.id = id
         self.title = title
         self.description = description
@@ -67,6 +71,7 @@ public struct CleanRule: Codable, Sendable, Identifiable, Hashable {
         self.minAgeDays = minAgeDays
         self.skipIfRunning = skipIfRunning
         self.skipIfProcessRunning = skipIfProcessRunning
+        self.skipIfOwnerRunning = skipIfOwnerRunning
         self.selectedByDefault = selectedByDefault ?? (risk == .low)
         self.action = action ?? .default(for: risk)
         self.needsFullDiskAccess = needsFullDiskAccess
@@ -84,6 +89,7 @@ public struct CleanRule: Codable, Sendable, Identifiable, Hashable {
         minAgeDays = try c.decodeIfPresent(Int.self, forKey: .minAgeDays) ?? 0
         skipIfRunning = try c.decodeIfPresent([String].self, forKey: .skipIfRunning) ?? []
         skipIfProcessRunning = try c.decodeIfPresent([String].self, forKey: .skipIfProcessRunning) ?? []
+        skipIfOwnerRunning = try c.decodeIfPresent(Bool.self, forKey: .skipIfOwnerRunning) ?? false
         selectedByDefault = try c.decodeIfPresent(Bool.self, forKey: .selectedByDefault) ?? (risk == .low)
         action = try c.decodeIfPresent(CleanAction.self, forKey: .action) ?? .default(for: risk)
         needsFullDiskAccess = try c.decodeIfPresent(Bool.self, forKey: .needsFullDiskAccess) ?? false
