@@ -548,6 +548,18 @@ import Testing
         #expect(offered == [folder + "/Cache"], "offered \(offered)")
     }
 
+    @Test func spotifyOfflineDownloadsStayWhenOnlyDataAndStorageExist() throws {
+        // Even if Spotify's Cache folder has already been removed and only Data/Storage remain,
+        // the broad user.caches rule must still leave com.spotify.client untouched.
+        let folder = "Library/Caches/com.spotify.client"
+        let t = try home([folder + "/Data/offline.bnk",
+                          folder + "/Storage/offline.bnk"])
+        let candidates = CleanScanner(rules: try allRules(in: t), safety: safety(t)).scan()
+            .results.flatMap(\.candidates)
+        let offered = candidates.map { $0.path.replacingOccurrences(of: t.path + "/", with: "") }
+        #expect(offered.isEmpty, "offered \(offered)")
+    }
+
     // MARK: Translations
 
     @Test func newRulesAreTranslatedInAllSixLanguages() throws {
