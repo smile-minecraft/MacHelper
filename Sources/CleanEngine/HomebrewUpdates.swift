@@ -201,13 +201,24 @@ public enum HomebrewUpdates {
     }
 
     /// The blocking list used by the CLI. `refresh` runs `brew update` first and turns its failure
-    /// into an error; without it Homebrew may auto-update its catalog as before.
+    /// into an error. The list itself always reads the catalog already on disk
+    /// (`HOMEBREW_NO_AUTO_UPDATE=1`). Asking Homebrew to refresh on its own made a plain
+    /// `updates` wait tens of seconds whenever the catalog was older than a day; `--refresh`
+    /// is the explicit request for that network work.
     public static func outdated(greedy: Bool, refresh: Bool = false,
                                 excludingAppBundleNames: Set<String> = [],
                                 excludingTokens: Set<String> = []) -> Result<[OutdatedCask], Failure> {
         outdated(greedy: greedy, refresh: refresh, excludingAppBundleNames: excludingAppBundleNames,
                  excludingTokens: excludingTokens,
                  dependency: brew.map(BrewDependency.installed) ?? .missing)
+    }
+
+    /// The line the text list prints under its rows. The list reads the catalog Homebrew already
+    /// has on disk, so without `--refresh` it can be older than the newest cask definitions. JSON
+    /// output keeps a fixed shape and gets no line.
+    public static func catalogHint(refresh: Bool, json: Bool) -> String? {
+        guard !refresh, !json else { return nil }
+        return "The catalog on disk may be old; add --refresh to fetch the newest one."
     }
 
     /// The same decision with the Homebrew dependency named explicitly. `.missing` is rejected
@@ -222,7 +233,7 @@ public enum HomebrewUpdates {
             let update = refreshIndex(brew: brew, runner: runner)
             if !update.ok { return .failure(.failed(update.message ?? "")) }
         }
-        return check(greedy: greedy, autoUpdate: !refresh,
+        return check(greedy: greedy, autoUpdate: false,
                      excludingAppBundleNames: excludingAppBundleNames, excludingTokens: excludingTokens,
                      brew: brew, repository: nil, runner: runner).map(\.casks)
     }
@@ -259,10 +270,46 @@ public enum HomebrewUpdates {
         }
         if brew.hasPrefix("/opt/homebrew/") { return URL(filePath: "/opt/homebrew") }
         if brew.hasPrefix("/usr/local/") { return URL(filePath: "/usr/local/Homebrew") }
+        // A custom prefix answers `--repository` with another process. The path does not change
+        // during a run, so the second check (the report, then a list) does not pay for it again.
+        // Only a real executable is cached: tests point at a path that is not on disk, and a
+        // process-wide cache of that shared fake path would leak one test's directory into the next.
+        if FileManager.default.isExecutableFile(atPath: brew), let cached = cachedRepository(for: brew) {
+            return cached
+        }
         let result = runner.run(brew, ["--repository"], 10, false)
         guard result.status == 0 else { return nil }
         let path = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        return path.isEmpty ? nil : URL(filePath: path)
+        guard !path.isEmpty else { return nil }
+        let url = URL(filePath: path)
+        if FileManager.default.isExecutableFile(atPath: brew) { storeRepository(url, for: brew) }
+        return url
+    }
+
+    private final class RepositoryCache: @unchecked Sendable {
+        static let shared = RepositoryCache()
+        private let lock = NSLock()
+        private var values: [String: URL] = [:]
+
+        func get(_ brew: String) -> URL? {
+            lock.lock()
+            defer { lock.unlock() }
+            return values[brew]
+        }
+
+        func set(_ url: URL, for brew: String) {
+            lock.lock()
+            values[brew] = url
+            lock.unlock()
+        }
+    }
+
+    private static func cachedRepository(for brew: String) -> URL? {
+        RepositoryCache.shared.get(brew)
+    }
+
+    private static func storeRepository(_ url: URL, for brew: String) {
+        RepositoryCache.shared.set(url, for: brew)
     }
 
     /// Homebrew's auto-update freshness marker for `brew outdated`: the brew repository's

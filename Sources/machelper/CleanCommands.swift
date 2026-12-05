@@ -321,7 +321,7 @@ struct Updates: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "List outdated Homebrew apps (casks).")
         @OptionGroup var output: OutputOptions
         @Flag(name: .long, help: "Also list apps that update themselves.") var greedy = false
-        @Flag(name: .long, help: "Run `brew update` first.") var refresh = false
+        @Flag(name: .long, help: "Run `brew update` first. Without this, the list reads the catalog already on disk and does not contact the network.") var refresh = false
 
         func run() throws {
             // This CLI is installed by the same cask as the app; symlinked or not it never lists an
@@ -347,6 +347,10 @@ struct Updates: ParsableCommand {
                     Output.line("\(Output.pad(c.token, 28)) \(Output.pad(c.installedVersion, 14)) → \(Output.pad(c.currentVersion, 14))\(notes.isEmpty ? "" : " (" + notes.joined(separator: ", ") + ")")")
                 }
                 if casks.isEmpty { Output.line("All Homebrew apps are up to date.") }
+                // The list read the catalog already on disk, so name how to get a fresher one.
+                if let hint = HomebrewUpdates.catalogHint(refresh: refresh, json: output.json) {
+                    Output.line(hint)
+                }
             }
         }
     }

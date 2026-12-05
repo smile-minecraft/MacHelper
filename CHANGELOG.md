@@ -26,6 +26,12 @@ Each release's notes on GitHub come from its section here (`scripts/release.sh`)
   16-bit premultiplied bitmap, which read as a black smear once GitHub composited it.
 - Added the Cable page to the interface tour in all six READMEs.
 
+### Command Line
+- `machelper updates` no longer refreshes Homebrew's catalog on its own. A plain run lists the
+  outdated casks from the catalog already on disk in about a second instead of sometimes waiting
+  tens of seconds for a background update; pass `--refresh` when you want it to run `brew update`
+  first. `machelper report` also stops waiting on an update it used to interrupt after two seconds.
+
 ## [0.8.2]
 
 MacHelper unifies the **Disk** activity and capacity charts, turns live **Power** history into a

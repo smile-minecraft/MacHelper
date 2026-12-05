@@ -117,15 +117,28 @@ struct Status: ParsableCommand {
         let cpu = CPUSampler(), net = NetworkSampler(), disk = DiskSampler()
         let power = PowerSampler(smc: smc)
         let hid = HIDTemperatureSensors()
-        // Walking the SMC key table is slow, so it happens once, outside the sampling loop.
-        let temperatureKeys = smc.map { SMCTemperatures.discoverKeys($0) } ?? []
+        // FanDriver's init reads the SMC. Key discovery is slower and starts only after this,
+        // during the rate gap, so the two never use the SMC at the same time.
         let fans = smc.map { FanDriver(smc: $0) }
-        // Rates need two samples.
+        // Rates need two samples. Walking the SMC key table is slow and does not use the
+        // samplers, so it runs during the gap the rates already have to wait for.
         _ = cpu.sample(); _ = net.sample(); _ = disk.sample(); _ = power?.sample()
+        let keyBox = SMCKeyBox()
+        let discovery = DispatchGroup()
+        discovery.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            keyBox.store(smc.map { SMCTemperatures.discoverKeys($0) } ?? [])
+            discovery.leave()
+        }
 
         let samples = max(watch, 1)
+        var temperatureKeys: [FourCC] = []
         for i in 0..<samples {
             Thread.sleep(forTimeInterval: max(interval, 0.2))
+            if i == 0 {
+                discovery.wait()
+                temperatureKeys = keyBox.load()
+            }
             // HID when it has sensors; on Intel Macs the SMC keys are the only source.
             let temps = TemperatureSources.readings(hid: hid, smc: smc, smcKeys: temperatureKeys) ?? []
             let snap = Snapshot(time: Date(), chip: ChipFamily.current.description, cpu: cpu.sample(),
@@ -167,6 +180,14 @@ struct Status: ParsableCommand {
         if let p = s.power { Output.line("Power    system \(w(p.systemWatts))  GPU \(w(p.gpuWatts))  CPU \(w(p.cpuWatts))") }
         if let b = s.battery { Output.line("Battery  \(pct(b.charge))  \(String(format: "%+.1f W", b.watts))  cycles \(b.cycleCount)") }
     }
+}
+
+/// Holds SMC keys discovered on a background thread during the status command's rate gap.
+private final class SMCKeyBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var keys: [FourCC] = []
+    func store(_ value: [FourCC]) { lock.lock(); keys = value; lock.unlock() }
+    func load() -> [FourCC] { lock.lock(); defer { lock.unlock() }; return keys }
 }
 
 struct DockerCommand: ParsableCommand {

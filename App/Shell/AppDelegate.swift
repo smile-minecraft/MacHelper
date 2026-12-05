@@ -32,21 +32,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let updater: UpdaterController?
 
     override init() {
-        self.updater = CommandLine.arguments.contains("--measure-pages") || DemoData.snapshot ? nil : UpdaterController.shared
+        self.updater = Self.isNonSessionLaunch(CommandLine.arguments) ? nil : UpdaterController.shared
         super.init()
+    }
+
+    /// Launch arguments that belong to a diagnostic or one-shot run instead of a session. Such a
+    /// run must not start Sparkle (an update check or an install would outlive its work) and must
+    /// not install the Finder menu channel (nothing in it would ever consume the held click).
+    /// These are the flags this target already treats as automated: the snapshot and export aids,
+    /// the measurement and tweak-only modes, the diagnostics that print and quit, and the Helper
+    /// self-test.
+    nonisolated static func isNonSessionLaunch(_ args: [String]) -> Bool {
+        let flags: Set<String> = [
+            "--measure-pages", "--launch-timing", "--tweaks-only",
+            "--dump-window-menu", "--dump-mission-control",
+            "--selftest", "--accessibility-probe",
+        ]
+        return args.contains { argument in
+            argument.hasPrefix("--snapshot") || argument.hasPrefix("--export-")
+                || flags.contains(argument)
+        }
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // The demo screenshot run stays out of the Dock and keeps its pages "visible" itself.
         if DemoData.snapshot {
             NSApp.setActivationPolicy(.accessory)
-            return
+        } else {
+            observeWindowVisibility()
+            AppModel.prepareDockPreference()
         }
-        observeWindowVisibility()
-        AppModel.prepareDockPreference()
         // A Finder menu click that launches MacHelper arrives as a URL before launch finishes; the
-        // channel holds it until the tweak engine starts.
-        FinderMenuChannel.shared.install()
+        // channel holds it until the tweak engine starts. A diagnostic or one-shot run never starts
+        // that engine, so it would hold the click for the life of the process.
+        if !Self.isNonSessionLaunch(CommandLine.arguments) {
+            FinderMenuChannel.shared.install()
+        }
     }
 
     /// Re-evaluates the Dock mode whenever an ordinary window opens, closes, or leaves the Dock.
@@ -128,6 +149,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             runPageMeasurements(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
             return
         }
+        // Same safety as `--measure-pages`: time the first window, then quit. No status item,
+        // Sparkle, Helper, fans or tweaks, and no language override.
+        if let i = CommandLine.arguments.firstIndex(of: "--launch-timing"), i + 1 < CommandLine.arguments.count {
+            runLaunchTiming(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+            return
+        }
         #if DEBUG
         // Debug aid: `--snapshot-demo DIR` renders the README screenshots from synthetic data
         // (see DemoSnapshotRenderer). It returns before the status item, Sparkle, the Helper
@@ -159,6 +186,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             TweakEngine.shared.start()
             return
         }
+        // One-shot export modes quit when they finish; they skip the session services below.
+        if runOneShotLaunchMode(CommandLine.arguments) { return }
         // Telemetry runs only in a normal user session. Snapshot, measurement and self-test
         // invocations are diagnostic tools and must never queue or transmit an event.
         if !TelemetryRuntime.isNonProduction() {
@@ -211,29 +240,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if !args.contains(where: { $0.hasPrefix("--snapshot") || $0 == "--export-icon-template" }) {
             Task.detached(priority: .utility) { AgentSkillSetup.refreshInstalled() }
         }
-        if let dir = ThemeStore.shared.exportTemplateOnLaunch {
-            do { try ThemeStore.shared.exportIconTemplate(to: dir) } catch { print("export failed: \(error)") }
-            NSApp.terminate(nil)
-            return
-        }
-        if let i = args.firstIndex(of: "--export-mascot-gif"), i + 1 < args.count {
-            exportMascotGIF(to: URL(fileURLWithPath: args[i + 1]))
-            NSApp.terminate(nil)
-            return
-        }
-        if let i = args.firstIndex(of: "--export-mascot-icon"), i + 1 < args.count {
-            exportMascotIcon(to: URL(fileURLWithPath: args[i + 1]))
-            NSApp.terminate(nil)
-            return
-        }
-        if let i = args.firstIndex(of: "--snapshot-mascot"), i + 1 < args.count {
-            renderMascotSheet(to: URL(fileURLWithPath: args[i + 1]))
-            return
-        }
-        if let i = args.firstIndex(of: "--snapshot-disk"), i + 2 < args.count {
-            renderDiskSnapshots(scan: args[i + 1], to: URL(fileURLWithPath: args[i + 2]))
-            return
-        }
         // Debug aid for measuring CPU per page: `--snapshot-section overview` opens that page and stays there.
         if let i = args.firstIndex(of: "--snapshot-section"), i + 1 < args.count, let section = AppSection(rawValue: args[i + 1]) {
             Task { @MainActor in
@@ -276,6 +282,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             renderSnapshots(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+        }
+    }
+
+    /// Export modes that finish and quit on their own. They run before session services, which
+    /// they used to start (status item, fans, Helper) only to quit right after. The snapshot modes
+    /// below still run after the services: `--snapshot-section` measures and the others screenshot
+    /// a real session, so they must keep its exact behaviour.
+    private func runOneShotLaunchMode(_ args: [String]) -> Bool {
+        if let dir = ThemeStore.shared.exportTemplateOnLaunch {
+            do { try ThemeStore.shared.exportIconTemplate(to: dir) } catch { print("export failed: \(error)") }
+            NSApp.terminate(nil)
+            return true
+        }
+        if let i = args.firstIndex(of: "--export-mascot-gif"), i + 1 < args.count {
+            exportMascotGIF(to: URL(fileURLWithPath: args[i + 1]))
+            NSApp.terminate(nil)
+            return true
+        }
+        if let i = args.firstIndex(of: "--export-mascot-icon"), i + 1 < args.count {
+            exportMascotIcon(to: URL(fileURLWithPath: args[i + 1]))
+            NSApp.terminate(nil)
+            return true
+        }
+        if let i = args.firstIndex(of: "--snapshot-mascot"), i + 1 < args.count {
+            renderMascotSheet(to: URL(fileURLWithPath: args[i + 1]))
+            return true
+        }
+        if let i = args.firstIndex(of: "--snapshot-disk"), i + 2 < args.count {
+            renderDiskSnapshots(scan: args[i + 1], to: URL(fileURLWithPath: args[i + 2]))
+            return true
+        }
+        return false
+    }
+
+    /// `MacHelper --launch-timing FILE` writes how long the main window took to appear, then quits.
+    /// It does not start Sparkle, the Helper, fans, tweaks or the status item, and it does not
+    /// pass a language preference.
+    private func runLaunchTiming(to url: URL) {
+        let launchedAt = processLaunchStart
+        Task { @MainActor in
+            let appeared = await self.waitUntil(timeout: 20) { self.mainWindow != nil }
+            let ms = self.roundMs(CFAbsoluteTimeGetCurrent() - launchedAt)
+            self.writeMeasurements([
+                "mode": "launch-timing",
+                "windowAppeared": appeared,
+                "launchToWindowMs": appeared ? ms : -1,
+                "servicesStarted": false,
+            ], to: url)
         }
     }
 
