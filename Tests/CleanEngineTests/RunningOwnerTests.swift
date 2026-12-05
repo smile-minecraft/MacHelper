@@ -61,6 +61,25 @@ import Testing
         #expect(owners.owner(of: home + "/Library/Caches/", home: home) == nil)
     }
 
+    /// A bundle identifier's last segment is a folder name only when it names a product. A generic
+    /// word would hand an app every folder of that name on the machine.
+    @Test func genericBundleIdentifierTailsAreNotNameKeys() {
+        let owners = RunningOwners([
+            RunningOwner(bundleID: "com.example.desktop"),
+            RunningOwner(bundleID: "com.example.ab"),
+            RunningOwner(bundleID: "com.example.Helper"),
+        ])
+        let home = "/Users/someone"
+        for folder in ["desktop", "ab", "helper"] {
+            #expect(owners.owner(of: home + "/Library/Caches/\(folder)/x", home: home) == nil,
+                    "\(folder) is a generic word, not a product name")
+        }
+        // The full identifier still matches, and a tail that names a product still matches.
+        #expect(owners.owner(of: home + "/Library/Containers/com.example.desktop/x", home: home)?.bundleID == "com.example.desktop")
+        let slackapp = RunningOwners([RunningOwner(bundleID: "com.tinyspeck.slackmacgap")])
+        #expect(slackapp.owner(of: home + "/Library/Caches/slackmacgap/x", home: home)?.bundleID == "com.tinyspeck.slackmacgap")
+    }
+
     // MARK: Scanning
 
     @Test func shippedWildcardRulesAskForTheOwnerGuard() throws {
@@ -266,12 +285,16 @@ import Testing
     /// implementation: a folder belongs to an app when its lowercased name equals one of the app's
     /// names, its bundle identifier, or that identifier's last segment.
     private func ownerKeys(_ apps: [RunningOwner]) -> Set<String> {
+        // Words that describe an app rather than name it, plus anything too short to be a product.
+        let generic: Set<String> = ["app", "mac", "macos", "desktop", "client", "browser", "helper",
+                                    "agent", "service", "daemon", "launcher", "updater", "main", "core", "ui"]
         var keys = Set<String>()
         for app in apps {
             for name in app.names where !name.isEmpty { keys.insert(name.lowercased()) }
             if let id = app.bundleID?.lowercased(), !id.isEmpty {
                 keys.insert(id)
-                if let tail = id.split(separator: ".").last.map(String.init) { keys.insert(tail) }
+                if let tail = id.split(separator: ".").last.map(String.init), tail.count > 2,
+                   !generic.contains(tail) { keys.insert(tail) }
             }
         }
         return keys

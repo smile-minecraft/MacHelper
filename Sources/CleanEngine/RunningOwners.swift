@@ -47,10 +47,25 @@ public struct RunningOwners: Sendable {
             if let id = app.bundleID?.lowercased(), !id.isEmpty {
                 ids.insert(id)
                 names.insert(id)
-                if let tail = id.split(separator: ".").last.map(String.init), !tail.isEmpty { names.insert(tail) }
+                if let tail = id.split(separator: ".").last.map(String.init), Self.isDistinctiveTail(tail) {
+                    names.insert(tail)
+                }
             }
             return Entry(app: app, nameKeys: names, bundleIDKeys: ids)
         }
+    }
+
+    /// Words that say what an app is rather than which app it is. The last bundle identifier segment
+    /// is a folder name only when it names a product: `com.tinyspeck.slackmacgap` files under
+    /// `slackmacgap`, but `com.example.desktop` must not claim every folder called `desktop`, and a
+    /// two-letter tail is too short to tell any two apps apart.
+    private static let genericTails: Set<String> = [
+        "app", "mac", "macos", "desktop", "client", "browser", "helper", "agent", "service",
+        "daemon", "launcher", "updater", "main", "core", "ui",
+    ]
+
+    static func isDistinctiveTail(_ tail: String) -> Bool {
+        tail.count > 2 && !genericTails.contains(tail.lowercased())
     }
 
     /// Which app owns `path`, or nil when no running app does. `path` and `home` must be in the same
