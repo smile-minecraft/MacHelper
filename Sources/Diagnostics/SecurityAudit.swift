@@ -150,10 +150,11 @@ public enum SecurityAudit {
     /// start, prints nothing, or runs past `timeout`. Output collected before a timeout is never
     /// returned as a reading: the parsers cannot tell a half answer from a whole one.
     ///
-    /// The timeout is enforced without touching the `Process` from the timing queue. Asking a
-    /// process another thread is reaping whether it still runs is a race, and the watchdog only
-    /// needs the pid it took at launch. The output is read on its own thread, so a tool that never
-    /// closes its pipe cannot hold this call (and the audit behind it) past the timeout.
+    /// The deadline is enforced here, on the calling thread, and not by the watchdog: a timer or a
+    /// signal that arrives late (a crowded machine, a tool in an uninterruptible call) must not
+    /// make the check wait for the tool's whole lifetime. The watchdog only needs the pid it took
+    /// at launch; it is never allowed to ask the `Process` another thread is reaping whether it
+    /// still runs.
     static func tool(_ path: String, _ args: [String], timeout: TimeInterval = 10) -> String? {
         guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
         let process = Process()
@@ -167,23 +168,13 @@ public enum SecurityAudit {
         // Take the pid before anything can reap the process: a number that has been reaped can be
         // handed to another process, and a late signal would land on that one instead.
         let run = ToolRun(pid: process.processIdentifier)
-        let reading = DispatchGroup()
-        reading.enter()
-        let reader = Thread {
-            run.store(read(pipe.fileHandleForReading, until: run))
-            reading.leave()
-        }
-        reader.name = "security-tool"
-        reader.start()
-        // A reaper of its own: the tool's end is what tells the reader it will never get more, and
-        // that must be known without waiting for the read to return.
-        let reaping = DispatchGroup()
-        reaping.enter()
+        // A reaper of its own: the tool's own end is what tells the read that it will never get
+        // more, and that has to be known without waiting for an end-of-file the tool may never
+        // produce (a helper of its own can hold the write end).
         let reaper = Thread {
             process.waitUntilExit()
             // Setting the flag cancels the watchdog and the SIGKILL follow-up.
             run.markExited()
-            reaping.leave()
         }
         reaper.name = "security-tool exit"
         reaper.start()
@@ -197,20 +188,31 @@ public enum SecurityAudit {
         }
         run.store(watchdog: watchdog)
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog)
-        reaping.wait()
-        // The reader leaves its poll loop within one 100 ms slice of the tool's end.
-        guard reading.wait(timeout: .now() + 1) == .success else { return nil }
-        return run.result()
+        // One slice of grace past the timeout, so a tool that answers right at its deadline is
+        // still read when the machine is not crowded.
+        let data = read(pipe.fileHandleForReading, until: run, deadline: .now() + timeout + 0.5)
+        if !run.hasExited {
+            // Still running: the watchdog was late or its signal never reached the tool. An
+            // unreaped process keeps its number, so this pid is still ours to kill. Without this
+            // the reading would end the way it started: waiting for the tool, not for the clock.
+            kill(run.pid, SIGKILL)
+        }
+        return run.result(data)
     }
 
     /// Reads a tool's output without ever waiting for an end-of-file that may never come: 100 ms
-    /// poll slices, and a stop as soon as the tool has exited. A helper the tool started can hold
-    /// the pipe's write end for its own lifetime, and waiting for that made a check pay for the
-    /// helper instead of the tool.
-    private static func read(_ handle: FileHandle, until run: ToolRun) -> Data {
+    /// poll slices, a stop as soon as the tool has exited, and a stop at `deadline` whatever the
+    /// tool is doing. A helper the tool started can hold the pipe's write end for its own
+    /// lifetime, and waiting for that made a check pay for the helper instead of the tool.
+    private static func read(_ handle: FileHandle, until run: ToolRun, deadline: DispatchTime) -> Data {
         let fd = handle.fileDescriptor
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        func pastDeadline() -> Bool {
+            guard DispatchTime.now() >= deadline else { return false }
+            run.markTimedOut()
+            return true
+        }
         while true {
             var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
             let ready = poll(&descriptor, 1, 100)
@@ -220,13 +222,16 @@ public enum SecurityAudit {
             }
             if ready == 0 {
                 // Nothing arrived for 100 ms. Everything a finished tool printed has already been
-                // read, so there is nothing left to wait for.
+                // read, so there is nothing left to wait for. A tool that is still running is out
+                // of time at its deadline and is not read any further.
                 if run.hasExited { break }
+                if pastDeadline() { break }
                 continue
             }
             let count = buffer.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
             if count > 0 {
                 data.append(contentsOf: buffer[0..<count])
+                if pastDeadline() { break }
                 continue
             }
             if count == 0 { break }                                       // every writer is gone
@@ -255,7 +260,6 @@ public enum SecurityAudit {
         private let lock = NSLock()
         private var exited = false
         private var timedOut = false
-        private var output = Data()
         private var watchdog: DispatchWorkItem?
         private var killer: DispatchWorkItem?
 
@@ -267,14 +271,21 @@ public enum SecurityAudit {
             return exited
         }
 
-        /// Starts the timeout, or answers false when the tool already ended and its pid is no
-        /// longer ours to signal.
+        /// Marks the run as over its deadline and answers whether its pid is still the watchdog's
+        /// to stop: false once the tool has ended, so no signal follows the exit.
         func beginTimeout() -> Bool {
             lock.lock()
             defer { lock.unlock() }
             guard !exited else { return false }
             timedOut = true
             return true
+        }
+
+        /// The deadline passed while reading: the answer is nil from here on.
+        func markTimedOut() {
+            lock.lock()
+            timedOut = true
+            lock.unlock()
         }
 
         /// Ends the run's bookkeeping and cancels the watchdog and the SIGKILL follow-up, so no
@@ -305,18 +316,12 @@ public enum SecurityAudit {
             if abandoned { item.cancel() }
         }
 
-        func store(_ data: Data) {
-            lock.lock()
-            output = data
-            lock.unlock()
-        }
-
-        /// What the tool printed, or nil when it printed nothing or ran past its timeout.
-        func result() -> String? {
+        /// What the tool printed, or nil when it printed nothing or ran past its deadline.
+        func result(_ data: Data) -> String? {
             lock.lock()
             defer { lock.unlock() }
-            guard !timedOut, !output.isEmpty else { return nil }
-            return String(decoding: output, as: UTF8.self)
+            guard !timedOut, !data.isEmpty else { return nil }
+            return String(decoding: data, as: UTF8.self)
         }
     }
 }
