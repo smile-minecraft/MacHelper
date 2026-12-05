@@ -182,7 +182,8 @@
         "~/Library/Caches/FamilyCircle",
         "~/Library/Caches/GeoServices",
         "~/Library/Caches/MacHelper*",
-        "~/Library/Caches/com.machelper.*"
+        "~/Library/Caches/com.machelper.*",
+        "~/Library/Caches/com.spotify.client"
       ],
       "skipIfOwnerRunning": true
     },
