@@ -16,14 +16,37 @@ import Testing
     static let openCodeRules = ["ai.opencode-log", "ai.opencode-tool-output"]
     static let openCodeDesktopBundleIDs = ["ai.opencode.desktop", "ai.opencode.desktop.beta", "ai.opencode.desktop.dev"]
 
-    private func sample(_ pattern: String) -> String {
-        expandTilde(pattern).replacingOccurrences(of: "*", with: "x")
+    /// A rule path with `~` pointing at the synthetic home instead of the real one.
+    private func inHome(_ pattern: String, home: TempDir) -> String {
+        pattern.replacingOccurrences(of: "~", with: home.path)
+    }
+
+    /// A concrete path the rule would name, from the synthetic home and with the glob wildcards
+    /// replaced, so the policy sees a file and not a pattern.
+    private func sample(_ pattern: String, in home: TempDir) -> String {
+        inHome(pattern, home: home).replacingOccurrences(of: "*", with: "x")
+    }
+
+    /// `PathSafety.forCleaning()` re-anchored at the synthetic home. The rules under test are all
+    /// written from `~`, so the policy has to be evaluated from the folder they are relocated to;
+    /// deriving every protection from the production policy keeps the check identical except for
+    /// the home it starts from. A protected root that contains the temporary tree (`/private`,
+    /// `/var`) is dropped: it says where this machine keeps its temporary folders, nothing about
+    /// the rules.
+    private func cleaningSafety(home: TempDir) -> PathSafety {
+        let real = PathSafety.forCleaning(whitelist: [])
+        let realHome = MacHelperPaths.home.path
+        let protected = real.protectedPaths
+            .map { $0.hasPrefix(realHome + "/") ? home.path + $0.dropFirst(realHome.count) : $0 }
+            .filter { $0 != home.path && !home.path.hasPrefix($0 + "/") }
+        return PathSafety(protectedPaths: protected, whitelist: [], allowedRoots: [home.path],
+                          minimumDepth: real.minimumDepth)
     }
 
     /// The real rules, pointed at a synthetic home folder so no real agent data is ever read.
     private func syntheticRule(_ id: String, home: TempDir) throws -> CleanRule {
         var rule = try #require(try RuleSet.load(includeUserRules: false).first { $0.id == id }, "\(id) missing")
-        rule.paths = rule.paths.map { $0.replacingOccurrences(of: "~", with: home.path) }
+        rule.paths = rule.paths.map { inHome($0, home: home) }
         rule.skipIfRunning = []
         rule.skipIfProcessRunning = []
         return rule
@@ -34,15 +57,20 @@ import Testing
     }
 
     @Test func tempRulesAreLowRiskAndGuarded() throws {
+        let t = try TempDir()
         let rules = try RuleSet.load(includeUserRules: false)
-        let safety = PathSafety.forCleaning(whitelist: [])
+        let safety = cleaningSafety(home: t)
         for (id, cli) in Self.tempRules {
             let r = try #require(rules.first { $0.id == id }, "\(id) missing")
             #expect(r.category == "ai", "\(id)")
             #expect(r.risk == .low && r.action == .delete && r.selectedByDefault, "\(id)")
             #expect(r.skipIfProcessRunning == [cli], "\(id) must pause while \(cli) runs")
             #expect(r.minAgeDays > 0, "\(id): temp files must be stale before they are touched")
-            for p in r.paths { #expect(safety.check(sample(p)) == .allowed, "\(id): \(p)") }
+            for p in r.paths {
+                let relocated = sample(p, in: t)
+                #expect(relocated.hasPrefix(t.path + "/"), "\(id): \(p) must stay in the home folder")
+                #expect(safety.check(relocated) == .allowed, "\(id): \(p)")
+            }
         }
     }
 
@@ -56,15 +84,18 @@ import Testing
     }
 
     @Test func historyRulesAskFirstAndGoToTheTrash() throws {
+        let t = try TempDir()
         let rules = try RuleSet.load(includeUserRules: false)
-        let safety = PathSafety.forCleaning(whitelist: [])
+        let safety = cleaningSafety(home: t)
         for (id, cli) in Self.historyRules {
             let r = try #require(rules.first { $0.id == id }, "\(id) missing")
             #expect(r.risk != .low && r.action == .trash && !r.selectedByDefault, "\(id)")
             #expect(r.skipIfProcessRunning == [cli], "\(id) must pause while \(cli) runs")
             #expect(r.minAgeDays >= 30, "\(id): only finished sessions are offered")
             for p in r.paths {
-                #expect(safety.check(sample(p)) == .allowed, "\(id): \(p)")
+                let relocated = sample(p, in: t)
+                #expect(relocated.hasPrefix(t.path + "/"), "\(id): \(p) must stay in the home folder")
+                #expect(safety.check(relocated) == .allowed, "\(id): \(p)")
                 #expect(!p.contains("/bin/") && !p.contains("config") && !p.contains("auth"),
                         "\(id): \(p) must not match the agent's own program, config or credentials")
             }
