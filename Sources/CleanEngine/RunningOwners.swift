@@ -75,13 +75,16 @@ public struct RunningOwners: Sendable {
     /// same owner (`~/Library/Application Support/Slack/Code Cache/x.bin` is Slack's), and the folder
     /// itself is owned too (`~/Library/Caches/com.foo.App` is foo's).
     public func owner(of path: String, home: String) -> RunningOwner? {
-        let base = home.hasSuffix("/") ? home : home + "/"
+        // macOS volume names are case-insensitive by default, so a path may reach here in any case:
+        // compare the area prefix without regard to case, like the folder name below it.
+        let candidate = path.lowercased()
+        let base = (home.hasSuffix("/") ? home : home + "/").lowercased()
         for area in Self.areas {
-            let prefix = base + area.suffix
-            guard path.hasPrefix(prefix) else { continue }
-            guard let folder = path.dropFirst(prefix.count).split(separator: "/").first.map(String.init),
+            let prefix = base + area.suffix.lowercased()
+            guard candidate.hasPrefix(prefix) else { continue }
+            guard let folder = candidate.dropFirst(prefix.count).split(separator: "/").first.map(String.init),
                   !folder.isEmpty else { continue }
-            let key = folder.lowercased()
+            let key = folder
             let entry = area.byBundleID
                 ? entries.first { $0.bundleIDKeys.contains(key) }
                 : entries.first { $0.nameKeys.contains(key) }

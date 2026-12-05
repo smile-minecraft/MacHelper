@@ -254,6 +254,33 @@ import Testing
         #expect(unused.reads == 0)
     }
 
+    // MARK: Compatibility
+
+    /// A stored plan written before the owner guard existed has no `ownerSkips` field.
+    @Test func oldPlanWithoutOwnerSkipsDecodes() throws {
+        let t = try TempDir()
+        try t.file("Library/Caches/Slack/x.bin", bytes: 512, ageDays: staleDays)
+        let plan = CleanScanner(rules: [try rule(paths: [t.path + "/Library/Caches/*"])], safety: safety(t),
+                                running: owners([slack]), home: t.path).scan()
+        var object = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(plan)) as? [String: Any])
+        var results = try #require(object["results"] as? [[String: Any]])
+        #expect(results.first?["ownerSkips"] != nil, "the current encoder writes the field")
+        results[0]["ownerSkips"] = nil
+        object["results"] = results
+
+        let decoded = try JSONDecoder().decode(CleanPlan.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(decoded.results.first?.ownerSkips.isEmpty == true)
+        #expect(decoded.results.first?.rule.id == "test.owner")
+    }
+
+    /// The home folder reaches the guard in whatever case the caller's path happened to use.
+    @Test func homePrefixComparisonIgnoresCase() {
+        let owners = RunningOwners([slack])
+        #expect(owners.owner(of: "/Users/Someone/Library/Caches/Slack/x", home: "/Users/someone")?.displayName == "Slack")
+        #expect(owners.owner(of: "/users/someone/library/caches/slack/x", home: "/Users/Someone")?.displayName == "Slack")
+        #expect(owners.owner(of: "/users/someone/library/caches/other/x", home: "/Users/Someone") == nil)
+    }
+
     // MARK: Property
 
     @Test func skippedPathsAreExactlyTheRunningOwners() throws {

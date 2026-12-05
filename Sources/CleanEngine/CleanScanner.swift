@@ -36,6 +36,17 @@ public struct RuleResult: Codable, Sendable, Identifiable {
         self.ownerSkips = ownerSkips
     }
 
+    /// Plans written before the owner guard existed have no `ownerSkips`: they decode to an empty
+    /// list instead of failing, so a stored plan stays readable across the upgrade.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        rule = try container.decode(CleanRule.self, forKey: .rule)
+        candidates = try container.decode([CleanCandidate].self, forKey: .candidates)
+        skippedReason = try container.decodeIfPresent(String.self, forKey: .skippedReason)
+        refused = try container.decode([String].self, forKey: .refused)
+        ownerSkips = try container.decodeIfPresent([OwnerSkip].self, forKey: .ownerSkips) ?? []
+    }
+
     public var totalSize: UInt64 { candidates.reduce(0) { $0 + $1.size } }
     public var selectedSize: UInt64 { candidates.filter(\.selected).reduce(0) { $0 + $1.size } }
 }
