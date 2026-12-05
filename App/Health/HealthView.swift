@@ -19,26 +19,33 @@ struct HealthView: View {
                 if let score = model.score(store: app.store) {
                     HealthScoreCard(score: score)
                 }
-                if let report = model.report {
-                    findings(report)
-                    summary(report)
-                    DiskTrendCard(points: model.diskPoints, free: report.system.diskFreeBytes)
-                    SecuritySection(model: model)
-                    processes(report)
-                } else if model.loading {
-                    VStack(spacing: 12) {
-                        ScanningArt(art: "px.empty.scan")
-                        Text("Checking…").font(.mhCallout).foregroundStyle(Palette.textMuted)
-                        ProgressView().controlSize(.small)
+                // The group is always on screen, so it is the one that owns the transaction that
+                // plays the replace of one page state with the next.
+                Group {
+                    if let report = model.report {
+                        reportSections(report)
+                    } else if model.loading {
+                        VStack(spacing: 12) {
+                            ScanningArt(art: "px.empty.scan")
+                            Text("Checking…").font(.mhCallout).foregroundStyle(Palette.textMuted)
+                            ProgressView().controlSize(.small)
+                        }
+                        .frame(maxWidth: .infinity).padding(.top, 60)
                     }
-                    .frame(maxWidth: .infinity).padding(.top, 60)
                 }
+                .transition(Motion.pageIn)
             }
             .padding(.horizontal, 28).padding(.vertical, 22)
             .frame(maxWidth: 1100).frame(maxWidth: .infinity)
-            // The report replaces the "Checking…" art with a fade; the updating hint fades too.
-            .animatesStates(model.report == nil)
-            .animation(Motion.hover, value: model.updating)
+            // The report replaces the "Checking…" art as one state giving way to the next, so the
+            // old state leaves at once and the new one fades in: a cross-fade of two heavy trees
+            // (charts, cards, lists) re-renders both every frame.
+            //
+            // The "Updating…" hint is not animated here: a page-wide implicit animation made every
+            // animatable property of the report — the disk chart included — animate whenever a
+            // check started or ended, which read as the chart flickering. The hint animates itself.
+            // `animatesStateChanges`, so Reduce Motion still cross-fades the two states.
+            .animatesStateChanges(model.report == nil)
         }
         .task(id: model.window) { await reload() }
         .task { await model.loadSecurity() }
@@ -52,6 +59,16 @@ struct HealthView: View {
     }
 
     private func reload(force: Bool = false) async { await model.load(history: app.store.persistentHistory, forceRefresh: force) }
+
+    /// The report's cards, in the order the page reads them. One container, so the whole report
+    /// arrives and leaves as one state instead of five sections each needing its own transition.
+    @ViewBuilder private func reportSections(_ report: HealthReport) -> some View {
+        findings(report)
+        summary(report)
+        DiskTrendCard(points: model.diskPoints, free: report.system.diskFreeBytes)
+        SecuritySection(model: model)
+        processes(report)
+    }
 
     /// The page title and the period picker. At half a screen the picker takes its own row:
     /// side by side it left the title and the subtitle about 160 pt.
@@ -83,12 +100,19 @@ struct HealthView: View {
     }
 
     @ViewBuilder private var updatingHint: some View {
-        if model.updating {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text("Updating…").font(.mhCaption).foregroundStyle(Palette.textMuted)
+        // The group is always on screen, so it is the one that owns the transaction that plays the
+        // hint's insert and removal. The hint is one small caption: a plain cross-fade, with no
+        // movement, in both modes.
+        Group {
+            if model.updating {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Updating…").font(.mhCaption).foregroundStyle(Palette.textMuted)
+                }
             }
         }
+        .transition(Motion.stateSwap)
+        .animatesStateChanges(model.updating)
     }
 
     // MARK: Findings
@@ -245,6 +269,11 @@ struct HealthView: View {
 }
 
 /// Hourly free space for the last 30 days.
+///
+/// The marks are keyed by reading time, so a new report with more history appends points to the
+/// same chart instead of replacing the chart (a new `Chart` would draw the axes again and flash).
+/// The line is only marked as animating when the data changed: `.animation(_:value:)` compares
+/// the points, and an unchanged array leaves the chart alone entirely.
 private struct DiskTrendCard: View {
     let points: [DiskSpacePoint]
     let free: Double?
@@ -269,6 +298,7 @@ private struct DiskTrendCard: View {
                 }
                 .chartYAxisLabel("GB")
                 .frame(height: 140)
+                .animation(Motion.stateChange, value: points)
                 .accessibilityLabel(Text("Free space chart"))
             }
         }

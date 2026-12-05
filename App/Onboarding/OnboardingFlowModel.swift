@@ -153,10 +153,12 @@ final class OnboardingFlowModel {
         move(to: previous)
     }
 
+    /// Moves to another page. The animation belongs to `OnboardingFlowView`, which animates
+    /// `.step`; wrapping the assignment here as well played the page change twice.
     func move(to target: OnboardingStep) {
         guard target != step else { return }
         forward = target > step
-        withAnimation(Motion.standard ?? Motion.fade) { step = target }
+        step = target
     }
 
     // MARK: Experience

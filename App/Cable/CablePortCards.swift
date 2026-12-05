@@ -221,6 +221,12 @@ struct CableSpecStrip: View {
     /// Whether this link needs a cable with an e-marker at all.
     var needsEMarker = true
 
+    /// The three versions of the strip replace one another in place, on the shared swap curve.
+    /// Reduce Motion keeps the cross-fade and drops the few points of rise.
+    static func replacesInPlaceKind(reduced: Bool) -> Motion.TransitionKind {
+        Motion.stateSwapKind(reduced: reduced)
+    }
+
     var body: some View {
         let shape = SurfaceShape(cornerRadius: ThemeStore.shared.isSoft ? 12 : 8)
         Group {
@@ -232,6 +238,11 @@ struct CableSpecStrip: View {
                 decodedCableContent
             }
         }
+        // A cable reports itself when it is plugged in: the three versions of the strip replace
+        // one another in place. The group is always on screen, so it is the one that owns the
+        // transaction that plays the replace; Reduce Motion keeps the fade and drops the rise.
+        .transition(Motion.stateSwap)
+        .animatesStateChanges(kindKey)
         .padding(.horizontal, 11)
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,6 +254,13 @@ struct CableSpecStrip: View {
                     .overlay(shape.strokeBorder(Palette.hairline, lineWidth: 1))
             }
         }
+    }
+
+    /// Which of the three strips is drawn, so the cross-fade runs only when that changes.
+    private var kindKey: String {
+        let version = cable.kind == .absent ? "absent"
+            : (cable.kind == .unknown && cable.maxWatts == nil && cable.speed == .unknown ? "unknown" : "decoded")
+        return "\(version)|\(cable.speed)|\(cable.current)|\(cable.maxWatts ?? -1)|\(cable.eprCapable == true)"
     }
 
     private var noEmarkerContent: some View {

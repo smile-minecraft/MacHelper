@@ -127,7 +127,7 @@ struct OnboardingPersonalizeStep: View {
     }
 
     private func set(_ mode: AppearanceSettings.Mode) {
-        withAnimation(Motion.snappy) { model.mode = mode }
+        model.mode = mode
     }
 
     private func modeCard(icon: String, title: String, points: [String]) -> some View {
@@ -241,11 +241,12 @@ struct OnboardingTourStep: View {
                     ForEach(model.menuBarModules) { module in
                         let on = model.isInMenuBar(module)
                         Button {
-                            withAnimation(Motion.snappy) { model.setInMenuBar(module, !on) }
+                            model.setInMenuBar(module, !on)
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(on ? Theme.accent : Palette.textFaint)
+                                    .contentTransition(.symbolEffect(.replace))
                                 Text(module.title).foregroundStyle(on ? Palette.text : Palette.textMuted)
                             }
                             .font(.mhCallout)
@@ -255,6 +256,10 @@ struct OnboardingTourStep: View {
                             .contentShape(SurfaceShape.capsule)
                         }
                         .buttonStyle(PressableStyle())
+                        // A chip turning on or off changes its fill, border and symbol together:
+                        // a state change on the shared content curve, not a pill sliding across
+                        // a track. Reduce Motion keeps the fade and drops nothing else.
+                        .animatesStateChanges(on)
                         .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
@@ -498,22 +503,31 @@ struct OnboardingAgentStep: View {
                         .toggleStyle(.checkbox)
                     }
                     HStack(spacing: 10) {
-                        if model.agentJustInstalled, model.agentError == nil {
-                            Label(onboardingText("Skill installed"), systemImage: "checkmark.circle.fill")
-                                .font(.mhCallout.weight(.medium)).foregroundStyle(Theme.mint)
-                                .transition(.opacity)
+                        // The group is always on screen, so it is the one that owns the transaction
+                        // that plays the insert and removal of the Install result.
+                        Group {
+                            if model.agentJustInstalled, model.agentError == nil {
+                                Label(onboardingText("Skill installed"), systemImage: "checkmark.circle.fill")
+                                    .font(.mhCallout.weight(.medium)).foregroundStyle(Theme.mint)
+                            }
+                            if let error = model.agentError {
+                                Label(error, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.mhCaption).foregroundStyle(Theme.rose)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
-                        if let error = model.agentError {
-                            Label(error, systemImage: "exclamationmark.triangle.fill")
-                                .font(.mhCaption).foregroundStyle(Theme.rose)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        .transition(Motion.stateSwap)
                         Spacer()
                         Button(onboardingText("Install Skill")) {
-                            withAnimation(Motion.fade) { model.installSkills() }
+                            model.installSkills()
                         }
                         .disabled(model.installableChosen.isEmpty)
                     }
+                    // The result of Install (a confirmation or an error) appears beside the button
+                    // that was pressed: cross-fade it in with a few points of rise instead of
+                    // letting the row jump. One key for both outcomes, so two animations never
+                    // run over the same row at once.
+                    .animatesStateChanges(model.agentError ?? (model.agentJustInstalled ? "installed" : ""))
                 }
             }
             .card()
@@ -678,7 +692,7 @@ struct OnboardingHeadline: View {
     }
 }
 
-/// A selectable card: an accent border and check mark when chosen.
+    /// A selectable card: an accent border and check mark when chosen.
 struct OnboardingChoiceCard<Content: View>: View {
     let selected: Bool
     var action: () -> Void
@@ -700,12 +714,16 @@ struct OnboardingChoiceCard<Content: View>: View {
                         .font(.mhTitle3)
                         .foregroundStyle(selected ? Theme.accent : Palette.textFaint)
                         .padding(10)
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .onHover { h in withAnimation(Motion.hover) { hovered = h } }
-        .animation(Motion.snappy, value: selected)
+        // Picking a card changes a fill, a border and a check mark together; that is a state
+        // change, not a selection pill sliding across a track, so it uses the content curve (a
+        // plain fade with Reduce Motion) rather than the snappy one meant for moving highlights.
+        .animatesStateChanges(selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -294,6 +294,7 @@ private struct PresetCard: View {
     let selected: Bool
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
@@ -314,10 +315,14 @@ private struct PresetCard: View {
             }
             .padding(10)
             .background(Palette.inset.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Theme.accent : Palette.stroke, lineWidth: selected ? 2 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected || hovered ? Theme.accent : Palette.stroke,
+                                                                      lineWidth: selected ? 2 : 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        // A preset card behaves like every other tile: it answers the pointer and presses in.
+        .buttonStyle(PressableStyle())
+        .animation(Motion.hover, value: hovered)
+        .onHover { hovered = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -401,6 +406,7 @@ private struct PresetCard: View {
 /// The app icon: shown in the Dock while MacHelper runs and in the menu bar panel.
 private struct LogoPicker: View {
     @Bindable var store: ThemeStore
+    @State private var hoveredLogo: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -414,11 +420,19 @@ private struct LogoPicker: View {
                                 if let img = ThemeStore.framedLogo(logo.id) { Image(nsImage: img).resizable() }
                             }
                             .frame(width: 64, height: 64)
-                            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(selected ? Theme.accent : .clear, lineWidth: 2).padding(4))
+                            .overlay(RoundedRectangle(cornerRadius: 14)
+                                .strokeBorder(selected || hoveredLogo == logo.id ? Theme.accent : .clear, lineWidth: 2)
+                                .padding(4))
                             Text(LocalizedStringKey(logo.title)).font(.mhCaption).foregroundStyle(selected ? Palette.text : Palette.textMuted)
                         }
                     }
-                    .buttonStyle(.plain)
+                    // Each icon is a tile that can be picked, so it answers the pointer and presses
+                    // in like the preset cards above it, instead of only showing a border once picked.
+                    .buttonStyle(PressableStyle())
+                    .animation(Motion.hover, value: hoveredLogo)
+                    .onHover { hovering in
+                        if hovering { hoveredLogo = logo.id } else if hoveredLogo == logo.id { hoveredLogo = nil }
+                    }
                     .accessibilityLabel(Text(LocalizedStringKey(logo.title)))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -435,6 +449,7 @@ private struct LogoPicker: View {
 private struct IconGrid: View {
     let store: ThemeStore
     @Binding var message: String?
+    @State private var hoveredIcon: String?
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 8)], spacing: 10) {
@@ -462,11 +477,19 @@ private struct IconGrid: View {
                         if replaced { Text("Replaced").font(.mhCaption2).foregroundStyle(Theme.accent) }
                     }
                     .frame(maxWidth: .infinity, minHeight: 72)
+                    .background(hoveredIcon == entry.id ? Palette.inset.opacity(0.6) : .clear,
+                                in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(Rectangle())
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
+                // Every icon is a menu of its own: the tile under the pointer is marked, so it reads
+                // as one control rather than a grid of pictures.
+                .animation(Motion.hover, value: hoveredIcon)
+                .onHover { hovering in
+                    if hovering { hoveredIcon = entry.id } else if hoveredIcon == entry.id { hoveredIcon = nil }
+                }
                 .help(entry.id)
             }
         }
@@ -486,14 +509,21 @@ private struct IconGrid: View {
 
 private struct ThemeGallery: View {
     let store: ThemeStore
+    @State private var hoveredTheme: String?
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
             ForEach(store.allThemes) { theme in
                 Button { store.settings.themeID = theme.id } label: {
-                    ThemeSwatch(theme: theme, selected: theme.id == store.theme.id)
+                    ThemeSwatch(theme: theme, selected: theme.id == store.theme.id, hovered: hoveredTheme == theme.id)
                 }
-                .buttonStyle(.plain)
+                // A theme swatch is a choice card: press feedback and a pointer highlight, so
+                // picking one reads as pressing a tile rather than clicking a dead picture.
+                .buttonStyle(PressableStyle())
+                .animation(Motion.hover, value: hoveredTheme)
+                .onHover { hovering in
+                    if hovering { hoveredTheme = theme.id } else if hoveredTheme == theme.id { hoveredTheme = nil }
+                }
                 .accessibilityLabel(Text(theme.displayName))
                 .accessibilityAddTraits(theme.id == store.theme.id ? .isSelected : [])
             }
@@ -508,6 +538,7 @@ private struct ThemeGallery: View {
 private struct ThemeSwatch: View {
     let theme: ThemeDefinition
     let selected: Bool
+    var hovered = false
 
     var body: some View {
         let variants = ResolvedTheme.variants(of: theme)
@@ -517,7 +548,7 @@ private struct ThemeSwatch: View {
                 ForEach(variants, id: \.isDark) { ThemeMiniPreview(resolved: $0) }
             }
             .clipShape(shape)
-            .overlay(shape.strokeBorder(selected ? Theme.accent : Palette.stroke, lineWidth: selected ? 3 : 1))
+            .overlay(shape.strokeBorder(selected || hovered ? Theme.accent : Palette.stroke, lineWidth: selected ? 3 : 1))
             .overlay(alignment: .topTrailing) {
                 if selected {
                     Image(systemName: "checkmark.circle.fill")

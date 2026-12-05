@@ -11,9 +11,12 @@ struct SecuritySection: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Security Settings").font(.mhHeadline).foregroundStyle(Palette.text)
                 if let checks = model.security {
-                    let weak = checks.filter { $0.state == .off || $0.state == .partial }.count
-                    Text(weak == 0 ? String(localized: "All on") : String(localized: "\(weak) could be safer"))
-                        .font(.mhCallout).foregroundStyle(weak == 0 ? Palette.textMuted : Theme.amber)
+                    // "All on" and "2 could be safer" replace each other in place: cross-fade the
+                    // words instead of letting the line reflow in one frame.
+                    Text(weakSummary(checks))
+                        .font(.mhCallout)
+                        .foregroundStyle(weakCount(checks) == 0 ? Palette.textMuted : Theme.amber)
+                        .animatesTextChanges(weakSummary(checks))
                 }
                 Spacer()
                 if model.checkingSecurity, model.security != nil {
@@ -30,12 +33,23 @@ struct SecuritySection: View {
                     }
                 }
                 .card(padding: 0)
+                // Re-reading the settings replaces the rows in place; the rows themselves keep
+                // their identity, so only changed values cross-fade and the card never jumps.
+                .animatesStateChanges(checks.map(\.state))
                 Text("Buttons open the matching page in System Settings.")
                     .font(.mhCaption).foregroundStyle(Palette.textFaint)
             } else {
                 ProgressView().controlSize(.small)
             }
         }
+    }
+
+    private func weakCount(_ checks: [SecurityCheck]) -> Int {
+        checks.filter { $0.state == .off || $0.state == .partial }.count
+    }
+
+    private func weakSummary(_ checks: [SecurityCheck]) -> String {
+        weakCount(checks) == 0 ? String(localized: "All on") : String(localized: "\(weakCount(checks)) could be safer")
     }
 }
 
@@ -51,6 +65,9 @@ private struct SecurityRow: View {
                 HStack(spacing: 8) {
                     Text(text.title).font(.mhBody.weight(.medium)).foregroundStyle(Palette.text)
                     Text(text.state).font(.mhCallout).foregroundStyle(check.state == .off || check.state == .partial ? Theme.amber : Palette.textMuted)
+                        // Only the state word changes here. Animating the whole row cross-faded the
+                        // title, the detail line and the guard symbol as well, on two curves at once.
+                        .animatesTextChanges(text.state)
                 }
                 Text(text.detail).font(.mhCallout).foregroundStyle(Palette.textMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -61,6 +78,9 @@ private struct SecurityRow: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .accessibilityElement(children: .combine)
+        // The guard symbol takes the new tone on the shared state curve; the state word above
+        // cross-fades its own glyphs, so the row is not animated as one block.
+        .animation(Motion.stateChange, value: check.state)
     }
 
     private var symbol: String {

@@ -12,21 +12,27 @@ struct CableView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: ThemeStore.shared.isSoft ? 22 : 20) {
                 header
-                if let content = model.content {
-                    summaryStrip(content)
-                    portsSection(content)
-                    ChargingDiagnosticsSection(power: content.power, findings: content.findings)
-                    DevicesSection(portGroups: content.portGroups, thunderboltDevices: content.thunderboltDevices)
-                    DisplaysSection(displays: content.displays)
-                } else {
-                    loadingPlaceholder
+                // The group is always on screen, so it is the one that owns the transaction that
+                // plays the insert and the removal: the placeholder gives way to the report as one
+                // state instead of each section animating on its own.
+                Group {
+                    if let content = model.content {
+                        contentSections(content)
+                    } else {
+                        loadingPlaceholder
+                    }
                 }
+                .transition(Motion.pageIn)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 22)
             .frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity)
-            .animatesStates(model.content == nil)
+            // The old state leaves at once and the new one fades in (`pageIn`): a cross-fade of
+            // two heavy trees (cards, grids, lists) re-renders both on every frame of the fade.
+            // Readings that arrive later update the same rows in place and are not animated here.
+            // `animatesStateChanges`, so Reduce Motion still cross-fades the two states.
+            .animatesStateChanges(model.content == nil)
         }
         .onAppear {
             isOnScreen = true
@@ -49,39 +55,69 @@ struct CableView: View {
 
     // MARK: - Header
 
+    /// The header's state: a refresh spinner, the Live pill, or neither. Two of the three are
+    /// reachable in sequence (`refreshing` and `isMonitoring` can both be true and both false), so
+    /// a merged `refreshing || isMonitoring` never changes when the pill replaces the spinner and
+    /// the swap played as a cut. The three states are one value here, so every change animates.
+    static func statusKey(refreshing: Bool, isMonitoring: Bool) -> Int {
+        refreshing ? 0 : (isMonitoring ? 1 : 2)
+    }
+
+    private var statusKey: Int { Self.statusKey(refreshing: model.refreshing, isMonitoring: model.isMonitoring) }
+
     private var header: some View {
         PageHeader(
             section: .cable,
             subtitle: String(localized: "USB-C and Thunderbolt ports, cable ratings, charging diagnostics, devices and displays.")
         ) {
             HStack(spacing: 10) {
-                if model.refreshing {
-                    ProgressView().controlSize(.small)
-                } else if model.isMonitoring {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(Theme.mint)
-                            .frame(width: 7, height: 7)
-                            .accessibilityHidden(true)
-                        Text("Live")
-                            .font(.mhCaption.weight(.medium))
-                            .foregroundStyle(Palette.textMuted)
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background {
-                        if ThemeStore.shared.isSoft {
-                            SoftSurface.recessed(SurfaceShape.capsule, depth: .meter)
-                        } else {
-                            SurfaceShape.capsule.fill(Palette.inset)
+                // The refresh spinner and the Live pill replace each other while a sample runs:
+                // cross-fade them, so the header never blinks between two different controls.
+                // The group is always on screen, so it is the one that owns the transaction that
+                // plays the insert and the removal.
+                Group {
+                    if model.refreshing {
+                        ProgressView().controlSize(.small)
+                        .transition(Motion.stateSwap)
+                    } else if model.isMonitoring {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Theme.mint)
+                                .frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
+                            Text("Live")
+                                .font(.mhCaption.weight(.medium))
+                                .foregroundStyle(Palette.textMuted)
                         }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background {
+                            if ThemeStore.shared.isSoft {
+                                SoftSurface.recessed(SurfaceShape.capsule, depth: .meter)
+                            } else {
+                                SurfaceShape.capsule.fill(Palette.inset)
+                            }
+                        }
+                        .transition(Motion.stateSwap)
                     }
                 }
             }
+            .animatesStateChanges(statusKey)
         }
     }
 
     // MARK: - Summary strip
+
+    /// The report's sections, in reading order, as one view so the page can transition them
+    /// together.
+    @ViewBuilder
+    private func contentSections(_ content: CableSnapshotContent) -> some View {
+        summaryStrip(content)
+        portsSection(content)
+        ChargingDiagnosticsSection(power: content.power, findings: content.findings)
+        DevicesSection(portGroups: content.portGroups, thunderboltDevices: content.thunderboltDevices)
+        DisplaysSection(displays: content.displays)
+    }
 
     private func summaryStrip(_ content: CableSnapshotContent) -> some View {
         let connectedCount = content.connectedPorts.count
@@ -194,20 +230,34 @@ struct CableView: View {
                 title: "USB-C & Thunderbolt Ports",
                 trailing: String(localized: "\(content.connectedPorts.count) of \(content.ports.count) connected")
             )
-            if content.ports.isEmpty {
-                Text("No USB-C or Thunderbolt ports reported on this Mac.")
-                    .font(.mhCallout)
-                    .foregroundStyle(Palette.textMuted)
-                    .card()
-            } else {
+            // Each condition below has its own group that is always on screen, so every group
+            // owns the transaction that plays its own insert and removal. Nesting one condition's
+            // transition inside another condition would never run: the inner view is inserted
+            // together with the outer one, and its animation has nothing to observe.
+            Group {
+                if content.ports.isEmpty {
+                    Text("No USB-C or Thunderbolt ports reported on this Mac.")
+                        .font(.mhCallout)
+                        .foregroundStyle(Palette.textMuted)
+                        .card()
+                }
+            }
+            .transition(Motion.swap)
+
+            Group {
                 if !content.connectedPorts.isEmpty {
                     VStack(spacing: ThemeStore.shared.isSoft ? 12 : 10) {
                         ForEach(content.connectedPorts, id: \.id) { port in
                             ConnectedPortRow(port: port,
                                              attachedDevices: port.number.map(content.attachedDeviceNames(port:)) ?? [])
+                                .transition(Motion.swap)
                         }
                     }
                 }
+            }
+            .transition(Motion.swap)
+
+            Group {
                 if !content.unconnectedPorts.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Unused Ports")
@@ -217,13 +267,25 @@ struct CableView: View {
                         LazyVGrid(columns: compactColumns, alignment: .leading, spacing: 8) {
                             ForEach(content.unconnectedPorts, id: \.id) { port in
                                 EmptyPortChip(port: port)
+                                    .transition(Motion.swap)
                             }
                         }
                     }
                     .padding(.top, content.connectedPorts.isEmpty ? 0 : 2)
                 }
             }
+            .transition(Motion.swap)
         }
+        // Plugging a cable in or out makes one row appear or leave, and that is the only change
+        // this animates: rows are keyed by port, so a reading that only updates the numbers on
+        // screen writes into the existing rows without a transaction here. One key for the three
+        // groups, so a reading that changes two of them is one animation.
+        .animatesStateChanges(portsChangeKey(content))
+    }
+
+    /// Which ports and rows the section shows, so one reading is one animation.
+    private func portsChangeKey(_ content: CableSnapshotContent) -> String {
+        "\(content.ports.map(\.id))|\(content.connectedPorts.map(\.id))|\(content.unconnectedPorts.map(\.id))"
     }
 
     // MARK: - Loading placeholder

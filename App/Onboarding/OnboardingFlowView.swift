@@ -23,15 +23,21 @@ struct OnboardingFlowView: View {
                 .padding(.top, 18)
                 .padding(.bottom, 10)
             ZStack {
-                page(model.step)
-                    .id(model.step)
-                    .transition(pageTransition)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                // The group is always on screen, so it is the one that owns the transaction that
+                // plays the page change: the outgoing page leaves and the next one slides in from
+                // the reading direction (a plain fade with Reduce Motion).
+                Group {
+                    page(model.step)
+                        .id(model.step)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+                .transition(pageTransition)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
+            .animatesStateChanges(model.step)
             footer
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -61,12 +67,34 @@ struct OnboardingFlowView: View {
     }
 
     /// Pages slide a little in the reading direction; with Reduce Motion they only fade.
+    ///
+    /// The timing is the shared `Motion.standard` curve (`OnboardingFlowModel.move`). The slide is
+    /// the one horizontal page change in the app: `Motion` has no marker for a directed slide yet,
+    /// so it is built here from the same offsets and is listed as a follow-up. Reduce Motion drops
+    /// the offset entirely and keeps the shared pure fade.
+    enum PageChange: Equatable {
+        case fade
+        case slide(forward: Bool)
+    }
+
+    static func pageChange(reduced: Bool, forward: Bool) -> PageChange {
+        reduced ? .fade : .slide(forward: forward)
+    }
+
+    static func pageTransition(_ change: PageChange) -> AnyTransition {
+        switch change {
+        case .fade:
+            return Motion.TransitionKind.opacityOnly.anyTransition
+        case .slide(let forward):
+            let shift: CGFloat = 36
+            return .asymmetric(
+                insertion: .opacity.combined(with: .offset(x: forward ? shift : -shift)),
+                removal: .opacity.combined(with: .offset(x: forward ? -shift : shift)))
+        }
+    }
+
     private var pageTransition: AnyTransition {
-        if reduceMotion || Motion.reduced { return .opacity }
-        let shift: CGFloat = 36
-        return .asymmetric(
-            insertion: .opacity.combined(with: .offset(x: model.forward ? shift : -shift)),
-            removal: .opacity.combined(with: .offset(x: model.forward ? -shift : shift)))
+        Self.pageTransition(Self.pageChange(reduced: reduceMotion || Motion.reduced, forward: model.forward))
     }
 
     // MARK: Header
@@ -139,7 +167,7 @@ struct OnboardingFlowView: View {
 private struct OnboardingProgressBar: View {
     let current: OnboardingStep
     var select: (OnboardingStep) -> Void
-
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         HStack(spacing: 6) {
             ForEach(OnboardingStep.allCases) { step in
@@ -161,7 +189,10 @@ private struct OnboardingProgressBar: View {
                 .accessibilityAddTraits(step == current ? .isSelected : [])
             }
         }
-        .animation(Motion.standard, value: current)
+        // The fill of each segment is a selection highlight moving across a track, which is what
+        // the shared snappy curve is for. Reduce Motion jumps straight to the new segment instead
+        // of growing the fill. One animation on the track, so the segments fill in sequence.
+        .animation(Motion.snappy(reduced: reduceMotion), value: current)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(onboardingText("Guide progress"))
     }

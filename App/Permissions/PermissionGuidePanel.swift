@@ -52,6 +52,9 @@ final class PermissionGuideController: NSObject, NSWindowDelegate {
         panel.delegate = self
         panel.setContentSize(CGSize(width: Self.width, height: size.height))
         place(panel)
+        // `animationBehavior = .utilityWindow` is the panel's own appearance animation: it belongs
+        // to AppKit's window layer, not to the content, and stays as the system draws it. Adding a
+        // second alpha animation here would make the panel fade twice.
         panel.orderFrontRegardless()
         self.panel = panel
 
@@ -175,17 +178,21 @@ struct PermissionGuideView: View {
                 .accessibilityLabel("Close guide")
             }
 
-            if succeeded {
-                Label(guide.success, systemImage: "checkmark.circle.fill")
-                    .font(.mhCallout.weight(.medium))
-                    .foregroundStyle(Theme.mint)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(Motion.stateSwap)
-            } else {
-                PermissionStepList(steps: guide.steps)
-                if guide.offersAppIcon { DraggableAppIcon() }
-                statusLine
+            // The group is always on screen, so it is the one that owns the transaction that plays
+            // the replace of the guide's steps with the success message.
+            Group {
+                if succeeded {
+                    Label(guide.success, systemImage: "checkmark.circle.fill")
+                        .font(.mhCallout.weight(.medium))
+                        .foregroundStyle(Theme.mint)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    PermissionStepList(steps: guide.steps)
+                    if guide.offersAppIcon { DraggableAppIcon() }
+                    statusLine
+                }
             }
+            .transition(Motion.stateSwap)
         }
         .padding(16)
         .padding(.top, 10)

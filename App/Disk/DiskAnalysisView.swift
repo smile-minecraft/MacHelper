@@ -53,17 +53,25 @@ struct DiskAnalysisView: View {
             Divider()
             ZStack {
                 // The step on screen leaves at once and the next fades in (`pageIn`), so the chart
-                // and the lists of two steps are never drawn on top of each other.
-                content.transition(Motion.pageIn)
+                // and the lists of two steps are never drawn on top of each other. The group is
+                // always on screen, so it is the one that owns the transaction that plays the
+                // replace.
+                Group { content }
+                    .transition(Motion.pageIn)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animatesStates(model.phase)
+            // `animatesStateChanges`, not `animatesStates`: with Reduce Motion the page state must
+            // still cross-fade (the transition it plays is `.opacityOnly`), not cut.
+            .animatesStateChanges(model.phase)
         }
         // No page-wide animation on `restoredAt`: the banner appears in the same update as the
         // results it belongs to, and a second animation over the whole page animated the chart
         // and the notes into their places twice, which is what made a restored scan jump.
         .quickLookPreview($model.previewURL)
         .task { model.restoreSavedScanIfNeeded() }
+        // The layouts belong to the tree on screen; keeping them after the page closes would keep
+        // that whole scan in memory.
+        .onDisappear { DiskChartLayoutCache.removeAll() }
         // Scan, rescan and stop live in the window toolbar; the Actions menu offers the same
         // through ⌘R, so the page itself defines no keyboard shortcut.
         // The search field is in the toolbar only while the Largest Files tab is showing.
@@ -205,10 +213,19 @@ struct DiskAnalysisView: View {
             .scrollBounceBehavior(.basedOnSize)
 
             ZStack(alignment: .bottomLeading) {
-                switch model.mode {
-                case .sunburst: SunburstChart(model: model, focus: focus).transition(.opacity)
-                case .treemap: TreemapChart(model: model, focus: focus).transition(.opacity)
+                // Both charts are the same area of the page in two forms: the shared cross-fade
+                // (`Motion.fade`) is the documented choice for one version of an area replacing
+                // another in place. Each chart keeps its own layout across the switch
+                // (`DiskChartLayoutCache`), so the fade never shows a blank canvas. The group is
+                // always on screen, so it is the one that owns the transaction that plays the
+                // replace.
+                Group {
+                    switch model.mode {
+                    case .sunburst: SunburstChart(model: model, focus: focus)
+                    case .treemap: TreemapChart(model: model, focus: focus)
+                    }
                 }
+                .transition(.opacity)
             }
             .frame(maxWidth: .infinity)
             .frame(height: chart)

@@ -118,23 +118,31 @@ struct ChargingDiagnosticsSection: View {
 
     private var findingsList: some View {
         VStack(alignment: .leading, spacing: ThemeStore.shared.isSoft ? 12 : 8) {
-            if findings.isEmpty {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.mhTitle3)
-                        .foregroundStyle(Theme.mint)
-                        .accessibilityHidden(true)
-                    Text("No charging issues detected.")
-                        .font(.mhHeadline)
-                        .foregroundStyle(Theme.mint)
-                }
-                .card()
-            } else {
-                ForEach(findings, id: \.id) { finding in
-                    findingCard(finding)
+            Group {
+                if findings.isEmpty {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.mhTitle3)
+                            .foregroundStyle(Theme.mint)
+                            .accessibilityHidden(true)
+                        Text("No charging issues detected.")
+                            .font(.mhHeadline)
+                            .foregroundStyle(Theme.mint)
+                    }
+                    .card()
+                } else {
+                    ForEach(findings, id: \.id) { finding in
+                        findingCard(finding)
+                    }
                 }
             }
+            .transition(Motion.swap)
         }
+        // A charging problem appearing or going away is a changed finding list; unplugging the
+        // charger only changes the numbers inside a card, which is not animated here.
+        // The group above is always on screen, so it is the one that owns the transaction that
+        // plays the insert and the removal.
+        .animatesStateChanges(findings.map(\.id))
     }
 
     private func findingCard(_ finding: ChargingFinding) -> some View {
@@ -211,12 +219,20 @@ struct DevicesSection: View {
                 trailing: summaryTrailing
             )
 
-            if !thunderboltDevices.isEmpty {
-                thunderboltCard
+            Group {
+                if !thunderboltDevices.isEmpty {
+                    thunderboltCard
+                }
             }
+            .transition(Motion.swap)
 
             usbTreeCard
         }
+        // Plugging a Thunderbolt device in or out adds or removes its card; a reading that only
+        // changes what the cards say updates them in place and does not run this animation.
+        // The group above is always on screen, so it is the one that owns the transaction that
+        // plays the insert and the removal.
+        .animatesStateChanges(thunderboltDevices.map(\.name))
     }
 
     private var summaryTrailing: String {
@@ -436,19 +452,27 @@ struct DisplaysSection: View {
                 title: "Displays",
                 trailing: displays.isEmpty ? nil : String(localized: "\(displays.count) connected")
             )
-            if displays.isEmpty {
-                Text("No displays detected.")
-                    .font(.mhCallout)
-                    .foregroundStyle(Palette.textMuted)
-                    .card()
-            } else {
-                let columns = [GridItem(.adaptive(minimum: 340, maximum: .infinity), spacing: ThemeStore.shared.isSoft ? 16 : 12, alignment: .top)]
-                LazyVGrid(columns: columns, alignment: .leading, spacing: ThemeStore.shared.isSoft ? 16 : 12) {
-                    ForEach(displays, id: \.id) { display in
-                        displayCard(display)
+            Group {
+                if displays.isEmpty {
+                    Text("No displays detected.")
+                        .font(.mhCallout)
+                        .foregroundStyle(Palette.textMuted)
+                        .card()
+                } else {
+                    let columns = [GridItem(.adaptive(minimum: 340, maximum: .infinity), spacing: ThemeStore.shared.isSoft ? 16 : 12, alignment: .top)]
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: ThemeStore.shared.isSoft ? 16 : 12) {
+                        ForEach(displays, id: \.id) { display in
+                            displayCard(display)
+                        }
                     }
                 }
             }
+            .transition(Motion.swap)
+            // A display plugged in or unplugged adds or removes its card. A resolution or
+            // refresh-rate change updates the card in place and does not animate the grid.
+            // The group above is always on screen, so it is the one that owns the transaction
+            // that plays the insert and the removal.
+            .animatesStateChanges(displays.map(\.id))
         }
     }
 
