@@ -74,18 +74,40 @@ public enum FinderMenuRequestRules {
         "/private/etc", "/private/var/db", "/net", "/home",
     ]
 
+    /// Folders macOS aliases to a `/private/...` path through the Data volume's firmlinks, or that
+    /// are the same folder under another name. `/var/db` and `/private/var/db` are one place, so the
+    /// prefix table only has to name one of them.
+    private static let volumeAliases = ["/var": "/private/var", "/etc": "/private/etc"]
+
+    /// The path with its volume aliases spelled the way the prefix table writes them. Purely textual:
+    /// symlinks need the file system and are resolved through `Environment.canonical`.
+    static func canonicalVolumeAlias(_ path: String) -> String {
+        // Compared the way the file system compares folder names: `/VAR/db` and `/private/var/db` are
+        // the same folder, so the spelling alone must not decide whether a path is protected.
+        for (alias, canonical) in volumeAliases where hasPrefix(path, alias) {
+            return canonical + path.dropFirst(alias.count)
+        }
+        return path
+    }
+
     /// The disk checks, injected so the rules can be tested without a file system.
     public struct Environment: Sendable {
         public var exists: @Sendable (String) -> Bool
         public var isDirectory: @Sendable (String) -> Bool
         public var isWritableDirectory: @Sendable (String) -> Bool
+        /// The path as the file system resolves it, symlinks and volume aliases included. The rules
+        /// compare locations by identity, so a symlink inside a person's folder that points at a
+        /// system folder is caught here rather than by the prefix table.
+        public var canonical: @Sendable (String) -> String
 
         public init(exists: @escaping @Sendable (String) -> Bool,
                     isDirectory: @escaping @Sendable (String) -> Bool,
-                    isWritableDirectory: @escaping @Sendable (String) -> Bool) {
+                    isWritableDirectory: @escaping @Sendable (String) -> Bool,
+                    canonical: @escaping @Sendable (String) -> String = { $0 }) {
             self.exists = exists
             self.isDirectory = isDirectory
             self.isWritableDirectory = isWritableDirectory
+            self.canonical = canonical
         }
     }
 
@@ -99,9 +121,27 @@ public enum FinderMenuRequestRules {
     }
 
     /// A location a person can own: not a system folder, and not the volume root.
+    ///
+    /// The comparison is by location, not by spelling. The table above names each protected folder
+    /// once, so a path counts as protected when it is that folder or sits inside it, whatever alias
+    /// the string uses: `/var/db/dslocal` is `/private/var/db/dslocal` through the Data volume's
+    /// firmlink, and macOS compares folder names case-insensitively. Callers that have a file system
+    /// resolve symlinks first (`Environment.canonical`), because a symlink a person can create inside
+    /// their own folder must not become a way to write into `/System`.
     public static func isUserLocation(_ path: String) -> Bool {
-        guard path != "/" else { return false }
-        return !protectedPrefixes.contains { path == $0 || path.hasPrefix($0 + "/") }
+        let candidate = canonicalVolumeAlias((path as NSString).standardizingPath)
+        guard candidate != "/" else { return false }
+        return !protectedPrefixes.contains { prefix in
+            candidate == prefix || hasPrefix(candidate, prefix)
+        }
+    }
+
+    /// `path` is `prefix` or inside it, compared the way the file system compares names.
+    private static func hasPrefix(_ path: String, _ prefix: String) -> Bool {
+        guard path.count > prefix.count else { return path.compare(prefix, options: .caseInsensitive) == .orderedSame }
+        guard path[path.startIndex..<path.index(path.startIndex, offsetBy: prefix.count)]
+            .compare(prefix, options: .caseInsensitive) == .orderedSame else { return false }
+        return path[path.index(path.startIndex, offsetBy: prefix.count)] == "/"
     }
 
     /// Returns the request with its paths standardized, or nil when any part of it fails a check.
@@ -111,15 +151,23 @@ public enum FinderMenuRequestRules {
         for raw in request.paths {
             let path = (raw as NSString).standardizingPath
             guard isSafePath(path), isUserLocation(path), environment.exists(path) else { return nil }
-            paths.append(path)
+            // The spelling passed every textual check, but the folder it resolves to could still be
+            // a system location (a symlink inside a person's folder, another way of spelling a
+            // volume alias). Check the resolved location once, and keep it: every later step names
+            // the same folder the check approved.
+            let resolved = (environment.canonical(path) as NSString).standardizingPath
+            guard isSafePath(resolved), isUserLocation(resolved) else { return nil }
+            paths.append(resolved)
         }
         switch request.action {
         case .newFile:
             // One folder to create the file in. A right-click on files names the files, and the
             // new file belongs next to them, in the folder the window shows.
             let folder = newFileFolder(for: paths, isDirectory: environment.isDirectory)
-            guard isUserLocation(folder), environment.isWritableDirectory(folder) else { return nil }
-            paths = [folder]
+            let resolvedFolder = (environment.canonical(folder) as NSString).standardizingPath
+            guard isSafePath(resolvedFolder), isUserLocation(resolvedFolder),
+                  environment.isWritableDirectory(resolvedFolder) else { return nil }
+            paths = [resolvedFolder]
         case .copyPath, .cut, .openTerminal:
             break
         }

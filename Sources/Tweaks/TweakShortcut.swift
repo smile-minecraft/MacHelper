@@ -34,8 +34,9 @@ public struct TweakShortcut: Equatable, Sendable, CustomStringConvertible {
         keyCode == self.keyCode && (flags & Self.relevantFlags) == self.flags
     }
 
-    /// Parses "ctrl+alt+n", "⌃⌥N" or "cmd-shift-k". At least one modifier is required: a bare
-    /// letter as a global shortcut would take that key away from every app.
+    /// Parses "ctrl+alt+n", "⌃⌥N" or "cmd-shift-k". ⌘, ⌃ or ⌥ is required: a bare letter or a
+    /// ⇧-only combination as a global shortcut would take that key away from every app (⇧N is how
+    /// people type a capital N).
     public static func parse(_ text: String) -> TweakShortcut? {
         let tokens = expanded(text)
             .replacingOccurrences(of: " ", with: "")
@@ -52,9 +53,13 @@ public struct TweakShortcut: Equatable, Sendable, CustomStringConvertible {
             default: return nil
             }
         }
-        guard flags != 0, let keyCode = keyCodes[key] else { return nil }
+        guard flags & strongModifierFlags != 0, let keyCode = keyCodes[key] else { return nil }
         return TweakShortcut(keyCode: keyCode, flags: flags)
     }
+
+    /// The modifiers that make a combination a shortcut: ⇧ alone only changes what a key types.
+    private static let strongModifierFlags =
+        TweakRules.commandFlag | TweakRules.controlFlag | TweakRules.alternateFlag
 
     /// "⌃⌥N" (how menus write a shortcut) spelled out as "ctrl+opt+n" so one tokenizer handles both.
     private static func expanded(_ text: String) -> String {

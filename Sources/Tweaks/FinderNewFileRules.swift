@@ -42,11 +42,19 @@ public enum FinderNewFileRules {
         name = name
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // Trim before and after the cap: cutting at 120 can end the name in a space, and a trailing
+        // space is a different name to the file system than to the person who typed it.
+        name = trimmed(name)
         while name.hasPrefix(".") { name.removeFirst() }
-        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        name = trimmed(name)
         guard !name.isEmpty else { return defaultBaseName }
-        return String(name.prefix(120))
+        return trimmed(String(name.prefix(120)))
+    }
+
+    /// Control characters pass through `.whitespacesAndNewlines` only partly (a NUL is neither), so
+    /// every character the file system and Finder treat as blank is trimmed here.
+    private static func trimmed(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: .controlCharacters)
     }
 
     /// "Untitled.txt", then "Untitled 2.txt", "Untitled 3.txt" … when the name is taken. The
@@ -73,10 +81,18 @@ public enum FinderNewFileRules {
             .components(separatedBy: .controlCharacters).joined()
             .replacingOccurrences(of: "/", with: "")
             .replacingOccurrences(of: ":", with: "")
-            .trimmingCharacters(in: .whitespaces)
         // ".swift" is how people write an extension, "../evil" is how a typo tries to escape the
-        // folder: both end up as a plain suffix after the dot.
-        while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        // folder: both end up as a plain suffix after the dot. Trimming and stripping repeat until
+        // neither changes the string, because trimming can uncover a leading dot (" .swift") and
+        // stripping a dot can uncover a leading space (" . swift"). The result is what is actually
+        // appended to the name: a suffix that still starts with a space would produce
+        // "Untitled. swift", which macOS reads as a hidden extension with a leading space.
+        var previous: String
+        repeat {
+            previous = cleaned
+            cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+            while cleaned.hasPrefix(".") { cleaned.removeFirst() }
+        } while cleaned != previous
         return cleaned
     }
 }
