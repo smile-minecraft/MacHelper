@@ -171,15 +171,20 @@
     {
       "id": "app.spotify-caches",
       "title": "Spotify cache",
-      "description": "Spotify’s cache folder. Downloaded playlists for offline listening, saved music and sign-ins are not affected.",
+      "description": "Spotify’s cache folder, rebuilt by the app when needed. Playlists downloaded for offline listening live in Data and Storage inside the same folder; this rule skips them, and saved music and sign-ins are not affected.",
       "category": "caches",
-      "risk": "low",
+      "risk": "medium",
       "paths": [
         "~/Library/Caches/com.spotify.client/*"
       ],
+      "exclude": [
+        "~/Library/Caches/com.spotify.client/Data",
+        "~/Library/Caches/com.spotify.client/Storage"
+      ],
       "skipIfRunning": [
         "com.spotify.client"
-      ]
+      ],
+      "selectedByDefault": false
     },
     {
       "id": "app.notion-caches",

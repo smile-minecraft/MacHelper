@@ -207,9 +207,7 @@ import Testing
                            "Documents/Zoom/meeting recording.mp4"]),
         AppRule(id: "app.spotify-caches", bundleIDs: ["com.spotify.client"],
                 caches: ["Library/Caches/com.spotify.client/Cache/Cache_Data/data_0"],
-                userData: ["Library/Caches/com.spotify.client/Data/offline.bnk",
-                           "Library/Caches/com.spotify.client/Storage/offline.bnk",
-                           "Library/Application Support/Spotify/Persisted/offline.bnk",
+                userData: ["Library/Application Support/Spotify/Persisted/offline.bnk",
                            "Library/Application Support/Spotify/prefs"]),
         AppRule(id: "app.notion-caches", bundleIDs: ["notion.id"],
                 caches: ["Library/Application Support/Notion/Cache/Cache_Data/data_0",
@@ -542,9 +540,11 @@ import Testing
         let t = try home([folder + "/Cache/Cache_Data/data_0",
                           folder + "/Data/offline.bnk",
                           folder + "/Storage/offline.bnk"])
-        let result = try #require(CleanScanner(rules: [try syntheticRule("app.spotify-caches", home: t)],
-                                               safety: safety(t)).scan().results.first)
-        let offered = result.candidates.map { $0.path.replacingOccurrences(of: t.path + "/", with: "") }
+        // Every rule, not just Spotify's: the broad app-cache rule owns the folder around these, so
+        // the exclusion has to hold against the whole set.
+        let candidates = CleanScanner(rules: try allRules(in: t), safety: safety(t)).scan()
+            .results.flatMap(\.candidates)
+        let offered = candidates.map { $0.path.replacingOccurrences(of: t.path + "/", with: "") }
         #expect(offered == [folder + "/Cache"], "offered \(offered)")
     }
 

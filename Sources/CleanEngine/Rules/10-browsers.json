@@ -112,7 +112,9 @@
         "~/Library/Caches/Firefox/Profiles/*/cache2"
       ],
       "skipIfRunning": [
-        "org.mozilla.firefox"
+        "org.mozilla.firefox",
+        "org.mozilla.firefoxdeveloperedition",
+        "org.mozilla.nightly"
       ]
     },
     {
@@ -139,7 +141,7 @@
         "~/Library/Application Support/Vivaldi/*/GPUCache",
         "~/Library/Application Support/Vivaldi/*/DawnGraphiteCache",
         "~/Library/Application Support/Vivaldi/*/DawnWebGPUCache",
-        "~/Library/Application Support/Vivaldi/*/Crashpad/completed",
+        "~/Library/Application Support/Vivaldi/Crashpad/completed/*",
         "~/Library/Caches/Vivaldi/*",
         "~/Library/Caches/com.vivaldi.Vivaldi/*"
       ],
@@ -158,7 +160,7 @@
         "~/Library/Application Support/com.operasoftware.Opera/*/GPUCache",
         "~/Library/Application Support/com.operasoftware.Opera/*/DawnGraphiteCache",
         "~/Library/Application Support/com.operasoftware.Opera/*/DawnWebGPUCache",
-        "~/Library/Application Support/com.operasoftware.Opera/*/Crashpad/completed",
+        "~/Library/Application Support/com.operasoftware.Opera/Crashpad/completed/*",
         "~/Library/Caches/com.operasoftware.Opera/*"
       ],
       "skipIfRunning": [
@@ -176,7 +178,7 @@
         "~/Library/Application Support/com.operasoftware.OperaGX/*/GPUCache",
         "~/Library/Application Support/com.operasoftware.OperaGX/*/DawnGraphiteCache",
         "~/Library/Application Support/com.operasoftware.OperaGX/*/DawnWebGPUCache",
-        "~/Library/Application Support/com.operasoftware.OperaGX/*/Crashpad/completed",
+        "~/Library/Application Support/com.operasoftware.OperaGX/Crashpad/completed/*",
         "~/Library/Caches/com.operasoftware.OperaGX/*"
       ],
       "skipIfRunning": [
@@ -194,7 +196,7 @@
         "~/Library/Application Support/Chromium/*/GPUCache",
         "~/Library/Application Support/Chromium/*/DawnGraphiteCache",
         "~/Library/Application Support/Chromium/*/DawnWebGPUCache",
-        "~/Library/Application Support/Chromium/*/Crashpad/completed",
+        "~/Library/Application Support/Chromium/Crashpad/completed/*",
         "~/Library/Caches/Chromium/*"
       ],
       "skipIfRunning": [

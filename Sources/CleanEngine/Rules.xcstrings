@@ -1958,37 +1958,37 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spotify’s cache folder. Downloaded playlists for offline listening, saved music and sign-ins are not affected."
+            "value": "Spotify’s cache folder, rebuilt by the app when needed. Playlists downloaded for offline listening live in Data and Storage inside the same folder; this rule skips them, and saved music and sign-ins are not affected."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La carpeta de caché de Spotify. Las listas descargadas para escuchar sin conexión, la música guardada y los inicios de sesión no se ven afectados."
+            "value": "La carpeta de caché de Spotify, que la aplicación reconstruye cuando hace falta. Las listas descargadas para escuchar sin conexión están en Data y Storage dentro de esa misma carpeta: esta regla las omite, y la música guardada y los inicios de sesión no se ven afectados."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spotify のキャッシュフォルダです。オフライン再生用にダウンロードしたプレイリスト、保存した曲、サインインは影響を受けません。"
+            "value": "Spotify のキャッシュフォルダです。必要に応じてアプリが作り直します。オフライン再生用にダウンロードしたプレイリストは同じフォルダ内の Data と Storage にあり、このルールでは除外されるため、保存した曲やサインインも影響を受けません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spotify의 캐시 폴더입니다. 오프라인 재생용으로 내려받은 재생목록, 저장한 음악, 로그인은 영향을 받지 않습니다."
+            "value": "Spotify의 캐시 폴더이며 필요할 때 앱이 다시 만듭니다. 오프라인 재생용으로 내려받은 재생목록은 같은 폴더 안의 Data와 Storage에 있고 이 규칙에서는 제외되므로, 저장한 음악과 로그인도 영향을 받지 않습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spotify 的缓存文件夹。为离线收听下载的播放列表、已保存的音乐和登录状态不受影响。"
+            "value": "Spotify 的缓存文件夹，应用需要时会重建。为离线收听下载的播放列表位于同一文件夹内的 Data 和 Storage，此规则会跳过它们，已保存的音乐和登录状态也不受影响。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spotify 的快取資料夾。為離線收聽下載的播放清單、已儲存的音樂和登入狀態不受影響。"
+            "value": "Spotify 的快取資料夾，App 需要時會重建。為離線收聽下載的播放清單位於同一個資料夾內的 Data 與 Storage，這條規則會跳過它們，已儲存的音樂和登入狀態也不受影響。"
           }
         }
       }
