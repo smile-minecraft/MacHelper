@@ -29,8 +29,8 @@ struct FeaturePagesMotionTests {
 
     /// Every transition these pages use drops its offset with Reduce Motion and keeps it without.
     @Test func featurePageTransitionsDropTheirOffsetWithReduceMotion() {
-        #expect(StartupView.paneKind(reduced: true) == .opacityOnly,
-                "a Startup pane is a whole page state: with Reduce Motion it must fade, not rise")
+        #expect(StartupView.paneKind(reduced: true) == .identity,
+                "a Startup pane is a whole page state: with Reduce Motion it changes in one step, no fade, no rise")
         #expect(StartupView.paneKind(reduced: false) == .pageIn(10))
 
         #expect(CableSpecStrip.replacesInPlaceKind(reduced: true) == .opacityOnly)
@@ -39,7 +39,8 @@ struct FeaturePagesMotionTests {
         #expect(Motion.stateSwapKind(reduced: true) == .opacityOnly,
                 "the conditional rows of the settings and detail pages must not move")
         #expect(Motion.swapKind(reduced: true) == .opacityOnly)
-        #expect(Motion.pageInKind(reduced: true) == .opacityOnly)
+        #expect(Motion.pageInKind(reduced: true) == .identity,
+                "a whole-page entrance is already opaque: with Reduce Motion there is nothing left to animate")
         #expect(Motion.bottomBarKind(reduced: true) == .opacityOnly)
     }
 
