@@ -40,75 +40,87 @@ struct TweaksView: View {
         let needsAccessibility = definition.permissions.contains(.accessibility)
             && model.status?.accessibilityGranted != true
         let restartRequired = needsAccessibility && enabled && model.status?.accessibilityRestartRequired == true
-        Toggle(isOn: Binding(
-            get: { enabled },
-            set: { model.setEnabled(definition.id, $0) }
-        )) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(LocalizedStringKey(definition.title))
-                    .font(.mh(size: 13.5, weight: .semibold))
-                Text(LocalizedStringKey(definition.detail))
-                    .settingsCaption()
-                HStack(spacing: 8) {
-                    // The state in words replaces itself in place whenever MacHelper reports a new
-                    // runtime state: cross-fade the glyphs instead of cutting.
-                    Text(restartRequired && state == .needsPermission
-                         ? String(localized: "Restart required")
-                         : stateLabel(definition, state))
-                        .settingsCaption(stateColor(definition, state))
-                        .animatesTextChanges(restartRequired)
-                        .animation(Motion.stateChange, value: state)
-                    if restartRequired {
-                        Button("Restart MacHelper") { AppRelauncher.relaunch() }
-                            .buttonStyle(.link)
-                            .font(.mhCaption)
-                    } else if needsAccessibility {
-                        Button(Self.grantAccessibilityTitle) {
-                            Task { await PermissionFlow.shared.start(.accessibility) { prePrompt = $0 } }
-                        }
-                            .buttonStyle(.link)
-                            .font(.mhCaption)
-                    }
-                    if definition.permissions.contains(.finderExtension) {
-                        Text("Requires Finder extension").settingsCaption()
-                        if enabled, model.status?.finderExtensionEnabled == false {
-                            Button("Turn On Finder Extension") {
-                                Task { await PermissionFlow.shared.start(.finderExtension) { prePrompt = $0 } }
+        let visibleOptions = definition.options.filter {
+            TweakOptionVisibility.isVisible($0.id, for: definition.id, settings: model.settings)
+        }
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(
+                get: { enabled },
+                set: { model.setEnabled(definition.id, $0) }
+            )) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(LocalizedStringKey(definition.title))
+                        .font(.mh(size: 13.5, weight: .semibold))
+                    Text(LocalizedStringKey(definition.detail))
+                        .settingsCaption()
+                    HStack(spacing: 8) {
+                        // The state in words replaces itself in place whenever MacHelper reports a new
+                        // runtime state: cross-fade the glyphs instead of cutting.
+                        Text(restartRequired && state == .needsPermission
+                             ? String(localized: "Restart required")
+                             : stateLabel(definition, state))
+                            .settingsCaption(stateColor(definition, state))
+                            .animatesTextChanges(restartRequired)
+                            .animation(Motion.stateChange, value: state)
+                        if restartRequired {
+                            Button("Restart MacHelper") { AppRelauncher.relaunch() }
+                                .buttonStyle(.link)
+                                .font(.mhCaption)
+                        } else if needsAccessibility {
+                            Button(Self.grantAccessibilityTitle) {
+                                Task { await PermissionFlow.shared.start(.accessibility) { prePrompt = $0 } }
                             }
-                            .buttonStyle(.link)
-                            .font(.mhCaption)
+                                .buttonStyle(.link)
+                                .font(.mhCaption)
                         }
-                    }
-                    if definition.permissions.contains(.automationFinder) {
-                        Text("Requires Finder automation").settingsCaption()
-                        // The tweak's own button: before, the only way to the Finder prompt was the
-                        // Permissions tab.
-                        if enabled, model.status?.automationFinderGranted != true {
-                            Button("Allow Finder Control") {
-                                Task { await PermissionFlow.shared.start(.finderAutomation) { prePrompt = $0 } }
+                        if definition.permissions.contains(.finderExtension) {
+                            Text("Requires Finder extension").settingsCaption()
+                            if enabled, model.status?.finderExtensionEnabled == false {
+                                Button("Turn On Finder Extension") {
+                                    Task { await PermissionFlow.shared.start(.finderExtension) { prePrompt = $0 } }
+                                }
+                                    .buttonStyle(.link)
+                                    .font(.mhCaption)
                             }
-                            .buttonStyle(.link)
-                            .font(.mhCaption)
+                        }
+                        if definition.permissions.contains(.automationFinder) {
+                            Text("Requires Finder automation").settingsCaption()
+                            // The tweak's own button: before, the only way to the Finder prompt was the
+                            // Permissions tab.
+                            if enabled, model.status?.automationFinderGranted != true {
+                                Button("Allow Finder Control") {
+                                    Task { await PermissionFlow.shared.start(.finderAutomation) { prePrompt = $0 } }
+                                }
+                                    .buttonStyle(.link)
+                                    .font(.mhCaption)
+                            }
                         }
                     }
                 }
-                // The options of a tweak exist while it is on. The group is always on screen, so it
-                // is the one that owns the transaction that plays the insert and the removal when
-                // the switch is flipped.
-                Group {
-                    if definition.implemented, enabled {
-                        ForEach(definition.options, id: \.id) { option in
+                .padding(.vertical, 2)
+            }
+            // The options live below the switch, outside its label: tapping one adjusts a setting
+            // instead of flipping the tweak, and each option is its own control. The group is always
+            // on screen, so it owns the transaction that plays the insert and the removal when the
+            // switch is flipped or a governing option changes which options are shown.
+            Group {
+                if definition.implemented, enabled {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(visibleOptions, id: \.id) { option in
                             optionRow(option, id: definition.id)
                         }
                     }
+                    .padding(10)
+                    .background(Palette.inset, in: SurfaceShape(cornerRadius: Theme.cardRadius, style: .continuous))
+                    .overlay(SurfaceShape(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Palette.stroke))
                 }
-                .transition(Motion.swap)
             }
-            .padding(.vertical, 2)
-            // Turning a tweak on or off replaces its options and the buttons that only apply while
-            // it is on, and both use this one key so they animate together.
-            .animatesStateChanges("\(enabled)|\(definition.implemented)")
+            .transition(Motion.swap)
         }
+        // Turning a tweak on or off replaces its options and the buttons that only apply while it
+        // is on, and a governing option (mode, template) adds or removes the options it governs.
+        // The key covers the whole row, the switch and the panel below it, so they animate together.
+        .animatesStateChanges("\(enabled)|\(definition.implemented)|\(visibleOptions.map(\.id))")
         .disabled(!definition.implemented)
     }
 
@@ -128,21 +140,24 @@ struct TweaksView: View {
             }
         case .double:
             VStack(alignment: .leading, spacing: 2) {
-                Text("Hold duration: \(model.settings.double(option.id, for: id), specifier: "%.1f") s")
+                Text("\(String(localized: String.LocalizationValue(optionLabel(option.id)))): \(model.settings.double(option.id, for: id), specifier: "%.1f") s")
                     .font(.mhCallout)
                 Slider(value: Binding(get: { model.settings.double(option.id, for: id) },
                                       set: { model.setValue(option.id, for: id, to: .double($0)) }),
                        in: (option.minimum ?? 0)...(option.maximum ?? 1), step: 0.1)
             }
         case .string:
-            VStack(alignment: .leading, spacing: 2) {
+            if option.id == "shortcut" || option.id == "hotkey" {
+                ShortcutRecorder(label: LocalizedStringKey(optionLabel(option.id)),
+                                 value: model.settings.string(option.id, for: id),
+                                 defaultValue: option.defaultValue.stringValue ?? "",
+                                 kind: id == .finderNewFile ? .finderNewFile : .windowSwitcherMenu,
+                                 save: { model.setValue(option.id, for: id, to: .string($0)) })
+            } else {
                 TextField(LocalizedStringKey(optionLabel(option.id)),
                           text: Binding(get: { model.settings.string(option.id, for: id) },
                                         set: { model.setValue(option.id, for: id, to: .string($0)) }))
                     .font(.mhCallout)
-                if option.id == "hotkey" {
-                    Text("Modifiers and one key, for example control+option+w.").settingsCaption()
-                }
             }
         case .enumeration:
             Picker(LocalizedStringKey(optionLabel(option.id)), selection: Binding(

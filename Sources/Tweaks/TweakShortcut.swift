@@ -29,6 +29,27 @@ public struct TweakShortcut: Equatable, Sendable, CustomStringConvertible {
         return text + (Self.keyCodes.first { $0.value == keyCode }?.key.uppercased() ?? "?")
     }
 
+    /// The canonical spelling written to tweaks.json: "ctrl+opt+n". The recorder formats its
+    /// result with this, and `parse` accepts it back, so recording and the CLI agree on one text.
+    public var storageText: String {
+        var parts: [String] = []
+        if flags & TweakRules.controlFlag != 0 { parts.append("ctrl") }
+        if flags & TweakRules.alternateFlag != 0 { parts.append("opt") }
+        if flags & TweakRules.shiftFlag != 0 { parts.append("shift") }
+        if flags & TweakRules.commandFlag != 0 { parts.append("cmd") }
+        parts.append(Self.keyCodes.first { $0.value == keyCode }?.key ?? "?")
+        return parts.joined(separator: "+")
+    }
+
+    /// Formats a recorded key combination as stored text, or nil when the combination is not a
+    /// shortcut: a bare key, or ⇧ on its own, never leaves the app it was pressed in.
+    public static func format(keyCode: UInt16, flags: UInt64) -> String? {
+        let candidate = TweakShortcut(keyCode: keyCode, flags: flags)
+        guard candidate.flags & strongModifierFlags != 0,
+              Self.keyCodes.values.contains(keyCode) else { return nil }
+        return candidate.storageText
+    }
+
     /// Whether a key event with these modifiers is this shortcut and nothing else.
     public func matches(keyCode: UInt16, flags: UInt64) -> Bool {
         keyCode == self.keyCode && (flags & Self.relevantFlags) == self.flags
