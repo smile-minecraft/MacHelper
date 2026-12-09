@@ -20,6 +20,13 @@ struct ShortcutRecorder: View {
 
     @State private var recording = false
     @State private var monitor: Any?
+    /// Identifies this recorder when it announces that it started recording.
+    @State private var recorderID = UUID()
+
+    /// Posted when a recorder starts recording. Only one recorder records at a time: two local
+    /// monitors would both see the next key, and the first one to answer would save it to its own
+    /// option even when the person meant the other one.
+    private static let didStartRecording = Notification.Name("MacHelper.ShortcutRecorder.didStartRecording")
 
     enum Kind {
         case finderNewFile, windowSwitcherMenu
@@ -107,6 +114,10 @@ struct ShortcutRecorder: View {
         }
         // Leaving the view mid-recording must not leave a monitor behind that swallows keys.
         .onDisappear { stopRecording(saveResult: false) }
+        // Another recorder started: this one stops, so the next key has a single owner.
+        .onReceive(NotificationCenter.default.publisher(for: Self.didStartRecording)) { note in
+            if recording, note.object as? UUID != recorderID { stopRecording(saveResult: false) }
+        }
     }
 
     private var buttonTitle: String {
@@ -126,6 +137,7 @@ struct ShortcutRecorder: View {
 
     private func startRecording() {
         stopRecording(saveResult: false)
+        NotificationCenter.default.post(name: Self.didStartRecording, object: recorderID)
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             handle(event)
