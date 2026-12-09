@@ -40,6 +40,9 @@ struct TweaksView: View {
         let needsAccessibility = definition.permissions.contains(.accessibility)
             && model.status?.accessibilityGranted != true
         let restartRequired = needsAccessibility && enabled && model.status?.accessibilityRestartRequired == true
+        let visibleOptions = definition.options.filter {
+            TweakOptionVisibility.isVisible($0.id, for: definition.id, settings: model.settings)
+        }
         VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: Binding(
                 get: { enabled },
@@ -95,11 +98,7 @@ struct TweaksView: View {
                     }
                 }
                 .padding(.vertical, 2)
-                // Turning a tweak on or off replaces its options and the buttons that only apply while
-                // it is on, and both use this one key so they animate together.
-                .animatesStateChanges("\(enabled)|\(definition.implemented)")
             }
-            .disabled(!definition.implemented)
             // The options live below the switch, outside its label: tapping one adjusts a setting
             // instead of flipping the tweak, and each option is its own control. The group is always
             // on screen, so it owns the transaction that plays the insert and the removal when the
@@ -107,10 +106,8 @@ struct TweaksView: View {
             Group {
                 if definition.implemented, enabled {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(definition.options, id: \.id) { option in
-                            if TweakOptionVisibility.isVisible(option.id, for: definition.id, settings: model.settings) {
-                                optionRow(option, id: definition.id)
-                            }
+                        ForEach(visibleOptions, id: \.id) { option in
+                            optionRow(option, id: definition.id)
                         }
                     }
                     .padding(10)
@@ -120,6 +117,10 @@ struct TweaksView: View {
             }
             .transition(Motion.swap)
         }
+        // Turning a tweak on or off replaces its options and the buttons that only apply while it
+        // is on, and a governing option (mode, template) adds or removes the options it governs.
+        // The key covers the whole row, the switch and the panel below it, so they animate together.
+        .animatesStateChanges("\(enabled)|\(definition.implemented)|\(visibleOptions.map(\.id))")
         .disabled(!definition.implemented)
     }
 

@@ -928,6 +928,15 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ 存為 %@" } }
       }
     },
+    "%@: %.1f s": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "%1$@: %2$.1f s" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%1$@：%2$.1f 秒" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%1$@: %2$.1f초" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%1$@：%2$.1f 秒" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%1$@：%2$.1f 秒" } }
+      }
+    },
     "This shortcut is not recognized: %@": {
       "localizations": {
         "es": { "stringUnit": { "state": "translated", "value": "Este atajo no se reconoce: %@" } },
