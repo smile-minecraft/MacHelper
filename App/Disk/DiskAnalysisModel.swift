@@ -165,7 +165,7 @@ final class DiskAnalysisModel {
     /// writing two different scanners' counters made the figures on screen jump up and down for
     /// the whole scan.
     @ObservationIgnored private var progressTask: Task<Void, Never>?
-    @ObservationIgnored private let cache = ScanResultCache()
+    @ObservationIgnored private let cache: ScanResultCache
     @ObservationIgnored private var restoreGeneration = 0
     @ObservationIgnored private var isLoadingSavedScan = false
 
@@ -196,7 +196,10 @@ final class DiskAnalysisModel {
     /// volume from being remembered forever.
     private static let volumeCacheLimit = 8
 
-    init() {
+    /// `cache` is where saved scans are read and written; tests pass one in a temporary directory
+    /// so they never touch the person's own saved scans.
+    init(cache: ScanResultCache = ScanResultCache()) {
+        self.cache = cache
         let available = ScanTarget.available()
         targets = available
         let saved = UserDefaults.standard.string(forKey: Self.lastScanTargetKey)
