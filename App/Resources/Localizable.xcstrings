@@ -856,6 +856,87 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "按住 ⌘W 以關閉" } }
       }
     },
+    "Click Record, then press a modifier and a key.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Pulsa Grabar y luego una tecla con un modificador." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "「記録」をクリックしてから、修飾キーとキーを押してください。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "기록을 클릭한 뒤 보조 키와 키를 누르세요." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "点击“录制”，然后按下修饰键和按键。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "點按「錄製」，再按修飾鍵加一個按鍵。" } }
+      }
+    },
+    "No shortcut": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Sin atajo" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ショートカットなし" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "단축키 없음" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无快捷键" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無快捷鍵" } }
+      }
+    },
+    "Press a shortcut…": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Pulsa un atajo…" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ショートカットを押してください…" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "단축키를 누르세요…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "请按下快捷键…" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "請按下快捷鍵…" } }
+      }
+    },
+    "Record shortcut": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Grabar el atajo" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ショートカットを記録" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "단축키 기록" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "录制快捷键" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "錄製快捷鍵" } }
+      }
+    },
+    "Reset to default": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Restablecer el predeterminado" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "デフォルトに戻す" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "기본값으로 재설정" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "恢复默认" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "恢復預設" } }
+      }
+    },
+    "Stop recording shortcut": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Detener la grabación del atajo" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ショートカットの記録を停止" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "단축키 녹화 중지" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "停止录制快捷键" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "停止錄製快捷鍵" } }
+      }
+    },
+    "Press a modifier and a key. Esc cancels.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Pulsa un modificador y una tecla. Esc cancela." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "修飾キーとキーを押してください。Esc でキャンセルします。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "보조 키와 키를 누르세요. Esc를 누르면 취소됩니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "请按下修饰键和按键。按 Esc 取消。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "請按下修飾鍵加一個按鍵。Esc 可取消。" } }
+      }
+    },
+    "%@ is stored as %@": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "%@ se guarda como %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ は %@ として保存されます" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@은(는) %@로 저장됩니다" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ 保存为 %@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ 存為 %@" } }
+      }
+    },
+    "This shortcut is not recognized: %@": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Este atajo no se reconoce: %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "このショートカットは認識できません: %@" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 단축키는 인식되지 않습니다: %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "此快捷键无法识别：%@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這個快捷鍵無法辨識：%@" } }
+      }
+    },
     "Press ⌘W twice to close": {
       "localizations": {
         "es": { "stringUnit": { "state": "translated", "value": "Pulsa ⌘W dos veces para cerrar" } },

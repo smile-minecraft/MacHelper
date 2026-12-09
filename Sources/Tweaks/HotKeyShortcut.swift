@@ -72,6 +72,21 @@ public struct HotKeyShortcut: Equatable, Sendable, CustomStringConvertible {
         return refused ? "global shortcut unavailable" : nil
     }
 
+    /// Formats a recorded key code and Carbon modifier mask as stored text, or nil when the
+    /// combination is not a shortcut: a bare key, or ⇧ on its own, would steal the key from
+    /// every app. The text is the same spelling `TweakShortcut.format` produces.
+    public static func format(keyCode: UInt16, carbonModifiers: UInt32) -> String? {
+        guard let key = keyCodes.first(where: { $0.value == keyCode })?.key,
+              carbonModifiers & (commandMask | controlMask | optionMask) != 0 else { return nil }
+        var parts: [String] = []
+        if carbonModifiers & controlMask != 0 { parts.append("ctrl") }
+        if carbonModifiers & optionMask != 0 { parts.append("opt") }
+        if carbonModifiers & shiftMask != 0 { parts.append("shift") }
+        if carbonModifiers & commandMask != 0 { parts.append("cmd") }
+        parts.append(key)
+        return parts.joined(separator: "+")
+    }
+
     /// The canonical spelling, the one the CLI accepts back: "ctrl+opt+w".
     public var description: String {
         var parts: [String] = []
