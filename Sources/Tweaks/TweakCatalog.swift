@@ -145,7 +145,7 @@ public enum TweakCatalog {
         TweakDefinition(id: .finderCutPaste, title: "Cut and paste files in Finder",
                         detail: "Move files with ⌘X / ⌘V instead of copying them.",
                         permissions: [.accessibility],
-                        options: [],
+                        options: [.init(id: "showCutBadge", kind: .bool, defaultValue: .bool(true))],
                         implemented: true),
         TweakDefinition(id: .finderNewFile, title: "New file in Finder",
                         detail: "Create a file or a folder in the folder the Finder window shows and start renaming it.",

@@ -127,6 +127,30 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "繼續" } }
       }
     },
+    "Cut %lld items · Press Esc to cancel": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "Cut %lld item · Press Esc to cancel" } },
+              "other": { "stringUnit": { "state": "translated", "value": "Cut %lld items · Press Esc to cancel" } }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": { "stringUnit": { "state": "translated", "value": "%lld elemento cortado · Pulsa Esc para cancelar" } },
+              "other": { "stringUnit": { "state": "translated", "value": "%lld elementos cortados · Pulsa Esc para cancelar" } }
+            }
+          }
+        },
+        "ja": { "stringUnit": { "state": "translated", "value": "%lld 項目をカット · Esc でキャンセル" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%lld개 항목 잘라냄 · Esc로 취소" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已剪切 %lld 个项目 · 按 Esc 取消" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已剪下 %lld 個項目 · 按 Esc 取消" } }
+      }
+    },
     "Done.": {
       "localizations": {
         "es": { "stringUnit": { "state": "translated", "value": "Listo." } },
@@ -368,6 +392,15 @@
         "ko": { "stringUnit": { "state": "translated", "value": "확장 프로그램까지 스크롤한 다음 Finder 옆의 ⓘ를 클릭하세요." } },
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "滚动到“扩展”，然后点按 Finder 旁边的 ⓘ。" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "捲動到「延伸功能」，然後按一下 Finder 旁邊的 ⓘ。" } }
+      }
+    },
+    "Show a badge on cut items": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Mostrar una insignia en los elementos cortados" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "カットした項目にバッジを表示" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "잘라낸 항목에 배지 표시" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在剪切的项目上显示角标" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在剪下的項目上顯示角標" } }
       }
     },
     "Show details": {

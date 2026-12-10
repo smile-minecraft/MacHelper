@@ -50,6 +50,7 @@ final class TweakEngine {
         // on, so a snapshot or measurement instance never answers one.
         FinderMenuChannel.shared.install()
         FinderMenuChannel.shared.activate()
+        installCutDisplaySink()
 
         observers.append(DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name(TweakStore.changeNotification), object: nil, queue: .main
@@ -133,6 +134,7 @@ final class TweakEngine {
         quitGuard.configure(enabled: latest.isEnabled(.inputQuitGuard), settings: latest,
                             frontmostBundleID: frontmostBundleID)
         dockClick.configure(enabled: latest.isEnabled(.dockClickAction), settings: latest, frontmost: frontmost)
+        finderCutPaste.setBadgeEnabled(latest.bool("showCutBadge", for: .finderCutPaste))
         finderCutPaste.configure(enabled: latest.isEnabled(.finderCutPaste), frontmost: frontmost)
         finderNewFile.configure(enabled: latest.isEnabled(.finderNewFile), settings: latest, frontmost: frontmost)
         trafficLights.configure(enabled: granted && latest.isEnabled(.windowTrafficLights), settings: latest,
@@ -207,6 +209,8 @@ final class TweakEngine {
 
     private func slowChecksIfDue() {
         pollTick += 1
+        _ = finderCutPaste.capturePendingCutIfReady()
+        _ = finderCutPaste.expireDisplayIfTimedOut()
         guard pollTick % Self.slowCheckEvery == 0 else { return }
         if needsFinderStatus { refreshFinderStatus() }
         refreshFreshGrant()
@@ -229,7 +233,29 @@ final class TweakEngine {
     }
 
     /// The extension's Cut item: from here on the next ⌘V in Finder moves what is on the clipboard.
-    func armFinderCut(changeCount: Int) { finderCutPaste.armCut(changeCount: changeCount) }
+    func armFinderCut(changeCount: Int, paths: [String] = []) { finderCutPaste.armCut(changeCount: changeCount, paths: paths) }
+
+    /// Wires the cut display sink once. Main-actor only: the behavior snapshots display state on
+    /// the tap thread and hands it here; this hop publishes the badge and shows/hides the hint.
+    func installCutDisplaySink() {
+        FinderCutBadgeBridge.install()
+        finderCutPaste.onDisplayChange = { [weak self] display in
+            Task { @MainActor in self?.applyCutDisplay(display) }
+        }
+    }
+
+    private func applyCutDisplay(_ display: FinderCutDisplay) {
+        FinderCutBadgeBridge.publish(paths: display.badgePaths)
+        if display.isShowing {
+            FinderHUD.showPersistent(cutHintText(count: display.itemCount))
+        } else {
+            FinderHUD.hidePersistent()
+        }
+    }
+
+    private func cutHintText(count: Int) -> String {
+        String(localized: "Cut \(count) items · Press Esc to cancel")
+    }
 
     private func publishStatus() {
         let activation = currentActivation

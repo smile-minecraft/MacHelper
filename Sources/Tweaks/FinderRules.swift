@@ -106,3 +106,96 @@ public struct FinderCutSession: Equatable, Sendable {
         return true
     }
 }
+
+
+/// The pure cut-display state: which files are currently cut and whether anything should be shown.
+///
+/// This type only decides display. It never touches the clipboard, Finder, or the file system, and
+/// it does not replace FinderCutSession: the session still owns whether the paste really moves files.
+/// Every path that ends a cut (paste, Escape, copy, app switch, timeout) funnels through clear(),
+/// so the badge and the hint cannot outlive the cut they describe.
+public struct FinderCutDisplay: Equatable, Sendable {
+    /// Files currently shown as cut. Empty means nothing to show.
+    public private(set) var paths: [String]
+    /// Whether the user has turned the badge on. Kept here so option-off is a display decision
+    /// testable without AppKit, while the badge channel itself stays presentation-only.
+    public private(set) var badgeEnabled: Bool
+
+    public init(badgeEnabled: Bool = true) {
+        paths = []
+        self.badgeEnabled = badgeEnabled
+    }
+
+    public var isShowing: Bool { !paths.isEmpty }
+    public var itemCount: Int { paths.count }
+
+    /// Paths the Finder extension should badge right now. Empty when nothing is cut or the option is off.
+    public var badgePaths: [String] { badgeEnabled ? paths : [] }
+
+    /// Options changes: turning the badge off drops it from `badgePaths` at once, so a stale
+    /// scissor cannot linger, while the hint for the cut in progress stays.
+    public mutating func setBadgeEnabled(_ enabled: Bool) {
+        badgeEnabled = enabled
+    }
+
+    /// A new cut replaces the previous one (a second cut replaces the first, like real Finder).
+    public mutating func showCut(paths newPaths: [String]) {
+        paths = Self.normalized(newPaths)
+    }
+
+    /// Every cut-ending event lands here: paste, Escape, copy, app switch, timeout.
+    public mutating func clear() { paths = [] }
+
+    private static func normalized(_ input: [String]) -> [String] {
+        var seen = Set<String>()
+        return input.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
+/// What travels between the app and the Finder extension for the cut badge.
+///
+/// The app posts the whole state as the distributed notification's `object` string (JSON); a
+/// string object is the one payload a sandboxed extension reliably receives, and no App Group is
+/// needed, which a Developer ID build without a provisioning profile could not use. The extension
+/// asks for the current state with `requestNotification` when it starts, so a late-starting or
+/// restarted extension still converges on the app's latest cut. The newest revision wins; an
+/// answer to the extension's request repeats the current revision and is accepted as well.
+public struct FinderCutBadgeState: Codable, Equatable, Sendable {
+    public var revision: Int
+    public var paths: [String]
+
+    public init(revision: Int = 0, paths: [String] = []) {
+        self.revision = revision
+        self.paths = paths
+    }
+
+    /// One spelling for a path on both sides: symlinks resolved (/var → /private/var) and no
+    /// trailing slash, so the app's clipboard paths match the URLs Finder asks the extension about.
+    public static func normalized(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    /// A revision that keeps growing across app restarts, so the extension can drop a stale or
+    /// repeated notification: milliseconds since 2001, never less than the previous revision + 1.
+    public static func nextRevision(after previous: Int, now: Date = Date()) -> Int {
+        max(previous + 1, Int(now.timeIntervalSinceReferenceDate * 1_000))
+    }
+
+    /// App → extension: `object` is `encoded()`.
+    public static let changeNotification = "com.machelper.MacHelper.finderCutBadge.changed"
+    /// Extension → app: no payload; the app answers with `changeNotification`.
+    public static let requestNotification = "com.machelper.MacHelper.finderCutBadge.request"
+
+    public func encoded() -> String? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(self) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Nil for anything that is not a state the app posted.
+    public static func decode(_ object: Any?) -> FinderCutBadgeState? {
+        guard let text = object as? String else { return nil }
+        return try? JSONDecoder().decode(FinderCutBadgeState.self, from: Data(text.utf8))
+    }
+}

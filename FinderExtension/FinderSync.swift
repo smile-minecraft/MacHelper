@@ -2,19 +2,79 @@ import Cocoa
 import FinderSync
 import Tweaks
 
-/// The Finder Sync extension: it only offers menu items. Every action travels to the app as a
-/// `machelper://finder/…` URL, because the extension is sandboxed and the app is the process that
-/// validates the paths and does the work.
+/// The Finder Sync extension: it offers menu items and badges cut files.
+/// Every menu action travels to the app as a `machelper://finder/…` URL, because the extension
+/// is sandboxed and the app is the process that validates the paths and does the work.
+/// The cut badge is the one exception: the app posts the cut list as a distributed notification
+/// (see `FinderCutBadgeState`); this extension only listens and badges.
+/// Badging is display-only: any failure here leaves cut/paste untouched.
 final class FinderSync: FIFinderSync {
     /// Which menu was asked for last. A right-click on a folder's background acts on the folder,
     /// whatever happens to be selected in another pane.
     private var askedKind: FIMenuKind = .contextualMenuForItems
+    /// Badge identifier registered with Finder once (scissor glyph, no text label).
+    private static let cutBadgeID = "com.machelper.cut"
+    /// The paths the app last reported as cut. Finder asks for each visible item's badge through
+    /// `requestBadgeIdentifier(for:)`, so a file scrolled into view after the cut still gets one.
+    private var cutPaths: Set<String> = []
+    private var cutRevision = 0
 
     override init() {
         super.init()
         // One extension for every folder: the menu items have to appear wherever a person
         // right-clicks, not only in a configured list of folders.
         FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
+        registerCutBadgeImage()
+        observeCutBadgeChanges()
+        // A cut made before this extension started: ask the app for its current state.
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name(FinderCutBadgeState.requestNotification), object: nil, userInfo: nil,
+            deliverImmediately: true)
+    }
+
+    /// Registers the scissor badge image once. Uses the system cut glyph when available so it
+    /// matches what a person expects next to a cut file, without drawing our own artwork.
+    private func registerCutBadgeImage() {
+        let controller = FIFinderSyncController.default()
+        if let image = NSImage(systemSymbolName: "scissors", accessibilityDescription: nil) {
+            controller.setBadgeImage(image, label: "", forBadgeIdentifier: Self.cutBadgeID)
+        } else {
+            controller.setBadgeImage(NSImage(), label: "", forBadgeIdentifier: Self.cutBadgeID)
+        }
+    }
+
+    private func observeCutBadgeChanges() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(FinderCutBadgeState.changeNotification), object: nil, queue: .main
+        ) { [weak self] note in
+            guard let state = FinderCutBadgeState.decode(note.object) else { return }
+            self?.apply(state)
+        }
+    }
+
+    private func apply(_ state: FinderCutBadgeState) {
+        // A late or repeated notification never replaces a newer cut; the app's answer to a
+        // request repeats the current revision, which applies again harmlessly.
+        guard state.revision >= cutRevision else { return }
+        cutRevision = state.revision
+        let next = Set(state.paths.map(FinderCutBadgeState.normalized))
+        let controller = FIFinderSyncController.default()
+        // An empty identifier removes the badge.
+        for path in cutPaths.subtracting(next) {
+            controller.setBadgeIdentifier("", for: URL(fileURLWithPath: path))
+        }
+        for path in next.subtracting(cutPaths) {
+            controller.setBadgeIdentifier(Self.cutBadgeID, for: URL(fileURLWithPath: path))
+        }
+        cutPaths = next
+    }
+
+    /// Finder asks for the badge of each item as it comes into view.
+    override func requestBadgeIdentifier(for url: URL) {
+        guard !cutPaths.isEmpty else { return }
+        let path = FinderCutBadgeState.normalized(url.path)
+        guard cutPaths.contains(path) else { return }
+        FIFinderSyncController.default().setBadgeIdentifier(Self.cutBadgeID, for: url)
     }
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
