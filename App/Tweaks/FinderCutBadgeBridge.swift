@@ -19,6 +19,10 @@ enum FinderCutBadgeBridge {
         ) { _ in
             MainActor.assumeIsolated { post() }
         }
+        // A fresh app has no cut: an extension still running from before the restart drops any
+        // badge it kept, since this revision is newer than anything the earlier run posted.
+        state = FinderCutBadgeState(revision: FinderCutBadgeState.nextRevision(after: 0), paths: [])
+        post()
     }
 
     static func publish(paths: [String]) {

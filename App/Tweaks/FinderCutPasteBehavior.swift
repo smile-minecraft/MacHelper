@@ -104,7 +104,14 @@ final class FinderCutPasteBehavior: @unchecked Sendable {
             return clipboardFilePathsLocked(expected: expected)
         }
         guard let paths = ready, !paths.isEmpty else { return false }
-        lock.withLock { pendingCaptureCount = nil; display.showCut(paths: paths) }
+        // Esc, a copy or a paste may have ended the cut between the two locks: show nothing then.
+        let shown = lock.withLock { () -> Bool in
+            guard pendingCaptureCount != nil, session.isArmed(at: Date()) else { return false }
+            pendingCaptureCount = nil
+            display.showCut(paths: paths)
+            return true
+        }
+        guard shown else { return false }
         emitDisplay()
         return true
     }
