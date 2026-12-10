@@ -137,7 +137,7 @@ enum FinderFileActions {
                 let created = try createFolder(in: folder, settings: settings)
                 revealAndRename(created)
             } catch {
-                report(error)
+                report(error, creatingFolder: true)
             }
         }
     }
@@ -151,7 +151,7 @@ enum FinderFileActions {
             let created = try createFolder(in: folder, settings: settings)
             revealAndRename(created)
         } catch {
-            report(error)
+            report(error, creatingFolder: true)
         }
     }
 
@@ -214,15 +214,16 @@ enum FinderFileActions {
         case couldNotWrite(String)
     }
 
-    private static func report(_ error: Error) {
+    private static func report(_ error: Error, creatingFolder: Bool = false) {
         switch error {
         case FinderAutomation.Failure.notPermitted:
             FinderHUD.show(String(localized: "Allow MacHelper to control Finder in System Settings › Privacy & Security › Automation."))
         case FinderAutomation.Failure.noFolderShown:
             FinderHUD.show(String(localized: "Open a Finder window first."))
         default:
-            // A folder that failed to be created reads as the folder's problem, not the file's.
-            FinderHUD.show(String(localized: "The folder could not be created in this folder."))
+            FinderHUD.show(creatingFolder
+                ? String(localized: "The folder could not be created in this folder.")
+                : String(localized: "The file could not be created in this folder."))
         }
     }
 }

@@ -240,13 +240,16 @@ import Testing
         #expect(FinderMenuURL.parse(url) == request)
     }
 
-    /// A new folder goes next to the right-clicked item: right-clicking one folder does not create
-    /// the new one inside it, while a background right-click names the folder itself.
-    @Test func newFolderLandsBesideTheRightClickedItem() {
-        let isDirectory: (String) -> Bool = { $0.hasSuffix("/") || $0 == "/Users/me/Desktop/Notes" }
-        #expect(FinderMenuRequestRules.newFolderFolder(for: ["/Users/me/Desktop/Notes"], isDirectory: isDirectory) == "/Users/me/Desktop")
-        #expect(FinderMenuRequestRules.newFolderFolder(for: ["/Users/me/Desktop/a.txt"], isDirectory: isDirectory) == "/Users/me/Desktop")
-        #expect(FinderMenuRequestRules.newFolderFolder(for: ["/Users/me/Desktop/"], isDirectory: isDirectory) == "/Users/me")
+    /// The extension sends the folder the window shows, and the new folder is created inside it,
+    /// never one level up; a request naming files lands next to them.
+    @Test func newFolderLandsInTheFolderTheWindowShows() throws {
+        let environment = FinderMenuRequestRules.Environment(
+            exists: { _ in true }, isDirectory: { !$0.hasSuffix(".txt") }, isWritableDirectory: { _ in true })
+        let window = FinderMenuRequest(action: .newFolder, paths: ["/Users/me/Desktop/Projects"], template: nil, id: "nf-2")
+        #expect(try #require(FinderMenuRequestRules.validate(window, environment)).paths == ["/Users/me/Desktop/Projects"])
+        let files = FinderMenuRequest(action: .newFolder, paths: ["/Users/me/Desktop/a.txt", "/Users/me/Desktop/b.txt"],
+                                      template: nil, id: "nf-3")
+        #expect(try #require(FinderMenuRequestRules.validate(files, environment)).paths == ["/Users/me/Desktop"])
     }
 
     /// Validation refuses a new-folder request whose paths are missing, relative, traversal, system

@@ -163,13 +163,9 @@ public enum FinderMenuRequestRules {
         }
         switch request.action {
         case .newFile, .newFolder:
-            // One folder to create the file in. A right-click on files names the files, and the
-            // new file belongs next to them, in the folder the window shows. A new folder follows
-            // the same rule, except it never lands inside the folder that was right-clicked when
-            // that folder was only the selection: `newFolderFolder` sends it to the window's folder.
-            let folder = request.action == .newFolder
-                ? newFolderFolder(for: paths, isDirectory: environment.isDirectory)
-                : newFileFolder(for: paths, isDirectory: environment.isDirectory)
+            // One folder to create the file or folder in. The extension sends the folder the window
+            // shows; a right-click on files names the files, and the new item belongs next to them.
+            let folder = newFileFolder(for: paths, isDirectory: environment.isDirectory)
             let resolvedFolder = (environment.canonical(folder) as NSString).standardizingPath
             guard isSafePath(resolvedFolder), isUserLocation(resolvedFolder),
                   environment.isWritableDirectory(resolvedFolder) else { return nil }
@@ -181,20 +177,11 @@ public enum FinderMenuRequestRules {
                                  template: request.template, id: request.id)
     }
 
-    /// Where New File creates its file: the folder itself when one folder was sent (a right-click on
+    /// Where New File and New Folder create their item: the folder itself when one folder was sent (a right-click on
     /// a folder's background or on one folder), otherwise the folder holding the first item.
     public static func newFileFolder(for paths: [String], isDirectory: (String) -> Bool) -> String {
         guard let first = paths.first else { return "/" }
         if paths.count == 1, isDirectory(first) { return first }
-        return (first as NSString).deletingLastPathComponent
-    }
-
-    /// Where New Folder creates its folder: the folder itself only when the right-click landed on
-    /// its background, otherwise the folder holding the first item. Unlike New File, right-clicking
-    /// one folder creates the new folder next to it, not inside it: ⇧⌘N in Finder does the same,
-    /// and "new folder inside the folder I just clicked" is the one surprise nobody asked for.
-    public static func newFolderFolder(for paths: [String], isDirectory: (String) -> Bool) -> String {
-        guard let first = paths.first else { return "/" }
         return (first as NSString).deletingLastPathComponent
     }
 

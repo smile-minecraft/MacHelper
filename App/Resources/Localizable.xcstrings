@@ -45052,6 +45052,15 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "請先開啟一個 Finder 視窗。" } }
       }
     },
+    "The file could not be created in this folder.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "No se pudo crear el archivo en esta carpeta." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "このフォルダにファイルを作成できませんでした。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 폴더에 파일을 만들 수 없습니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法在此文件夹中创建文件。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法在此資料夾中建立檔案。" } }
+      }
+    },
     "The Finder selection is no longer available.": {
       "localizations": {
         "es": { "stringUnit": { "state": "translated", "value": "La selección del Finder ya no está disponible." } },
