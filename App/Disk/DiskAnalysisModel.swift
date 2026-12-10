@@ -91,6 +91,7 @@ struct HoverInfo: Equatable {
 final class DiskAnalysisModel {
     enum Phase: Equatable {
         case idle
+        case loadingSavedScan
         case scanning
         case done
         case failed(String)
@@ -107,7 +108,6 @@ final class DiskAnalysisModel {
             guard target != oldValue else { return }
             cancel()
             resetDisplay()
-            isLoadingSavedScan = false
             revision += 1
             loadVolume()
             loadSavedScan()
@@ -165,9 +165,8 @@ final class DiskAnalysisModel {
     /// writing two different scanners' counters made the figures on screen jump up and down for
     /// the whole scan.
     @ObservationIgnored private var progressTask: Task<Void, Never>?
-    @ObservationIgnored private let cache = ScanResultCache()
+    @ObservationIgnored private let cache: ScanResultCache
     @ObservationIgnored private var restoreGeneration = 0
-    @ObservationIgnored private var isLoadingSavedScan = false
 
     /// Restoring a saved scan parses a multi-megabyte JSON tree and rebuilds every node. Keep
     /// the last two restored trees for this session so switching back to a location is instant;
@@ -196,7 +195,10 @@ final class DiskAnalysisModel {
     /// volume from being remembered forever.
     private static let volumeCacheLimit = 8
 
-    init() {
+    /// `cache` is where saved scans are read and written; tests pass one in a temporary directory
+    /// so they never touch the person's own saved scans.
+    init(cache: ScanResultCache = ScanResultCache()) {
+        self.cache = cache
         let available = ScanTarget.available()
         targets = available
         let saved = UserDefaults.standard.string(forKey: Self.lastScanTargetKey)
@@ -240,7 +242,7 @@ final class DiskAnalysisModel {
     /// Loads the saved result for `target` when the screen has nothing to show. Only the snapshot
     /// file is read; nothing under the saved root is opened or listed.
     func restoreSavedScanIfNeeded() {
-        guard root == nil, phase == .idle, !isLoadingSavedScan else { return }
+        guard root == nil, phase == .idle else { return }
         loadSavedScan()
     }
 
@@ -256,7 +258,6 @@ final class DiskAnalysisModel {
         }
         treeCache.removeValue(forKey: key)
         resetDisplay()
-        isLoadingSavedScan = false
         revision += 1
     }
 
@@ -266,7 +267,6 @@ final class DiskAnalysisModel {
         let key = cacheKey(for: target.url)
         if let cached = treeCache[key] {
             restoreGeneration += 1
-            isLoadingSavedScan = false
             applySavedScan(cached)
             PageLoadProbe.mark(.disk, "cache")
             PageLoadProbe.mark(.disk, "content")
@@ -275,7 +275,7 @@ final class DiskAnalysisModel {
         }
         restoreGeneration += 1
         let generation = restoreGeneration
-        isLoadingSavedScan = true
+        phase = .loadingSavedScan
         let cache = cache
         Task { [weak self] in
             // Return only the restored tree and its small metadata. Keeping the decoded
@@ -290,9 +290,9 @@ final class DiskAnalysisModel {
                 let insights = SpaceInsights.find(in: tree, options: options, lastUse: { _ in nil })
                 return (snapshot.scannedAt, snapshot.elapsed, snapshot.progress, tree, insights)
             }.value
-            guard let self, self.restoreGeneration == generation else { return }
-            self.isLoadingSavedScan = false
+            guard let self, self.restoreGeneration == generation, self.phase == .loadingSavedScan else { return }
             guard let (scannedAt, elapsed, progress, tree, insights) = loaded else {
+                self.phase = .idle
                 PageLoadProbe.mark(.disk, "empty")
                 return
             }
@@ -410,7 +410,6 @@ final class DiskAnalysisModel {
     func scan() {
         cancel()
         restoreGeneration += 1
-        isLoadingSavedScan = false
         let scanner = DiskScanner()
         self.scanner = scanner
         phase = .scanning
@@ -661,7 +660,7 @@ final class DiskAnalysisModel {
         progressTask = nil
         scanner?.cancel()
         scanner = nil
-        if phase == .scanning { phase = .idle }
+        if phase == .scanning || phase == .loadingSavedScan { phase = .idle }
     }
 
     // MARK: Navigation

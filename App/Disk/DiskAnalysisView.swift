@@ -17,9 +17,13 @@ struct DiskAnalysisView: View {
     /// The least of the notes that stays on screen; below that the chart keeps its own minimum.
     private static let notesMinHeight: CGFloat = 48
     /// Height of the notes above the chart and of the line under it, so the chart takes exactly
-    /// the room they leave. Both settle on the first layout pass.
-    @State private var notesHeight: CGFloat = 0
-    @State private var hintHeight: CGFloat = 0
+    /// the room they leave. They start at the hint's single-line height and the notes floor rather
+    /// than zero: `onGeometryChange` only reports after the first layout, so a zero start sized
+    /// the chart for a column that did not exist yet and re-laid it out a frame later, which is
+    /// the jump seen when a restored scan appears. Once measured they keep the last value across
+    /// state swaps, so a restore never collapses the column back to the seed.
+    @State private var notesHeight: CGFloat = DiskAnalysisView.notesMinHeight
+    @State private var hintHeight: CGFloat = 15
 
     enum SideTab: String, CaseIterable, Identifiable {
         case contents, largest, duplicates, changes, insights
@@ -146,6 +150,14 @@ struct DiskAnalysisView: View {
 
     @ViewBuilder private var content: some View {
         switch model.phase {
+        case .loadingSavedScan:
+            VStack(spacing: 14) {
+                ScanningArt(art: "px.empty.scan")
+                Text("Loading saved scan…")
+                    .font(.mhCallout).foregroundStyle(Palette.textMuted)
+                ProgressView().controlSize(.small)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .idle where model.root == nil:
             ScrollingCenter {
                 PixelEmptyState(art: "px.empty.scan", title: "Disk Analysis",
@@ -229,6 +241,10 @@ struct DiskAnalysisView: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: chart)
+            // The chart's height settles from the measured notes and hint. Animating that settle
+            // moves the chart after it appears, so a height change never animates; the cross-fade
+            // on `model.mode` still plays.
+            .animation(nil, value: chart)
             .animation(Motion.fade, value: model.mode)
 
             // A saved scan cannot be collected from; the banner explains why, so the collector

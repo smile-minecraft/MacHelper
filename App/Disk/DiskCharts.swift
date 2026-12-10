@@ -664,6 +664,11 @@ private struct ZoomTransition: ViewModifier {
     /// Whether the chart itself grows or shrinks. Only then is `scale` touched at all.
     static func playsMovement(reduced: Bool, isPixel: Bool) -> Bool { !reduced && !isPixel }
 
+    /// The opacity the new folder starts from. A dip to 0.35 read as a white flash over the
+    /// window background, so with movement the scale alone carries the change. Reduce Motion has
+    /// no scale, and keeps a shallow cross-fade so the change still reads as one.
+    static func startOpacity(reduced: Bool) -> Double { reduced ? 0.7 : 1 }
+
     /// The fade that accompanies the movement, or the plain cross-fade when movement is dropped.
     /// Nil in the pixel look, which cuts.
     static func animation(reduced: Bool, isPixel: Bool) -> Animation? {
@@ -683,7 +688,7 @@ private struct ZoomTransition: ViewModifier {
                 if Self.playsMovement(reduced: reduced, isPixel: isPixel) {
                     scale = inward ? 0.9 : 1.08
                 }
-                opacity = 0.35
+                opacity = Self.startOpacity(reduced: reduced)
                 withAnimation(animation) {
                     scale = 1
                     opacity = 1
