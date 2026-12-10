@@ -80,8 +80,9 @@ enum FinderMenuService {
             return
         }
         // The keyboard tweak owns the cut state: arming it is what turns the next ⌘V into ⌥⌘V.
-        TweakEngine.shared.armFinderCut(changeCount: pasteboard.changeCount)
-        FinderHUD.show(String(localized: "Cut. Paste in Finder to move the items."))
+        // The validated paths are exactly what was written to the clipboard, so the badge shows
+        // the same items the next paste would move. The persistent hint flows via the display sink.
+        TweakEngine.shared.armFinderCut(changeCount: pasteboard.changeCount, paths: paths)
     }
 
     private static func isDirectory(_ path: String) -> Bool {

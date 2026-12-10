@@ -2,20 +2,92 @@ import Cocoa
 import FinderSync
 import Tweaks
 
-/// The Finder Sync extension: it only offers menu items. Every action travels to the app as a
-/// `machelper://finder/…` URL, because the extension is sandboxed and the app is the process that
-/// validates the paths and does the work.
+/// The Finder Sync extension: it offers menu items and badges cut files.
+/// Every menu action travels to the app as a `machelper://finder/…` URL, because the extension
+/// is sandboxed and the app is the process that validates the paths and does the work.
+/// The cut badge is the one exception: the app writes the cut list to the shared App Group
+/// container and posts a distributed notification; this extension only reads and badges.
+/// Badging is display-only: any failure here leaves cut/paste untouched.
 final class FinderSync: FIFinderSync {
     /// Which menu was asked for last. A right-click on a folder's background acts on the folder,
     /// whatever happens to be selected in another pane.
     private var askedKind: FIMenuKind = .contextualMenuForItems
+    /// Badge identifier registered with Finder once (scissor glyph, no text label).
+    private static let cutBadgeID = "com.machelper.cut"
+    /// Currently badged paths from the shared container. Kept so a directory becoming visible
+    /// later can be re-badged (requestBadgeIdentifier only works for observed, visible items).
+    private var cutPaths: [String] = []
 
     override init() {
         super.init()
         // One extension for every folder: the menu items have to appear wherever a person
         // right-clicks, not only in a configured list of folders.
         FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
+        registerCutBadgeImage()
+        refreshCutPathsFromContainer()
+        observeCutBadgeChanges()
     }
+
+    /// Registers the scissor badge image once. Uses the system cut glyph when available so it
+    /// matches what a person expects next to a cut file, without drawing our own artwork.
+    private func registerCutBadgeImage() {
+        let controller = FIFinderSyncController.default()
+        if let image = NSImage(systemSymbolName: "scissors", accessibilityDescription: nil) {
+            controller.setBadgeImage(image, label: "", forBadgeIdentifier: Self.cutBadgeID)
+        } else {
+            controller.setBadgeImage(NSImage(), label: "", forBadgeIdentifier: Self.cutBadgeID)
+        }
+    }
+
+    private func observeCutBadgeChanges() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(FinderCutBadgeState.changeNotification), object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.refreshCutPathsFromContainer()
+        }
+    }
+
+    private func refreshCutPathsFromContainer() {
+        guard let directory = FinderCutBadgeState.containerURL(),
+              let state = FinderCutBadgeState.read(from: directory) else { return }
+        let removed = cutPaths.filter { !state.paths.contains($0) }
+        cutPaths = state.paths
+        clearBadges(for: removed)
+        applyCutBadges()
+    }
+
+    /// Clears badges for paths no longer cut. setBadgeIdentifier(nil) removes the badge; Finder
+    /// drops it anyway when the window closes, but an explicit clear keeps a paste/Esc instant.
+    private func clearBadges(for paths: [String]) {
+        let controller = FIFinderSyncController.default()
+        for path in paths {
+            controller.setBadgeIdentifier(nil, for: URL(fileURLWithPath: path))
+        }
+    }
+
+    /// Re-applies badges for the current cut list. requestBadgeIdentifier only answers for items
+    /// in directories this extension is observing and that are visible, so a file scrolled into
+    /// view after the cut gets its badge when its directory becomes visible.
+    private func applyCutBadges() {
+        let controller = FIFinderSyncController.default()
+        for path in cutPaths {
+            let url = URL(fileURLWithPath: path)
+            _ = controller.requestBadgeIdentifier(for: url)
+            controller.setBadgeIdentifier(Self.cutBadgeID, for: url)
+        }
+    }
+
+
+    override func beginObservingDirectory(at url: URL) {
+        super.beginObservingDirectory(at: url)
+        applyCutBadges()
+    }
+
+
+    override func endObservingDirectory(at url: URL) {
+        super.endObservingDirectory(at: url)
+    }
+
 
     override func menu(for menuKind: FIMenuKind) -> NSMenu? {
         askedKind = menuKind

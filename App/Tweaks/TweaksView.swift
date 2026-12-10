@@ -236,6 +236,7 @@ struct TweaksView: View {
         case "baseName": "File name"
         case "folderShortcut": "New folder shortcut"
         case "folderBaseName": "Folder name"
+        case "showCutBadge": "Show a badge on cut items"
         case "customExtension": "Custom extension"
         case "terminalBundleID": "Terminal app bundle id"
         case "quit": "Quit app on the last window"

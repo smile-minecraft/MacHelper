@@ -80,6 +80,59 @@ enum FinderHUD {
         }
     }
 
+    /// Shows a persistent cut hint that stays until hidePersistent() is called.
+    /// Same non-activating panel as show(): never takes focus, Reduce Motion skips the fade.
+    static func showPersistent(_ message: String) {
+        hideTask?.cancel()
+        hideTask = nil
+        if panel == nil { createPanel() }
+        guard let panel, let hosted else { return }
+        hosted.rootView = FinderHUDView(message: message)
+        panel.setFrame(NSRect(x: 0, y: 0, width: 420, height: 52), display: false)
+        if let screen = NSScreen.main {
+            let frame = screen.visibleFrame
+            panel.setFrameOrigin(NSPoint(x: frame.midX - 210, y: frame.maxY - 100))
+        }
+        if !isVisible {
+            panel.alphaValue = Motion.reduced ? 1 : 0
+            panel.orderFrontRegardless()
+            if !Motion.reduced {
+                NSAnimationContext.beginGrouping()
+                NSAnimationContext.current.duration = Self.fadeInDuration
+                panel.animator().alphaValue = 1
+                NSAnimationContext.endGrouping()
+            }
+            isVisible = true
+        } else {
+            panel.orderFrontRegardless()
+        }
+    }
+
+    /// Hides a persistent hint (or any visible hint) now. No-op when nothing is showing.
+    static func hidePersistent() {
+        hideTask?.cancel()
+        hideTask = nil
+        guard isVisible, let panel else { return }
+        switch Self.hideAction(reduced: Motion.reduced) {
+        case .orderOutNow:
+            isVisible = false
+            panel.alphaValue = 0
+            panel.orderOut(nil)
+        case .fadeOutThenOrderOutIfStillHidden:
+            isVisible = false
+            NSAnimationContext.beginGrouping()
+            NSAnimationContext.current.duration = Self.fadeOutDuration
+            NSAnimationContext.current.completionHandler = {
+                guard Self.ordersOutAfterFadeOut(alpha: panel.alphaValue, isVisible: Self.isVisible) else { return }
+                panel.orderOut(nil)
+            }
+            panel.animator().alphaValue = 0
+            NSAnimationContext.endGrouping()
+        }
+    }
+
+    /// Whether a persistent cut hint is currently up. Used by tests and diagnostics.
+    static var isPersistentVisible: Bool { isVisible }
     /// AppKit needs a number, and `Motion` only exposes SwiftUI curves, so the two durations are
     /// kept here, named, next to the reason: in 0.14 s, out 0.2 s — short enough that a hint which
     /// appears while the person is in Finder never makes them wait for it. Reduce Motion skips both

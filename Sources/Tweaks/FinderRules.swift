@@ -106,3 +106,87 @@ public struct FinderCutSession: Equatable, Sendable {
         return true
     }
 }
+
+
+/// The pure cut-display state: which files are currently cut and whether anything should be shown.
+///
+/// This type only decides display. It never touches the clipboard, Finder, or the file system, and
+/// it does not replace FinderCutSession: the session still owns whether the paste really moves files.
+/// Every path that ends a cut (paste, Escape, copy, app switch, timeout) funnels through clear(),
+/// so the badge and the hint cannot outlive the cut they describe.
+public struct FinderCutDisplay: Equatable, Sendable {
+    /// Files currently shown as cut. Empty means nothing to show.
+    public private(set) var paths: [String]
+    /// Whether the user has turned the badge on. Kept here so option-off is a display decision
+    /// testable without AppKit, while the badge channel itself stays presentation-only.
+    public private(set) var badgeEnabled: Bool
+
+    public init(badgeEnabled: Bool = true) {
+        paths = []
+        self.badgeEnabled = badgeEnabled
+    }
+
+    public var isShowing: Bool { !paths.isEmpty }
+    public var itemCount: Int { paths.count }
+
+    /// Paths the Finder extension should badge right now. Empty when nothing is cut or the option is off.
+    public var badgePaths: [String] { badgeEnabled ? paths : [] }
+
+    /// Options changes: turning the badge off clears it at once so a stale scissor cannot linger.
+    public mutating func setBadgeEnabled(_ enabled: Bool) {
+        badgeEnabled = enabled
+        if !enabled { paths = [] }
+    }
+
+    /// A new cut replaces the previous one (a second cut replaces the first, like real Finder).
+    public mutating func showCut(paths newPaths: [String]) {
+        paths = Self.normalized(newPaths)
+    }
+
+    /// Every cut-ending event lands here: paste, Escape, copy, app switch, timeout.
+    public mutating func clear() { paths = [] }
+
+    private static func normalized(_ input: [String]) -> [String] {
+        var seen = Set<String>()
+        return input.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+}
+
+/// What travels between the app and the Finder extension for the cut badge.
+///
+/// The app is the only writer: it writes the current cut paths to the shared App Group container
+/// and then posts a distributed notification carrying only a revision. The extension reads the
+/// container file itself, so a missed notification or a late-starting extension still converges on
+/// the last written state (last write wins). Notification userInfo is deliberately not used to
+/// carry the path list: DistributedNotificationCenter does not guarantee it to sandboxed
+/// receivers, and the list can be long enough to matter.
+public struct FinderCutBadgeState: Codable, Equatable, Sendable {
+    public var revision: Int
+    public var paths: [String]
+
+    public init(revision: Int = 0, paths: [String] = []) {
+        self.revision = revision
+        self.paths = paths
+    }
+
+    public static let changeNotification = "com.machelper.MacHelper.finderCutBadge.changed"
+    /// App Group identifier of the containing app; the extension entitlement must match.
+    public static let appGroupID = "group.com.machelper.MacHelper"
+    public static let fileName = "finder-cut-badge.json"
+
+    public static func containerURL(fileManager: FileManager = .default) -> URL? {
+        fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
+    }
+
+    public func write(to directory: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let data = try encoder.encode(self)
+        try data.write(to: directory.appending(path: Self.fileName), options: [.atomic])
+    }
+
+    public static func read(from directory: URL) -> FinderCutBadgeState? {
+        guard let data = try? Data(contentsOf: directory.appending(path: fileName)) else { return nil }
+        return try? JSONDecoder().decode(FinderCutBadgeState.self, from: data)
+    }
+}
