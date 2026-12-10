@@ -147,7 +147,7 @@ struct TweaksView: View {
                        in: (option.minimum ?? 0)...(option.maximum ?? 1), step: 0.1)
             }
         case .string:
-            if option.id == "shortcut" || option.id == "hotkey" {
+            if option.id == "shortcut" || option.id == "folderShortcut" || option.id == "hotkey" {
                 ShortcutRecorder(label: LocalizedStringKey(optionLabel(option.id)),
                                  value: model.settings.string(option.id, for: id),
                                  defaultValue: option.defaultValue.stringValue ?? "",
@@ -234,6 +234,8 @@ struct TweaksView: View {
         case "rtf": "Rich text"
         case "custom": "Custom extension"
         case "baseName": "File name"
+        case "folderShortcut": "New folder shortcut"
+        case "folderBaseName": "Folder name"
         case "customExtension": "Custom extension"
         case "terminalBundleID": "Terminal app bundle id"
         case "quit": "Quit app on the last window"

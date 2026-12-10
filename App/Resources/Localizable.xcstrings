@@ -44123,13 +44123,40 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 Finder 中新增檔案" } }
       }
     },
-    "Create a file in the folder the Finder window shows and start renaming it.": {
+    "Create a file or a folder in the folder the Finder window shows and start renaming it.": {
       "localizations": {
-        "es": { "stringUnit": { "state": "translated", "value": "Crea un archivo en la carpeta que muestra la ventana del Finder y empieza a renombrarlo." } },
-        "ja": { "stringUnit": { "state": "translated", "value": "Finder ウインドウに表示中のフォルダにファイルを作成し、名前の変更を開始します。" } },
-        "ko": { "stringUnit": { "state": "translated", "value": "Finder 윈도우에 표시된 폴더에 파일을 만들고 이름 바꾸기를 시작합니다." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在 Finder 窗口显示的文件夹中创建文件，并开始重命名。" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 Finder 視窗顯示的資料夾中建立檔案，並開始重新命名。" } }
+        "es": { "stringUnit": { "state": "translated", "value": "Crea un archivo o una carpeta en la carpeta que muestra la ventana del Finder y empieza a renombrarlo." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Finder ウインドウに表示中のフォルダにファイルまたはフォルダを作成し、名前の変更を開始します。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Finder 윈도우에 표시된 폴더에 파일이나 폴더를 만들고 이름 바꾸기를 시작합니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在 Finder 窗口显示的文件夹中创建文件或文件夹，并开始重命名。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 Finder 視窗顯示的資料夾中建立檔案或資料夾，並開始重新命名。" } }
+      }
+    },
+    "New folder shortcut": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Atajo para nueva carpeta" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "新しいフォルダのショートカット" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "새 폴더 단축키" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "新建文件夹快捷键" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "新資料夾快速鍵" } }
+      }
+    },
+    "Folder name": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Nombre de la carpeta" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "フォルダ名" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "폴더 이름" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "文件夹名称" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "資料夾名稱" } }
+      }
+    },
+    "The folder could not be created in this folder.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "No se pudo crear la carpeta en esta carpeta." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "このフォルダにフォルダを作成できませんでした。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 폴더에 폴더를 만들 수 없습니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法在此文件夹中创建文件夹。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法在此資料夾中建立資料夾。" } }
       }
     },
     "Finder context menu items": {
@@ -44141,13 +44168,13 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "Finder 右鍵選單項目" } }
       }
     },
-    "Add New File, Copy Path, Open in Terminal and Cut to Finder's right-click menu.": {
+    "Add New File, New Folder, Copy Path, Open in Terminal and Cut to Finder's right-click menu.": {
       "localizations": {
-        "es": { "stringUnit": { "state": "translated", "value": "Añade Nuevo archivo, Copiar ruta, Abrir en Terminal y Cortar al menú contextual del Finder." } },
-        "ja": { "stringUnit": { "state": "translated", "value": "Finder の右クリックメニューに「新規ファイル」「パスをコピー」「ターミナルで開く」「カット」を追加します。" } },
-        "ko": { "stringUnit": { "state": "translated", "value": "Finder의 상황에 맞는 메뉴에 '새 파일', '경로 복사', '터미널에서 열기', '잘라내기'를 추가합니다." } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在 Finder 右键菜单中加入“新建文件”、“拷贝路径”、“在终端中打开”和“剪切”。" } },
-        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 Finder 右鍵選單中加入「新增檔案」、「拷貝路徑」、「在終端機中開啟」和「剪下」。" } }
+        "es": { "stringUnit": { "state": "translated", "value": "Añade Nuevo archivo, Nueva carpeta, Copiar ruta, Abrir en Terminal y Cortar al menú contextual del Finder." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Finder の右クリックメニューに「新規ファイル」「新しいフォルダ」「パスをコピー」「ターミナルで開く」「カット」を追加します。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Finder의 상황에 맞는 메뉴에 '새 파일', '새 폴더', '경로 복사', '터미널에서 열기', '잘라내기'를 추가합니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在 Finder 右键菜单中加入“新建文件”、“新建文件夹”、“拷贝路径”、“在终端中打开”和“剪切”。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 Finder 右鍵選單中加入「新增檔案」、「新增資料夾」、「拷貝路徑」、「在終端機中開啟」和「剪下」。" } }
       }
     },
     "Fit Finder column widths": {

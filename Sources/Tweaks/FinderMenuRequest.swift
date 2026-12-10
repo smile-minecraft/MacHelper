@@ -4,6 +4,7 @@ import Foundation
 /// clipboard itself: it sends a request and the app decides whether to act on it.
 public enum FinderMenuAction: String, CaseIterable, Codable, Sendable {
     case newFile = "new-file"
+    case newFolder = "new-folder"
     case copyPath = "copy-path"
     case openTerminal = "open-terminal"
     case cut
@@ -14,7 +15,8 @@ public struct FinderMenuRequest: Equatable, Sendable {
     public let action: FinderMenuAction
     /// Absolute paths, exactly as Finder reported them. Validation happens in the app.
     public let paths: [String]
-    /// Only for `newFile`; nil keeps whatever the tweak's settings say.
+    /// Only for `newFile`; nil keeps whatever the tweak's settings say. A `newFolder` request
+    /// carries no template: the folder's name comes from the tweak's settings instead.
     public let template: FinderFileTemplate?
     /// Identifies the request so the two delivery paths (URL scheme, distributed notification)
     /// cannot run the same click twice.
@@ -160,9 +162,9 @@ public enum FinderMenuRequestRules {
             paths.append(resolved)
         }
         switch request.action {
-        case .newFile:
-            // One folder to create the file in. A right-click on files names the files, and the
-            // new file belongs next to them, in the folder the window shows.
+        case .newFile, .newFolder:
+            // One folder to create the file or folder in. The extension sends the folder the window
+            // shows; a right-click on files names the files, and the new item belongs next to them.
             let folder = newFileFolder(for: paths, isDirectory: environment.isDirectory)
             let resolvedFolder = (environment.canonical(folder) as NSString).standardizingPath
             guard isSafePath(resolvedFolder), isUserLocation(resolvedFolder),
@@ -175,7 +177,7 @@ public enum FinderMenuRequestRules {
                                  template: request.template, id: request.id)
     }
 
-    /// Where New File creates its file: the folder itself when one folder was sent (a right-click on
+    /// Where New File and New Folder create their item: the folder itself when one folder was sent (a right-click on
     /// a folder's background or on one folder), otherwise the folder holding the first item.
     public static func newFileFolder(for paths: [String], isDirectory: (String) -> Bool) -> String {
         guard let first = paths.first else { return "/" }

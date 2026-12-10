@@ -31,6 +31,10 @@ public enum FinderFileTemplate: String, CaseIterable, Codable, Sendable {
 /// touching a disk.
 public enum FinderNewFileRules {
     public static let defaultBaseName = "Untitled"
+    /// The base name the first folder gets. "untitled folder" is all lowercase on purpose: it is
+    /// what the option starts with, so it reads as a name the person chose rather than a default
+    /// the app imposed, and the numbered form ("untitled folder 2") stays distinct from a file's.
+    public static let defaultFolderBaseName = "untitled folder"
     /// Long enough for the digits of any realistic folder; stops a pathological folder from
     /// turning one keystroke into thousands of `lstat` calls.
     public static let uniqueAttempts = 1_000
@@ -71,6 +75,13 @@ public enum FinderNewFileRules {
             return candidate(number)
         }
         return candidate(uniqueAttempts + 1)
+    }
+
+    /// The name of a new folder next to whatever is already there: "untitled folder", then
+    /// "untitled folder 2" … No extension, because a folder has none, and the comparison stays
+    /// case-insensitive for the same reason the file name's does.
+    public static func uniqueFolderName(base: String, existing: Set<String>) -> String {
+        uniqueFileName(base: base, pathExtension: "", existing: existing)
     }
 
     /// The extension the tweak creates: the template's own, or the one the person typed for a
