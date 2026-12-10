@@ -1,30 +1,39 @@
 import Foundation
 import Tweaks
 
-/// App-side writer for the cut badge channel.
+/// App-side sender for the cut badge channel.
 ///
-/// Writes the current cut paths to the shared App Group container and posts a distributed
-/// notification (revision only). The Finder extension reads the container itself. Every failure
-/// here is swallowed on purpose: the badge is display-only, so a missing container, a disabled
-/// extension, or a failed post must never break cut/copy/paste. The container directory can be
-/// injected for tests.
+/// Posts the current cut paths as a distributed notification whose `object` is the JSON state, and
+/// answers the extension's request for the latest state. Nothing here can fail loudly: the badge is
+/// display-only, so a disabled extension or a dropped notification never affects cut and paste.
 @MainActor
 enum FinderCutBadgeBridge {
-    private static var revision = 0
+    private static var state = FinderCutBadgeState()
+    private static var requestObserver: NSObjectProtocol?
 
-    /// Test seam: where the state file lives. Nil means the real App Group container.
-    static var containerOverride: URL?
+    /// Answers an extension that starts (or restarts) after the cut with the current state.
+    static func install() {
+        guard requestObserver == nil else { return }
+        requestObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(FinderCutBadgeState.requestNotification), object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { post() }
+        }
+    }
 
     static func publish(paths: [String]) {
-        revision += 1
-        let state = FinderCutBadgeState(revision: revision, paths: paths)
-        guard let directory = containerOverride ?? FinderCutBadgeState.containerURL()
-        else { return }
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? state.write(to: directory)
-        DistributedNotificationCenter.default().postNotificationName(
-            NSNotification.Name(FinderCutBadgeState.changeNotification), object: nil, userInfo: nil, deliverImmediately: true)
+        // An unchanged list is not re-sent: the display sink fires on every cut-related key.
+        guard paths != state.paths else { return }
+        state = FinderCutBadgeState(revision: state.revision + 1, paths: paths)
+        post()
     }
 
     static func clear() { publish(paths: []) }
+
+    private static func post() {
+        guard let object = state.encoded() else { return }
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name(FinderCutBadgeState.changeNotification), object: object, userInfo: nil,
+            deliverImmediately: true)
+    }
 }

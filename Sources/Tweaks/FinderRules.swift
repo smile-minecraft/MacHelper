@@ -132,10 +132,10 @@ public struct FinderCutDisplay: Equatable, Sendable {
     /// Paths the Finder extension should badge right now. Empty when nothing is cut or the option is off.
     public var badgePaths: [String] { badgeEnabled ? paths : [] }
 
-    /// Options changes: turning the badge off clears it at once so a stale scissor cannot linger.
+    /// Options changes: turning the badge off drops it from `badgePaths` at once, so a stale
+    /// scissor cannot linger, while the hint for the cut in progress stays.
     public mutating func setBadgeEnabled(_ enabled: Bool) {
         badgeEnabled = enabled
-        if !enabled { paths = [] }
     }
 
     /// A new cut replaces the previous one (a second cut replaces the first, like real Finder).
@@ -154,12 +154,11 @@ public struct FinderCutDisplay: Equatable, Sendable {
 
 /// What travels between the app and the Finder extension for the cut badge.
 ///
-/// The app is the only writer: it writes the current cut paths to the shared App Group container
-/// and then posts a distributed notification carrying only a revision. The extension reads the
-/// container file itself, so a missed notification or a late-starting extension still converges on
-/// the last written state (last write wins). Notification userInfo is deliberately not used to
-/// carry the path list: DistributedNotificationCenter does not guarantee it to sandboxed
-/// receivers, and the list can be long enough to matter.
+/// The app posts the whole state as the distributed notification's `object` string (JSON); a
+/// string object is the one payload a sandboxed extension reliably receives, and no App Group is
+/// needed, which a Developer ID build without a provisioning profile could not use. The extension
+/// asks for the current state with `requestNotification` when it starts, so a late-starting or
+/// restarted extension still converges on the app's latest cut. The newest revision wins.
 public struct FinderCutBadgeState: Codable, Equatable, Sendable {
     public var revision: Int
     public var paths: [String]
@@ -169,24 +168,21 @@ public struct FinderCutBadgeState: Codable, Equatable, Sendable {
         self.paths = paths
     }
 
+    /// App → extension: `object` is `encoded()`.
     public static let changeNotification = "com.machelper.MacHelper.finderCutBadge.changed"
-    /// App Group identifier of the containing app; the extension entitlement must match.
-    public static let appGroupID = "group.com.machelper.MacHelper"
-    public static let fileName = "finder-cut-badge.json"
+    /// Extension → app: no payload; the app answers with `changeNotification`.
+    public static let requestNotification = "com.machelper.MacHelper.finderCutBadge.request"
 
-    public static func containerURL(fileManager: FileManager = .default) -> URL? {
-        fileManager.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
-    }
-
-    public func write(to directory: URL) throws {
+    public func encoded() -> String? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(self)
-        try data.write(to: directory.appending(path: Self.fileName), options: [.atomic])
+        guard let data = try? encoder.encode(self) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
-    public static func read(from directory: URL) -> FinderCutBadgeState? {
-        guard let data = try? Data(contentsOf: directory.appending(path: fileName)) else { return nil }
-        return try? JSONDecoder().decode(FinderCutBadgeState.self, from: data)
+    /// Nil for anything that is not a state the app posted.
+    public static func decode(_ object: Any?) -> FinderCutBadgeState? {
+        guard let text = object as? String else { return nil }
+        return try? JSONDecoder().decode(FinderCutBadgeState.self, from: Data(text.utf8))
     }
 }

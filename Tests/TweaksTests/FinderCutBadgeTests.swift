@@ -47,30 +47,23 @@ import Tweaks
         #expect(on.badgePaths == [a])
         on.setBadgeEnabled(false)
         #expect(on.badgePaths.isEmpty)
-        #expect(!on.isShowing)
+        // The hint for the cut in progress stays; only the badge goes.
+        #expect(on.isShowing)
+        #expect(on.itemCount == 1)
     }
 
-    @Test func badgeStateRoundTripsThroughTheContainerFile() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appending(path: "FinderCutBadgeTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+    @Test func badgeStateRoundTripsThroughTheNotificationObject() throws {
         let state = FinderCutBadgeState(revision: 7, paths: [a, b])
-        try state.write(to: dir)
-        #expect(FinderCutBadgeState.read(from: dir) == state)
+        let text = try #require(state.encoded())
+        #expect(FinderCutBadgeState.decode(text) == state)
         let cleared = FinderCutBadgeState(revision: 8, paths: [])
-        try cleared.write(to: dir)
-        #expect(FinderCutBadgeState.read(from: dir) == cleared)
+        #expect(FinderCutBadgeState.decode(cleared.encoded()) == cleared)
     }
 
-    @Test func missingOrCorruptContainerFileReadsAsNil() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appending(path: "FinderCutBadgeTests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(FinderCutBadgeState.read(from: dir) == nil)
-        try Data("not json".utf8).write(to: dir.appending(path: FinderCutBadgeState.fileName))
-        #expect(FinderCutBadgeState.read(from: dir) == nil)
+    @Test func anythingButAPostedStateDecodesAsNil() {
+        #expect(FinderCutBadgeState.decode(nil) == nil)
+        #expect(FinderCutBadgeState.decode("not json") == nil)
+        #expect(FinderCutBadgeState.decode(42) == nil)
     }
 
     @Test func channelFailureNeverBlocksTheSession() {

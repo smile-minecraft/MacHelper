@@ -238,6 +238,7 @@ final class TweakEngine {
     /// Wires the cut display sink once. Main-actor only: the behavior snapshots display state on
     /// the tap thread and hands it here; this hop publishes the badge and shows/hides the hint.
     func installCutDisplaySink() {
+        FinderCutBadgeBridge.install()
         finderCutPaste.onDisplayChange = { [weak self] display in
             Task { @MainActor in self?.applyCutDisplay(display) }
         }
@@ -253,8 +254,7 @@ final class TweakEngine {
     }
 
     private func cutHintText(count: Int) -> String {
-        let format = String(localized: "Cut %lld items · Press Esc to cancel")
-        return String(format: format, count)
+        String(localized: "Cut \(count) items · Press Esc to cancel")
     }
 
     private func publishStatus() {
