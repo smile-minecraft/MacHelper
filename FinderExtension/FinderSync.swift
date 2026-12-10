@@ -30,6 +30,7 @@ final class FinderSync: FIFinderSync {
     private func makeMenu(for menuKind: FIMenuKind) -> NSMenu {
         let menu = NSMenu(title: "")
         menu.addItem(newFileItem())
+        menu.addItem(item(String(localized: "New Folder"), #selector(newFolder(_:))))
         menu.addItem(item(String(localized: "Copy Path"), #selector(copyPath(_:))))
         menu.addItem(item(String(localized: "Open in Terminal"), #selector(openTerminal(_:))))
         // Cut only makes sense on items; on a folder's background `send` acts on the folder, so
@@ -77,6 +78,7 @@ final class FinderSync: FIFinderSync {
         send(.newFile, template: template)
     }
 
+    @objc private func newFolder(_ sender: NSMenuItem) { send(.newFolder) }
     @objc private func copyPath(_ sender: NSMenuItem) { send(.copyPath) }
     @objc private func openTerminal(_ sender: NSMenuItem) { send(.openTerminal) }
     @objc private func cut(_ sender: NSMenuItem) { send(.cut) }
@@ -86,7 +88,7 @@ final class FinderSync: FIFinderSync {
         let controller = FIFinderSyncController.default()
         let selected = askedKind == .contextualMenuForContainer ? [] : (controller.selectedItemURLs() ?? [])
         let targets: [URL]
-        if action == .newFile, let folder = controller.targetedURL() {
+        if action == .newFile || action == .newFolder, let folder = controller.targetedURL() {
             // A new file goes into the folder the window shows, also when the right-click landed
             // on a file: the selection names items, not the place to create one.
             targets = [folder]

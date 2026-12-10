@@ -41,6 +41,24 @@ import Testing
         #expect(settings.isEnabled(.musicBlockAutolaunch))
     }
 
+    /// A tweaks.json written before the folder options existed has no folder keys: decoding must
+    /// keep working and the new options read back as their catalog defaults, not as empty strings.
+    @Test func anOldTweaksFileWithoutFolderKeysLoadsWithDefaults() throws {
+        let json = #"{ "finder.new-file": { "enabled": true, "shortcut": "ctrl+option+n", "baseName": "Notes" } }"#
+        let settings = try JSONDecoder().decode(TweakSettings.self, from: Data(json.utf8))
+        #expect(settings.isEnabled(.finderNewFile))
+        #expect(settings.string("shortcut", for: .finderNewFile) == "ctrl+option+n")
+        #expect(settings.string("folderShortcut", for: .finderNewFile) == "ctrl+option+shift+n")
+        #expect(settings.string("folderBaseName", for: .finderNewFile) == "untitled folder")
+        // The recorded default parses, and differs from both the file chord and Finder's ⇧⌘N.
+        let folder = try #require(TweakShortcut.parse(settings.string("folderShortcut", for: .finderNewFile)))
+        #expect(folder == TweakShortcut(keyCode: FinderRules.keyN,
+                                        flags: TweakRules.controlFlag | TweakRules.alternateFlag | TweakRules.shiftFlag))
+        #expect(folder != TweakShortcut.parse("ctrl+option+n"))
+        #expect(folder != TweakShortcut(keyCode: FinderRules.keyN,
+                                        flags: TweakRules.commandFlag | TweakRules.shiftFlag))
+    }
+
     @Test func modifierBitsMatchCoreGraphics() {
         #expect(TweakRules.controlFlag == CGEventFlags.maskControl.rawValue)
         #expect(TweakRules.alternateFlag == CGEventFlags.maskAlternate.rawValue)

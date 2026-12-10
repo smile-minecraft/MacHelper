@@ -231,6 +231,41 @@ import Testing
         })
     }
 
+    /// The new-folder request is its own action and travels the same URL the other actions do.
+    @Test func newFolderRequestsSurviveTheURLRoundTrip() throws {
+        #expect(FinderMenuAction.newFolder.rawValue == "new-folder")
+        let request = FinderMenuRequest(action: .newFolder, paths: ["/Users/me/Desktop"], template: nil, id: "nf-1")
+        let url = try #require(FinderMenuURL.make(request))
+        #expect(url.absoluteString.contains("/new-folder"))
+        #expect(FinderMenuURL.parse(url) == request)
+    }
+
+    /// A new folder goes next to the right-clicked item: right-clicking one folder does not create
+    /// the new one inside it, while a background right-click names the folder itself.
+    @Test func newFolderLandsBesideTheRightClickedItem() {
+        let isDirectory: (String) -> Bool = { $0.hasSuffix("/") || $0 == "/Users/me/Desktop/Notes" }
+        #expect(FinderMenuRequestRules.newFolderFolder(for: ["/Users/me/Desktop/Notes"], isDirectory: isDirectory) == "/Users/me/Desktop")
+        #expect(FinderMenuRequestRules.newFolderFolder(for: ["/Users/me/Desktop/a.txt"], isDirectory: isDirectory) == "/Users/me/Desktop")
+        #expect(FinderMenuRequestRules.newFolderFolder(for: ["/Users/me/Desktop/"], isDirectory: isDirectory) == "/Users/me")
+    }
+
+    /// Validation refuses a new-folder request whose paths are missing, relative, traversal, system
+    /// locations, or whose folder holding the item cannot be written to.
+    @Test func newFolderRequestsWithBadPathsAreRefused() {
+        let permissive = FinderMenuRequestRules.Environment(
+            exists: { _ in true }, isDirectory: { _ in true }, isWritableDirectory: { _ in true })
+        // Validation standardizes first, so a traversal that lands back in a user's own folder is
+        // accepted like every other action; these resolve somewhere no menu request may act.
+        for paths in [[], ["relative/path"], ["/Users/me/../../../etc/passwd"], ["/Users/me/../../../System/Library"], ["/System/Library"]] {
+            let request = FinderMenuRequest(action: .newFolder, paths: paths, template: nil, id: "probe")
+            #expect(FinderMenuRequestRules.validate(request, permissive) == nil, "accepted \(paths)")
+        }
+        let readOnly = FinderMenuRequestRules.Environment(
+            exists: { _ in true }, isDirectory: { _ in true }, isWritableDirectory: { _ in false })
+        let folder = FinderMenuRequest(action: .newFolder, paths: ["/Users/me/Desktop/a.txt"], template: nil, id: "probe")
+        #expect(FinderMenuRequestRules.validate(folder, readOnly) == nil)
+    }
+
     /// Anything that is not the extension's own URL is ignored rather than guessed at.
     @Test func otherURLsAreNotRequests() {
         for text in ["https://example.com/finder/copy-path?path=/Users/me",

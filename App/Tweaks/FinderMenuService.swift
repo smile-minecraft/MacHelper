@@ -19,6 +19,9 @@ enum FinderMenuService {
             let newFile = FinderNewFileSettings(settings: settings)
             FinderFileActions.createAndReveal(in: URL(fileURLWithPath: valid.paths[0]), settings: newFile,
                                               template: valid.template)
+        case .newFolder:
+            let newFile = FinderNewFileSettings(settings: settings)
+            FinderFileActions.createFolderAndReveal(in: URL(fileURLWithPath: valid.paths[0]), settings: newFile)
         case .copyPath:
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()

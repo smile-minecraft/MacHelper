@@ -90,6 +90,16 @@ import Testing
         })
     }
 
+    /// A new folder takes the next free name with no extension, and a file of the same name in a
+    /// different case is already taken: the volume compares names case-insensitively.
+    @Test func aNewFolderSkipsTakenNamesCaseInsensitively() {
+        #expect(FinderNewFileRules.uniqueFolderName(base: "untitled folder", existing: []) == "untitled folder")
+        #expect(FinderNewFileRules.uniqueFolderName(base: "untitled folder", existing: ["untitled folder"]) == "untitled folder 2")
+        #expect(FinderNewFileRules.uniqueFolderName(base: "untitled folder", existing: ["UNTITLED FOLDER"]) == "untitled folder 2")
+        #expect(FinderNewFileRules.uniqueFolderName(base: "untitled folder",
+                                                    existing: ["Untitled Folder", "untitled folder 2"]) == "untitled folder 3")
+    }
+
     /// The file-creation half of these rules is tested in `Tests/AppTests`, where the app's
     /// `FinderFileActions` is reachable.
 }

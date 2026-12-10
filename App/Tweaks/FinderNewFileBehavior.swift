@@ -10,15 +10,28 @@ struct FinderNewFileSettings: Equatable, Sendable {
     let customExtension: String
     let baseName: String
     let shortcut: TweakShortcut
+    let folderBaseName: String
+    let folderShortcut: TweakShortcut
 
     static let defaultShortcut = TweakShortcut(keyCode: FinderRules.keyN,
                                                flags: TweakRules.controlFlag | TweakRules.alternateFlag)
 
-    init(template: FinderFileTemplate, customExtension: String, baseName: String, shortcut: TweakShortcut) {
+    /// ⌃⌥⇧N: New file's chord with Shift added. Finder's own New Folder is ⇧⌘N, so a ⌘ chord would
+    /// collide with it; ⌃⌥N is already the file. Keeping one extra modifier on the same key leaves
+    /// both shortcuts in one family in the recorder, and no other app on a Mac creates a folder
+    /// from ⌃⌥⇧N.
+    static let defaultFolderShortcut = TweakShortcut(keyCode: FinderRules.keyN,
+                                                     flags: TweakRules.controlFlag | TweakRules.alternateFlag
+                                                         | TweakRules.shiftFlag)
+
+    init(template: FinderFileTemplate, customExtension: String, baseName: String, shortcut: TweakShortcut,
+         folderBaseName: String, folderShortcut: TweakShortcut) {
         self.template = template
         self.customExtension = customExtension
         self.baseName = baseName
         self.shortcut = shortcut
+        self.folderBaseName = folderBaseName
+        self.folderShortcut = folderShortcut
     }
 
     init(settings: TweakSettings) {
@@ -27,7 +40,13 @@ struct FinderNewFileSettings: Equatable, Sendable {
                   baseName: settings.string("baseName", for: .finderNewFile),
                   // A typo in the shortcut falls back to the documented default instead of taking
                   // no key at all.
-                  shortcut: TweakShortcut.parse(settings.string("shortcut", for: .finderNewFile)) ?? Self.defaultShortcut)
+                  shortcut: TweakShortcut.parse(settings.string("shortcut", for: .finderNewFile)) ?? Self.defaultShortcut,
+                  // An old tweaks.json has no folder keys: the catalog's defaults supply them, and
+                  // an empty name still falls back so a folder is never created nameless.
+                  folderBaseName: settings.string("folderBaseName", for: .finderNewFile).isEmpty
+                      ? FinderNewFileRules.defaultFolderBaseName
+                      : settings.string("folderBaseName", for: .finderNewFile),
+                  folderShortcut: TweakShortcut.parse(settings.string("folderShortcut", for: .finderNewFile)) ?? Self.defaultFolderShortcut)
     }
 
     var fileExtension: String {
@@ -40,7 +59,9 @@ final class FinderNewFileBehavior: @unchecked Sendable {
     private struct Config {
         var enabled = false
         var settings = FinderNewFileSettings(template: .text, customExtension: "txt", baseName: "Untitled",
-                                             shortcut: FinderNewFileSettings.defaultShortcut)
+                                             shortcut: FinderNewFileSettings.defaultShortcut,
+                                             folderBaseName: FinderNewFileRules.defaultFolderBaseName,
+                                             folderShortcut: FinderNewFileSettings.defaultFolderShortcut)
         var frontmostBundleID: String?
     }
 
@@ -65,10 +86,19 @@ final class FinderNewFileBehavior: @unchecked Sendable {
         let config = lock.withLock { self.config }
         guard config.enabled, config.frontmostBundleID == FinderRules.bundleID else { return nil }
         let keyCode = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
-        guard config.settings.shortcut.matches(keyCode: keyCode, flags: event.flags.rawValue) else { return nil }
+        // The file's shortcut is checked first: if a person records the same combination for both,
+        // the file (the older tweak) keeps it and the folder shortcut simply never fires.
+        if config.settings.shortcut.matches(keyCode: keyCode, flags: event.flags.rawValue) {
+            let settings = config.settings
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { FinderFileActions.createInCurrentFolder(settings, template: nil) }
+            }
+            return .suppress
+        }
+        guard config.settings.folderShortcut.matches(keyCode: keyCode, flags: event.flags.rawValue) else { return nil }
         let settings = config.settings
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { FinderFileActions.createInCurrentFolder(settings, template: nil) }
+            MainActor.assumeIsolated { FinderFileActions.createFolderInCurrentFolder(settings) }
         }
         return .suppress
     }
@@ -93,6 +123,35 @@ enum FinderFileActions {
             } catch {
                 report(error)
             }
+        }
+    }
+
+    /// ⌃⌥⇧N: the folder the front Finder window shows, as a new folder instead of a file.
+    static func createFolderInCurrentFolder(_ settings: FinderNewFileSettings) {
+        guard !isCreating else { return }
+        isCreating = true
+        Task { @MainActor in
+            defer { isCreating = false }
+            do {
+                let folder = try await FinderAutomation.currentFolder()
+                let created = try createFolder(in: folder, settings: settings)
+                revealAndRename(created)
+            } catch {
+                report(error)
+            }
+        }
+    }
+
+    /// The extension's New Folder item: the folder it sent.
+    static func createFolderAndReveal(in folder: URL, settings: FinderNewFileSettings) {
+        guard !isCreating else { return }
+        isCreating = true
+        defer { isCreating = false }
+        do {
+            let created = try createFolder(in: folder, settings: settings)
+            revealAndRename(created)
+        } catch {
+            report(error)
         }
     }
 
@@ -125,6 +184,21 @@ enum FinderFileActions {
         return file
     }
 
+    /// "untitled folder", "untitled folder 2" … next to whatever is already there.
+    static func createFolder(in folder: URL, settings: FinderNewFileSettings) throws -> URL {
+        let existing = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+        let name = FinderNewFileRules.uniqueFolderName(base: settings.folderBaseName, existing: existing)
+        let created = folder.appendingPathComponent(name, isDirectory: true)
+        // Never replaces anything: withIntermediateDirectories false makes an existing name fail
+        // here instead of merging into the folder that is already there.
+        do {
+            try FileManager.default.createDirectory(at: created, withIntermediateDirectories: false)
+        } catch {
+            throw Failure.couldNotWrite(created.path)
+        }
+        return created
+    }
+
     /// Shows the new file in Finder, selects it and starts a rename. The rename is the same key the
     /// person would press: Finder has no scriptable "start renaming".
     static func revealAndRename(_ file: URL) {
@@ -147,7 +221,8 @@ enum FinderFileActions {
         case FinderAutomation.Failure.noFolderShown:
             FinderHUD.show(String(localized: "Open a Finder window first."))
         default:
-            FinderHUD.show(String(localized: "The file could not be created in this folder."))
+            // A folder that failed to be created reads as the folder's problem, not the file's.
+            FinderHUD.show(String(localized: "The folder could not be created in this folder."))
         }
     }
 }

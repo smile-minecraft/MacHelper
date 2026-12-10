@@ -10,6 +10,15 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "新增檔案" } }
       }
     },
+    "New Folder": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Nueva carpeta" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "新しいフォルダ" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "새 폴더" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "新建文件夹" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "新增資料夾" } }
+      }
+    },
     "Copy Path": {
       "localizations": {
         "es": { "stringUnit": { "state": "translated", "value": "Copiar ruta" } },
