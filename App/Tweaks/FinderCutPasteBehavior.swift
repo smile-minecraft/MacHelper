@@ -43,13 +43,17 @@ final class FinderCutPasteBehavior: @unchecked Sendable {
 
     func configure(enabled: Bool, frontmost: NSRunningApplication?) {
         let finderPID = NSRunningApplication.runningApplications(withBundleIdentifier: FinderRules.bundleID).first?.processIdentifier
-        lock.withLock {
+        let cleared = lock.withLock { () -> Bool in
+            let wasShowing = display.isShowing || pendingCaptureCount != nil
             if !enabled { session.disarm(); display.clear(); pendingCaptureCount = nil }
             config = Config(enabled: enabled,
                             frontmostBundleID: frontmost?.bundleIdentifier,
                             finderPID: finderPID)
             if !enabled { focusCache = nil }
+            return !enabled && wasShowing
         }
+        // Turning the tweak off must take the hint and the badge with it.
+        if cleared { emitDisplay() }
     }
 
     /// Switching apps ends a cut: from then on the clipboard is no longer what the person cut.
@@ -57,11 +61,18 @@ final class FinderCutPasteBehavior: @unchecked Sendable {
         // MacHelper itself can come forward for a moment while it handles the extension's URL;
         // that is not the person leaving Finder, so it neither ends a cut nor changes the app.
         guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        lock.withLock {
-            if config.frontmostBundleID != app.bundleIdentifier { session.disarm(); display.clear(); pendingCaptureCount = nil }
+        let cleared = lock.withLock { () -> Bool in
+            var cleared = false
+            if config.frontmostBundleID != app.bundleIdentifier {
+                cleared = display.isShowing || pendingCaptureCount != nil
+                session.disarm(); display.clear(); pendingCaptureCount = nil
+            }
             config.frontmostBundleID = app.bundleIdentifier
             if app.bundleIdentifier == FinderRules.bundleID { config.finderPID = app.processIdentifier }
+            return cleared
         }
+        // The cut ended with the switch, so the hint and the badge go with it.
+        if cleared { emitDisplay() }
     }
 
     func reset() { lock.withLock { session.disarm(); display.clear(); pendingCaptureCount = nil; focusCache = nil; repeatGuardUntil = .distantPast }; emitDisplay() }
@@ -103,7 +114,7 @@ final class FinderCutPasteBehavior: @unchecked Sendable {
         guard pb.changeCount == expected,
               let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
         else { return [] }
-        return urls.map(\.path)
+        return urls.map { FinderCutBadgeState.normalized($0.path) }
     }
 
     private func emitDisplay() {
@@ -173,6 +184,13 @@ final class FinderCutPasteBehavior: @unchecked Sendable {
             emitDisplay()
             // Finder has nothing to do with ⌘X itself; the files reach the clipboard as a copy.
             EventTapService.postKey(keyCode: FinderRules.keyC, flags: TweakRules.commandFlag)
+            // Finder writes the copy a moment later; look for it soon instead of waiting for the
+            // engine's one-second poll, so the badge and the hint follow the key press.
+            for delay in [0.05, 0.15, 0.35, 0.7] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    _ = self?.capturePendingCutIfReady()
+                }
+            }
             return .suppress
         case .paste:
             guard isFinderFrontmost(config) else { return nil }

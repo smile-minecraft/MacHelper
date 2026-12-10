@@ -17,6 +17,7 @@ final class FinderSync: FIFinderSync {
     /// The paths the app last reported as cut. Finder asks for each visible item's badge through
     /// `requestBadgeIdentifier(for:)`, so a file scrolled into view after the cut still gets one.
     private var cutPaths: Set<String> = []
+    private var cutRevision = 0
 
     override init() {
         super.init()
@@ -52,8 +53,11 @@ final class FinderSync: FIFinderSync {
     }
 
     private func apply(_ state: FinderCutBadgeState) {
-        // One sender posts in order, so the newest notification is the current cut.
-        let next = Set(state.paths)
+        // A late or repeated notification never replaces a newer cut; the app's answer to a
+        // request repeats the current revision, which applies again harmlessly.
+        guard state.revision >= cutRevision else { return }
+        cutRevision = state.revision
+        let next = Set(state.paths.map(FinderCutBadgeState.normalized))
         let controller = FIFinderSyncController.default()
         // An empty identifier removes the badge.
         for path in cutPaths.subtracting(next) {
@@ -68,7 +72,7 @@ final class FinderSync: FIFinderSync {
     /// Finder asks for the badge of each item as it comes into view.
     override func requestBadgeIdentifier(for url: URL) {
         guard !cutPaths.isEmpty else { return }
-        let path = url.standardizedFileURL.path
+        let path = FinderCutBadgeState.normalized(url.path)
         guard cutPaths.contains(path) else { return }
         FIFinderSyncController.default().setBadgeIdentifier(Self.cutBadgeID, for: url)
     }

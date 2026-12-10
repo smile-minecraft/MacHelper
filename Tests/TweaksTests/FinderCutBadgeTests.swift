@@ -60,6 +60,25 @@ import Tweaks
         #expect(FinderCutBadgeState.decode(cleared.encoded()) == cleared)
     }
 
+    @Test func pathsAreSpelledTheSameOnBothSides() throws {
+        // The temporary directory lives under /var, a symlink to /private/var.
+        let dir = FileManager.default.temporaryDirectory.appending(path: "FinderCutBadgeTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let plain = dir.path
+        let viaPrivate = plain.hasPrefix("/private") ? String(plain.dropFirst("/private".count)) : "/private" + plain
+        #expect(FinderCutBadgeState.normalized(plain + "/") == FinderCutBadgeState.normalized(viaPrivate))
+        #expect(FinderCutBadgeState.normalized("/Users/me/./a.txt") == "/Users/me/a.txt")
+    }
+
+    @Test func revisionsKeepGrowingAcrossRestarts() {
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let first = FinderCutBadgeState.nextRevision(after: 0, now: now)
+        #expect(FinderCutBadgeState.nextRevision(after: first, now: now) == first + 1)
+        // A restarted app starts from 0 again but still lands above what it posted earlier.
+        #expect(FinderCutBadgeState.nextRevision(after: 0, now: now.addingTimeInterval(1)) > first)
+    }
+
     @Test func anythingButAPostedStateDecodesAsNil() {
         #expect(FinderCutBadgeState.decode(nil) == nil)
         #expect(FinderCutBadgeState.decode("not json") == nil)

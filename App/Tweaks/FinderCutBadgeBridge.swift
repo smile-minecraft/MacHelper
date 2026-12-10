@@ -23,8 +23,9 @@ enum FinderCutBadgeBridge {
 
     static func publish(paths: [String]) {
         // An unchanged list is not re-sent: the display sink fires on every cut-related key.
-        guard paths != state.paths else { return }
-        state = FinderCutBadgeState(revision: state.revision + 1, paths: paths)
+        guard paths.map(FinderCutBadgeState.normalized) != state.paths else { return }
+        state = FinderCutBadgeState(revision: FinderCutBadgeState.nextRevision(after: state.revision),
+                                    paths: paths.map(FinderCutBadgeState.normalized))
         post()
     }
 

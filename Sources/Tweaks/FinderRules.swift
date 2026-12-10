@@ -158,7 +158,8 @@ public struct FinderCutDisplay: Equatable, Sendable {
 /// string object is the one payload a sandboxed extension reliably receives, and no App Group is
 /// needed, which a Developer ID build without a provisioning profile could not use. The extension
 /// asks for the current state with `requestNotification` when it starts, so a late-starting or
-/// restarted extension still converges on the app's latest cut. The newest revision wins.
+/// restarted extension still converges on the app's latest cut. The newest revision wins; an
+/// answer to the extension's request repeats the current revision and is accepted as well.
 public struct FinderCutBadgeState: Codable, Equatable, Sendable {
     public var revision: Int
     public var paths: [String]
@@ -166,6 +167,18 @@ public struct FinderCutBadgeState: Codable, Equatable, Sendable {
     public init(revision: Int = 0, paths: [String] = []) {
         self.revision = revision
         self.paths = paths
+    }
+
+    /// One spelling for a path on both sides: symlinks resolved (/var → /private/var) and no
+    /// trailing slash, so the app's clipboard paths match the URLs Finder asks the extension about.
+    public static func normalized(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    /// A revision that keeps growing across app restarts, so the extension can drop a stale or
+    /// repeated notification: milliseconds since 2001, never less than the previous revision + 1.
+    public static func nextRevision(after previous: Int, now: Date = Date()) -> Int {
+        max(previous + 1, Int(now.timeIntervalSinceReferenceDate * 1_000))
     }
 
     /// App → extension: `object` is `encoded()`.
