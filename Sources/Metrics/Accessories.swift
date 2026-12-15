@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import IOKit
 
@@ -69,6 +70,12 @@ public struct AccessoryBatteryReading: Sendable, Hashable, Identifiable {
 /// 共用狀態都用 NSLock 保護，呼叫端可以放心從背景執行緒呼叫。
 public final class AccessoryBatterySampler: @unchecked Sendable {
     static let profilerCacheInterval: TimeInterval = 60
+    /// How long one IORegistry HID scan stays fresh. The four-class sweep used to run on every
+    /// sample; the properties cannot change faster than this interval matters.
+    static let hidPropertiesCacheInterval: TimeInterval = 15
+    /// Hard deadline for one `system_profiler` run. A hung child must never block the sampler
+    /// (or hold its lock) forever.
+    static let profilerTimeout: TimeInterval = 15
 
     private let lock = NSLock()
     private let profilerOutput: @Sendable () -> Data?
@@ -79,6 +86,15 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
     private let powerSources: @Sendable () -> [AccessoryBatteryReading]
     private var cachedProfilerJSON: Data?
     private var cachedAt: Date?
+    /// True while a background queue is already refreshing the profiler output, so concurrent
+    /// samples return the stale cache instead of piling up duplicate runs.
+    private var profilerRefreshInFlight = false
+    /// Last HID properties scan and when it ran (the injected clock's time).
+    private var cachedHIDProperties: [[String: Any]] = []
+    private var cachedHIDAt: Date?
+    /// Dedicated queue for the slow, potentially hanging `system_profiler` call. Running it
+    /// here keeps `sample()` (and its lock) free of the child process entirely.
+    private let profilerQueue = DispatchQueue(label: "accessory-battery.profiler", qos: .utility)
 
     public convenience init() {
         self.init(
@@ -109,26 +125,81 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
     }
 
     public func sample() -> [AccessoryBatteryReading] {
-        // IORegistry 每次都讀；profiler 用加鎖的快取，失敗也快取空結果避免每次都跑慢指令。
-        let hid = hidProperties()
-        let date = now()
-        let profilerJSON = lock.withLock { () -> Data? in
-            if let cachedAt, date.timeIntervalSince(cachedAt) < Self.profilerCacheInterval {
-                return cachedProfilerJSON
-            }
-            let output = profilerOutput()
-            self.cachedProfilerJSON = output
-            self.cachedAt = date
-            return output
-        }
+        // HID properties are cached for a few seconds (the IORegistry sweep is the expensive
+        // part); the profiler runs on a background queue and only its cached result is read
+        // here, so a slow or hung system_profiler can never block sample() or hold the lock.
+        let hid = cachedHIDPropertiesIfFresh()
+        let profilerJSON = cachedProfilerJSONIfFreshOrScheduleRefresh()
         return Self.readings(hidProperties: hid, profilerJSON: profilerJSON,
                              hidBattery: hidBattery(), hidpp: hidpp(), powerSources: powerSources())
     }
 
+    /// Returns the cached HID properties while fresh; otherwise rescans outside the lock and
+    /// publishes the result. The scan itself is synchronous IORegistry work on the caller's
+    /// thread — only the cache bookkeeping needs the lock.
+    private func cachedHIDPropertiesIfFresh() -> [[String: Any]] {
+        let date = now()
+        let fresh = lock.withLock { () -> [[String: Any]]? in
+            guard let cachedHIDAt, date.timeIntervalSince(cachedHIDAt) < Self.hidPropertiesCacheInterval else { return nil }
+            return cachedHIDProperties
+        }
+        if let fresh { return fresh }
+        let scanned = hidProperties()
+        lock.withLock {
+            cachedHIDProperties = scanned
+            cachedHIDAt = date
+        }
+        return scanned
+    }
+
+    /// Returns the cached profiler JSON (possibly stale, or nil before the first run finishes)
+    /// and schedules a background refresh when the cache is stale and none is in flight.
+    /// The lock only guards the cache fields and the in-flight flag — never the child process.
+    private func cachedProfilerJSONIfFreshOrScheduleRefresh() -> Data? {
+        let date = now()
+        return lock.withLock { () -> Data? in
+            if let cachedAt, date.timeIntervalSince(cachedAt) < Self.profilerCacheInterval {
+                return cachedProfilerJSON
+            }
+            guard !profilerRefreshInFlight else { return cachedProfilerJSON }
+            profilerRefreshInFlight = true
+            profilerQueue.async { [self] in
+                let output = profilerOutput()
+                lock.withLock {
+                    cachedProfilerJSON = output
+                    cachedAt = date
+                    profilerRefreshInFlight = false
+                }
+            }
+            return cachedProfilerJSON
+        }
+    }
+
+    /// Test hook: waits (bounded) for any in-flight background profiler refresh to publish its
+    /// result, so a test can assert the refreshed cache without polling wall-clock sleeps.
+    func waitForProfilerRefresh(timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !lock.withLock({ profilerRefreshInFlight }) { return true }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        return !lock.withLock { profilerRefreshInFlight }
+    }
+
     private static func runSystemProfiler() -> Data? {
+        runSystemProfiler(executable: URL(fileURLWithPath: "/usr/sbin/system_profiler"),
+                          arguments: ["SPBluetoothDataType", "-json"],
+                          timeout: profilerTimeout)
+    }
+
+    /// Runs a short-lived helper with a hard deadline. Reading stdout happens on its own queue
+    /// so a full pipe cannot wedge the child; on timeout the child is terminated (SIGKILL if
+    /// it ignores SIGTERM) and the read end is closed so a grandchild inheriting the pipe
+    /// cannot keep the reader blocked forever.
+    static func runSystemProfiler(executable: URL, arguments: [String], timeout: TimeInterval) -> Data? {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
-        process.arguments = ["SPBluetoothDataType", "-json"]
+        process.executableURL = executable
+        process.arguments = arguments
 
         let stdout = Pipe()
         process.standardOutput = stdout
@@ -142,13 +213,33 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
 
         // 先非同步讀完 stdout，再等待結束。直接 wait 再讀，pipe 滿了會讓子行程卡住。
         let dataBox = MutableDataBox()
-        let semaphore = DispatchSemaphore(value: 0)
+        let readDone = DispatchSemaphore(value: 0)
         DispatchQueue.global(qos: .utility).async {
             dataBox.set(stdout.fileHandleForReading.readDataToEndOfFile())
-            semaphore.signal()
+            readDone.signal()
         }
-        process.waitUntilExit()
-        semaphore.wait()
+
+        // Bound the wait with a semaphore: Process.waitUntilExit() has no timeout variant,
+        // and a hung child must not block this queue (or the sampler) forever.
+        let exitDone = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            process.waitUntilExit()
+            exitDone.signal()
+        }
+        let exited = exitDone.wait(timeout: .now() + timeout) == .success
+        guard exited else {
+            // Deadline hit: terminate, escalate to SIGKILL if the child ignores it, then wait
+            // for the reader so a grandchild holding the pipe cannot hang us after kill.
+            process.terminate()
+            if exitDone.wait(timeout: .now() + 2) != .success {
+                kill(process.processIdentifier, SIGKILL)
+                _ = exitDone.wait(timeout: .now() + 2)
+            }
+            try? stdout.fileHandleForReading.close()
+            _ = readDone.wait(timeout: .now() + 2)
+            return nil
+        }
+        _ = readDone.wait(timeout: .now() + 2)
         let data = dataBox.value
         guard process.terminationStatus == 0, !data.isEmpty else { return nil }
         return data

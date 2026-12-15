@@ -130,6 +130,34 @@ final class FakeProcessTable: ProcessDataSource, @unchecked Sendable {
         #expect(first!.byMemory.map(\.pid) == Array((Int32(105)...Int32(124)).reversed()))
     }
 
+    @Test func concurrentRoundsKeepNewestBaseline() async {
+        // Lock-outside collection + generation guard: racing rounds may read the kernel
+        // concurrently, but a stale round finishing late must not overwrite the baseline
+        // a newer round already diffed. The observable contract is that every returned
+        // snapshot is well-formed and CPU values stay in range.
+        var entries: [Int32: FakeProcessTable.Entry] = [:]
+        for pid in Int32(200)...Int32(219) {
+            entries[pid] = FakeProcessTable.Entry(
+                cpuNanos: UInt64(pid) * 1_000_000, footprint: UInt64(pid) * 512,
+                path: "/bin/app\(pid)", name: "app\(pid)")
+        }
+        let sampler = ProcessSampler(source: FakeProcessTable(entries))
+
+        _ = sampler.sample(top: 20) // establish the baseline
+        await withTaskGroup(of: ProcessSnapshot.self) { group in
+            for _ in 0..<8 {
+                group.addTask { sampler.sample(top: 20) }
+            }
+            for await snapshot in group {
+                #expect(snapshot.byCPU.allSatisfy { $0.cpu >= 0 && !$0.name.isEmpty })
+                #expect(snapshot.byMemory.allSatisfy { !$0.name.isEmpty })
+                #expect(snapshot.byCPU.count <= 20)
+            }
+        }
+        let settled = sampler.sample(top: 20)
+        #expect(settled.byCPU.allSatisfy { $0.cpu >= 0 })
+    }
+
     /// A process that ends between its counters and its path lookup must be dropped, not shown as
     /// a blank row, and not counted as a process this user cannot inspect.
     @Test func aProcessThatEndsMidSampleIsDropped() {

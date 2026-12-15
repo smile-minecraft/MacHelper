@@ -31,7 +31,12 @@ public final class PowerSampler: @unchecked Sendable {
     private let ioReport: (subscription: IOReportSubscriptionRef, channels: CFMutableDictionary)?
     private var previous: (CFDictionary, Date)?
     /// The subscription's channel names and unit divisors, rebuilt only if the list changes.
-    private var channelMetadata: [(name: String?, divisor: Double)] = []
+    /// Keyed by channel name (with its unit divisor), never by position alone: a rebuilt
+    /// channel list with the same count but different names must not answer from stale slots.
+    private var channelMetadata: [String: Double] = [:]
+    /// Channel names in the order the last delta reported them, so an order change with the
+    /// same names still rebuilds the positional pairing.
+    private var channelOrder: [String?] = []
     private let smc: SMC?
     private let hasSystemRail: Bool
     private let lock = NSLock()
@@ -53,7 +58,7 @@ public final class PowerSampler: @unchecked Sendable {
         hasSystemRail = systemRail
         // A new subscription's channel list has not been read yet; metadata cached from a
         // previous subscription must not answer for it.
-        channelMetadata = []
+        channelMetadata = [:]
     }
 
     /// One source is enough: the per-rail channels on Apple Silicon, or `PSTR` on Intel.
@@ -76,20 +81,33 @@ public final class PowerSampler: @unchecked Sendable {
     static func reading(watts: [String: Double]?, systemWatts: Double?, cpuFallback: Double?,
                         hasSystemRail: Bool) -> PowerReading? {
         let channels = watts ?? [:]
-        /// Sum of matching channels; nil when nothing matched or every match reported exactly zero
-        /// (a real rail is never exactly 0 J over a sampling interval).
-        func sum(_ match: (String) -> Bool) -> Double? {
-            let total = channels.filter { match($0.key) }.values.reduce(0, +)
-            return total > 0 ? total : nil
+        // One pass over the channels: four filtered dictionaries per round cost more than
+        // the arithmetic they feed. A rail stays nil when nothing matched or every match
+        // reported exactly zero (a real rail is never exactly 0 J over an interval).
+        var cpuExact = 0.0, cpuSuffix = 0.0, gpuEnergy = 0.0, gpuBare = 0.0, ane = 0.0, dram = 0.0
+        for (name, value) in channels where value > 0 {
+            if name == "CPU Energy" {
+                cpuExact += value
+            } else if name.hasSuffix("CPU Energy") {
+                cpuSuffix += value
+            }
+            if name == "GPU Energy" {
+                gpuEnergy += value
+            } else if name == "GPU" {
+                gpuBare += value
+            }
+            if name.hasPrefix("ANE") { ane += value }
+            if name == "DRAM" { dram += value }
         }
+        func positive(_ value: Double) -> Double? { value > 0 ? value : nil }
         // macOS 27 leaves IOReport's CPU energy frozen for unprivileged readers on the base M4.
         // The SMC still reports the CPU cluster rails there: PP0b (P cores), PPbb (E cores)
         // and PP7b (CPU SRAM). `PZC0` is not used because it also rises with GPU load.
         let reading = PowerReading(
-            cpuWatts: cpuFallback ?? sum { $0 == "CPU Energy" } ?? sum { $0.hasSuffix("CPU Energy") },
-            gpuWatts: sum { $0 == "GPU Energy" } ?? sum { $0 == "GPU" },
-            aneWatts: sum { $0.hasPrefix("ANE") },
-            dramWatts: sum { $0 == "DRAM" },
+            cpuWatts: cpuFallback ?? positive(cpuExact) ?? positive(cpuSuffix),
+            gpuWatts: positive(gpuEnergy) ?? positive(gpuBare),
+            aneWatts: positive(ane),
+            dramWatts: positive(dram),
             systemWatts: systemWatts,
             hasSystemRail: hasSystemRail,
             channels: channels
@@ -115,21 +133,27 @@ public final class PowerSampler: @unchecked Sendable {
 
         let items = (delta as NSDictionary)["IOReportChannels"] as? [CFDictionary] ?? []
         // The subscription's channel list is fixed. Reading its name and unit label every round
-        // built a String and trimmed it per channel; remember them until the list changes.
-        if channelMetadata.count != items.count {
-            channelMetadata = items.map { channel in
+        // built a String and trimmed it per channel; remember them keyed by name and rebuild
+        // only when the reported names (or their order) change — a same-count list with
+        // different names must never be answered positionally from stale metadata.
+        let names = items.map { IOReportChannelGetChannelName($0) as String? }
+        if names != channelOrder {
+            var rebuilt: [String: Double] = [:]
+            rebuilt.reserveCapacity(items.count)
+            for (channel, name) in zip(items, names) {
+                guard let name else { continue }
                 let unit = (IOReportChannelGetUnitLabel(channel) as String?)?.trimmingCharacters(in: .whitespaces) ?? ""
-                return (name: IOReportChannelGetChannelName(channel) as String?, divisor: Self.energyDivisor(forUnit: unit))
+                rebuilt[name] = Self.energyDivisor(forUnit: unit)
             }
+            channelMetadata = rebuilt
+            channelOrder = names
         }
         var watts: [String: Double] = [:]
         watts.reserveCapacity(items.count)
-        for (index, channel) in items.enumerated() {
-            let metadata = channelMetadata[index]
-            guard let name = metadata.name else { continue }
+        for (channel, name) in zip(items, names) {
+            guard let name, let divisor = channelMetadata[name] else { continue }
             let raw = Double(IOReportSimpleGetIntegerValue(channel, 0))
-            let joules = raw / metadata.divisor
-            watts[name, default: 0] += joules / seconds
+            watts[name, default: 0] += (raw / divisor) / seconds
         }
         return watts
     }

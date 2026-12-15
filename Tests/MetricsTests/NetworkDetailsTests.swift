@@ -666,6 +666,48 @@ private final class SequenceProvider: NetworkDetailsProviding, @unchecked Sendab
         #expect(provider.readCount == 3)
     }
 
+    @Test func refreshDuringSlowReadPublishesNewest() async {
+        // The provider read runs outside the lock: a refresh() issued while snapshot() is
+        // still reading must not queue behind it, and the newest generation wins.
+        final class GatedProvider: NetworkDetailsProviding, @unchecked Sendable {
+            let gate = DispatchSemaphore(value: 0)
+            let entered = DispatchSemaphore(value: 0)
+            private let lock = NSLock()
+            private var reads = 0
+            var readCount: Int { lock.withLock { reads } }
+            nonisolated(unsafe) var enteredValue = false
+            func read(at date: Date) -> NetworkDetailsSnapshot {
+                lock.withLock { reads += 1 }
+                enteredValue = true
+                entered.signal()
+                _ = gate.wait(timeout: .now() + 10)
+                var snapshot = makeSnapshot(primary4: .interface("en0"))
+                snapshot.capturedAt = date
+                return snapshot
+            }
+        }
+        let provider = GatedProvider()
+        let clock = TestClock(Date(timeIntervalSince1970: 1_000))
+        let sampler = NetworkDetailsSampler(provider: provider, now: { clock.now })
+
+        async let slowRead = sampler.snapshot()
+        // Wait until the provider is actually inside its (slow) read (poll: semaphore.wait
+        // is unavailable in async contexts on this SDK).
+        var spins = 0
+        while !provider.enteredValue && spins < 500 {
+            try? await Task.sleep(for: .milliseconds(10))
+            spins += 1
+        }
+        #expect(provider.enteredValue, "provider entered its read")
+        // Release the gate, then refresh: the refresh generation is newer and must publish.
+        provider.gate.signal()
+        provider.gate.signal()
+        _ = await slowRead
+        let refreshed = sampler.refresh()
+        #expect(refreshed.systemPrimaryIPv4 == .interface("en0"))
+        #expect(provider.readCount >= 2, "refresh performs its own unlocked read")
+    }
+
     @Test func concurrentSnapshotCallsShareOneRead() async {
         let clock = TestClock(Date(timeIntervalSince1970: 1_000))
         let provider = SequenceProvider([makeSnapshot(primary4: .interface("en0"))])

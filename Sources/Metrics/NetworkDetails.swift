@@ -221,6 +221,12 @@ public final class NetworkDetailsSampler: @unchecked Sendable {
     private let now: @Sendable () -> Date
     private let lock = NSLock()
     private var cached: NetworkDetailsSnapshot?
+    /// Monotonic read counter: only the newest read may publish its snapshot, so a slow
+    /// read finishing late cannot overwrite a snapshot a newer caller already stored.
+    private var generation: UInt64 = 0
+    /// True while a read is in flight on another thread. `snapshot()` then returns the last
+    /// cached value (or the in-flight result once published) instead of starting a duplicate.
+    private var readInFlight = false
 
     public init(provider: any NetworkDetailsProviding = SystemNetworkDetailsProvider(),
                 now: @escaping @Sendable () -> Date = { Date() }) {
@@ -231,25 +237,69 @@ public final class NetworkDetailsSampler: @unchecked Sendable {
     /// Returns the cached snapshot while it is younger than `minimumRefreshInterval`;
     /// otherwise reads the system. A clock that moved backwards also triggers a read.
     public func snapshot() -> NetworkDetailsSnapshot {
-        lock.withLock {
-            let date = now()
+        // Fast path + claim under the lock, the actual system read outside it: holding the
+        // lock across getifaddrs/sysctl/SystemConfiguration blocked every other caller.
+        let date = now()
+        let claim: UInt64? = lock.withLock {
             if let cached, date >= cached.capturedAt,
                date.timeIntervalSince(cached.capturedAt) < Self.minimumRefreshInterval {
-                return cached
+                return nil
             }
-            return readLocked(at: date)
+            if readInFlight { return nil }
+            readInFlight = true
+            generation &+= 1
+            return generation
         }
+        if let claim {
+            return readAndPublish(claim: claim, at: date)
+        }
+        // Fresh cache, or a read is in flight: return the last published snapshot if there
+        // is one. Before the very first publish there is nothing to return, so wait briefly
+        // for the in-flight read instead of returning nothing.
+        if let cached = lock.withLock({ cached }) { return cached }
+        return waitForFirstPublish()
     }
 
     /// Reads the system regardless of the cache, e.g. after a network-change notification.
+    /// The read runs outside the lock; only the publish is locked, generation-guarded.
     public func refresh() -> NetworkDetailsSnapshot {
-        lock.withLock { readLocked(at: now()) }
+        let claim: UInt64 = lock.withLock {
+            readInFlight = true
+            generation &+= 1
+            return generation
+        }
+        return readAndPublish(claim: claim, at: now())
     }
 
-    private func readLocked(at date: Date) -> NetworkDetailsSnapshot {
+    /// Performs the (unlocked) provider read for `generation`, then publishes under the lock
+    /// only if no newer read has been claimed meanwhile.
+    private func readAndPublish(claim: UInt64, at date: Date) -> NetworkDetailsSnapshot {
         let fresh = provider.read(at: date)
-        cached = fresh
-        return fresh
+        return lock.withLock {
+            readInFlight = false
+            guard claim == generation else {
+                // Superseded by a newer read: keep the newest published snapshot. If none
+                // exists yet (two racing first reads), publish ours so callers have a value.
+                if let cached { return cached }
+                cached = fresh
+                return fresh
+            }
+            cached = fresh
+            return fresh
+        }
+    }
+
+    /// Waits (bounded) for the first in-flight read to publish, then returns its snapshot.
+    /// Only reached when no snapshot exists yet, so snapshot() callers before the first
+    /// publish still receive a real value instead of blocking on the sampler lock.
+    private func waitForFirstPublish() -> NetworkDetailsSnapshot {
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline {
+            if let cached = lock.withLock({ cached }) { return cached }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        // Fall back to a direct read rather than returning nothing.
+        return provider.read(at: now())
     }
 }
 

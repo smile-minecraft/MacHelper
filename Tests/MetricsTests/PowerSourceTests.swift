@@ -91,6 +91,24 @@ import Testing
         #expect(reading.hasSystemRail == false, "no PSTR: history keeps reading the column as GPU watts")
     }
 
+    @Test func readingSplitsRailsInOnePass() throws {
+        // Regression for the single-loop aggregation: exact-name rails win over suffix/bare
+        // fallbacks, ANE prefixes accumulate, and zero-only rails stay nil.
+        let watts: [String: Double] = [
+            "CPU Energy": 0, "ClusterCPU Energy": 4.0,
+            "GPU Energy": 0, "GPU": 1.5,
+            "ANE0": 0.6, "ANE1": 0.4,
+            "DRAM": 0, "Other": 9.0,
+        ]
+        let reading = try #require(PowerSampler.reading(watts: watts, systemWatts: nil,
+                                                        cpuFallback: nil, hasSystemRail: false))
+        #expect(reading.cpuWatts == 4.0, "zero exact CPU falls through to the suffix rail")
+        #expect(reading.gpuWatts == 1.5, "zero GPU Energy falls through to the bare GPU rail")
+        #expect(reading.aneWatts == 1.0)
+        #expect(reading.dramWatts == nil, "a rail that only reported zero is unmeasured")
+        #expect(reading.channels == watts)
+    }
+
     @Test func nothingMeasuredIsNotAZeroReading() {
         #expect(PowerSampler.reading(watts: nil, systemWatts: nil, cpuFallback: nil,
                                      hasSystemRail: false) == nil)

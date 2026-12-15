@@ -401,6 +401,7 @@ private func profilerJSON(_ body: String) -> Data { Data(body.utf8) }
         )
 
         _ = sampler.sample()
+        #expect(sampler.waitForProfilerRefresh(), "background profiler refresh publishes")
         _ = sampler.sample()
         #expect(calls.value == 1)
         clock.advance(AccessoryBatterySampler.profilerCacheInterval - 1)
@@ -408,7 +409,62 @@ private func profilerJSON(_ body: String) -> Data { Data(body.utf8) }
         #expect(calls.value == 1)
         clock.advance(2)
         _ = sampler.sample()
+        #expect(sampler.waitForProfilerRefresh(), "stale cache triggers one background refresh")
         #expect(calls.value == 2)
+    }
+
+    @Test func samplerDoesNotBlockOnSlowProfiler() {
+        // A profiler that takes far longer than any sample must not make sample() wait:
+        // the first call returns the (empty) cache immediately and only schedules the run.
+        let clock = TestClock(Date(timeIntervalSince1970: 1_000))
+        let gate = DispatchSemaphore(value: 0)
+        let sampler = AccessoryBatterySampler(
+            profilerOutput: {
+                _ = gate.wait(timeout: .now() + 10)
+                return nil
+            },
+            now: { clock.now },
+            hidProperties: { [] }
+        )
+
+        let started = Date()
+        _ = sampler.sample()
+        #expect(Date().timeIntervalSince(started) < 2, "sample returns without waiting for the profiler")
+        // Concurrent samples while the refresh is in flight must not queue more runs.
+        _ = sampler.sample()
+        _ = sampler.sample()
+        gate.signal()
+        #expect(sampler.waitForProfilerRefresh(), "in-flight refresh eventually publishes")
+    }
+
+    @Test func samplerCachesHIDPropertiesWithinTTL() {
+        let clock = TestClock(Date(timeIntervalSince1970: 1_000))
+        let scans = Counter()
+        let sampler = AccessoryBatterySampler(
+            profilerOutput: { nil },
+            now: { clock.now },
+            hidProperties: { scans.tick(); return [] }
+        )
+
+        _ = sampler.sample()
+        _ = sampler.sample()
+        #expect(scans.value == 1, "second sample within TTL reuses the HID scan")
+        clock.advance(AccessoryBatterySampler.hidPropertiesCacheInterval - 1)
+        _ = sampler.sample()
+        #expect(scans.value == 1)
+        clock.advance(2)
+        _ = sampler.sample()
+        #expect(scans.value == 2, "stale HID scan is refreshed")
+    }
+
+    @Test func systemProfilerHonorsDeadline() {
+        // /bin/sleep outlives any short deadline: the runner must terminate it and return nil
+        // instead of blocking forever on waitUntilExit.
+        let started = Date()
+        let data = AccessoryBatterySampler.runSystemProfiler(
+            executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["10"], timeout: 0.5)
+        #expect(data == nil, "timed-out child yields no data")
+        #expect(Date().timeIntervalSince(started) < 5, "deadline bounds the wait")
     }
 
     // MARK: - 新電量來源的合併

@@ -56,11 +56,13 @@ public enum WiFiSampler {
         let associated = on && rssi != 0
         let rate = i.transmitRate()
         let ssid = i.ssid()
+        // Read the noise floor once: asking twice could report two different values.
+        let noise = associated ? i.noiseMeasurement() : 0
         return WiFiReading(interfaceName: name,
                            isPoweredOn: on,
                            ssid: ssid?.isEmpty == false ? ssid : nil,
                            rssi: associated ? rssi : nil,
-                           noise: associated && i.noiseMeasurement() != 0 ? i.noiseMeasurement() : nil,
+                           noise: noise != 0 ? noise : nil,
                            transmitRateMbps: associated && rate > 0 ? rate : nil,
                            standard: associated ? WiFiStandard(rawValue: i.activePHYMode().rawValue) : nil)
     }
