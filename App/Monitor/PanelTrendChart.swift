@@ -489,17 +489,27 @@ struct LegendDot: View {
 @MainActor
 enum PanelSeries {
     static func live(_ store: MonitorStore, _ key: SeriesKey, bucket: TimeInterval = PanelRange.live.bucket) -> [ChartPoint] {
+        let history = store.history
         let cutoff = Date().addingTimeInterval(-PanelRange.live.seconds)
-        guard let points = store.history[key] else { return [] }
+        let total = history.count(key)
+        guard total > 0 else { return [] }
+        var start = 0
+        while start < total, let p = history.point(at: key, offset: start), p.date <= cutoff {
+            start += 1
+        }
+        guard start < total else { return [] }
+        guard bucket > 0 else {
+            return (start..<total).compactMap { history.point(at: key, offset: $0) }
+        }
         // One pass over the ring: older versions filtered into a second array and then averaged
         // that copy. The ring is already chronological, so both steps can share the loop.
-        guard bucket > 0 else { return points.filter { $0.date >= cutoff } }
         var out: [ChartPoint] = []
         var bucketIndex: TimeInterval = 0
         var started = false
         var sum = 0.0
         var count = 0
-        for p in points where p.date >= cutoff {
+        for offset in start..<total {
+            guard let p = history.point(at: key, offset: offset), p.date >= cutoff else { continue }
             let idx = floor(p.date.timeIntervalSince1970 / bucket)
             if !started {
                 bucketIndex = idx

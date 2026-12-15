@@ -13,6 +13,7 @@ struct HelperDiagnosticsView: View {
     /// The explanation shown before the Helper is installed, as on the Permissions tab.
     @State private var prePrompt: PermissionID?
     @State private var showDiagnostics = false
+    @State private var processSignature: CodeSigning.Info?
     /// Verified health, shared with the banner and sidebar: "enabled" in Login Items does
     /// not prove the Helper answers, so this view must show what XPC actually observed.
     @Bindable private var health = HelperHealthMonitor.shared
@@ -90,7 +91,7 @@ struct HelperDiagnosticsView: View {
 
             Section {
                 DisclosureGroup("Diagnostics", isExpanded: $showDiagnostics) {
-                    if let info = CodeSigning.currentProcess() {
+                    if let info = processSignature {
                         LabeledContent("App signature", value: info.isAdHoc ? "ad-hoc" : "Team \(info.teamID ?? "")")
                     }
                     LabeledContent("Helper status", value: status.label)
@@ -148,6 +149,16 @@ struct HelperDiagnosticsView: View {
         // While the guide waits for the switch in System Settings, probe the Helper often enough
         // for the status above and the guide to follow it.
         .task { await PermissionFlow.shared.followHelperApproval() }
+        .task(id: showDiagnostics) {
+            if showDiagnostics, processSignature == nil {
+                processSignature = CodeSigning.currentProcess()
+            }
+        }
+        .onChange(of: showDiagnostics) { _, expanded in
+            if expanded, processSignature == nil {
+                processSignature = CodeSigning.currentProcess()
+            }
+        }
         .task {
             // Approval happens in System Settings; follow it while this tab is open.
             while !Task.isCancelled {

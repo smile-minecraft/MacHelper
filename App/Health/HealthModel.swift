@@ -36,12 +36,24 @@ final class HealthModel {
     private(set) var security: [SecurityCheck]?
     private(set) var checkingSecurity = false
     /// The last 24-hour check, which the health score is based on whatever period the page shows.
-    private(set) var scoreReport: HealthReport?
-    @ObservationIgnored private var scoreTask: Task<Void, Never>?
+    private(set) var scoreReport: HealthReport? {
+        didSet { cachedScoreFingerprint = nil }
+    }
+    @ObservationIgnored private var cachedScoreFingerprint: ScoreFingerprint?
+    @ObservationIgnored private var cachedScore: HealthScore?
+
+    private struct ScoreFingerprint: Equatable {
+        let findings: [HealthReport.Finding]
+        let system: SystemSnapshot?
+        let freeBytes: Double?
+        let memory: String?
+        let generatedAt: Date?
+    }
+    @ObservationIgnored nonisolated(unsafe) private var scoreTask: Task<Void, Never>?
     @ObservationIgnored private var cachedReports: [Window: CachedReport] = [:]
     @ObservationIgnored private var securityUpdatedAt: Date?
-    @ObservationIgnored private var loadGeneration = 0
-    @ObservationIgnored private var backgroundTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var loadGeneration = 0
+    @ObservationIgnored nonisolated(unsafe) private var backgroundTask: Task<Void, Never>?
     /// Set by the synthetic `--snapshot-demo` run: the report on screen is the demo's, and no
     /// check, Helper read or security tool runs.
     @ObservationIgnored private var showsDemo = false
@@ -72,7 +84,20 @@ final class HealthModel {
             case .critical: .critical
             }
         }
-        return HealthScore.compute(report: scoreReport, freeBytes: store.diskFreeBytes.map(Double.init), memory: memory)
+        let fingerprintFreeBytes = store.diskFreeBytes.map(Double.init)
+        let fingerprintMemory = memory.map { "\($0)" }
+        let fingerprint = ScoreFingerprint(findings: scoreReport?.findings ?? [],
+                                           system: scoreReport?.system,
+                                           freeBytes: fingerprintFreeBytes,
+                                           memory: fingerprintMemory,
+                                           generatedAt: scoreReport?.generatedAt)
+        if cachedScoreFingerprint == fingerprint { return cachedScore }
+        let computed = HealthScore.compute(report: scoreReport,
+                                           freeBytes: fingerprintFreeBytes,
+                                           memory: memory)
+        cachedScoreFingerprint = fingerprint
+        cachedScore = computed
+        return computed
     }
 
     /// Re-runs the 24-hour check every few minutes for the score (overview, health page, menu bar).
