@@ -177,7 +177,7 @@ public enum SystemLeftovers {
         // atomically instead, and only on `EEXIST` fall back to the next candidate.
         var candidate = leaf
         for _ in 0..<200 {
-            if renameatx_np(parent, leaf, trashFD, candidate, RENAME_EXCL) == 0 {
+            if renameatx_np(parent, leaf, trashFD, candidate, UInt32(RENAME_EXCL)) == 0 {
                 if let owner { handOver(trashFD, candidate, to: owner) }
                 return Result.Item(path: path, trashedAs: candidate, error: nil)
             }

@@ -20,7 +20,7 @@ import Testing
             try? FileManager.default.removeItem(atPath: area)
             try? FileManager.default.removeItem(atPath: trash)
         }
-        try FileManager.default.createDirectory(atPath: area + "/com.vendor.app")
+        try FileManager.default.createDirectory(atPath: area + "/com.vendor.app", withIntermediateDirectories: true)
         try Data("precious".utf8).write(to: URL(fileURLWithPath: trash + "/com.vendor.app"))
 
         let now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -41,12 +41,12 @@ import Testing
             try? FileManager.default.removeItem(atPath: area)
             try? FileManager.default.removeItem(atPath: trash)
         }
-        try FileManager.default.createDirectory(atPath: area + "/thing")
+        try FileManager.default.createDirectory(atPath: area + "/thing", withIntermediateDirectories: true)
         // Another process claims the plain name while our pre-move hook runs (the window a
         // plain renameat would have lost silently).
         let result = SystemLeftovers.moveToTrash(area + "/thing", trash: trash, owner: nil,
                                                   areas: [SystemLeftovers.Area(area)]) { _ in
-            try? FileManager.default.createDirectory(atPath: trash + "/thing")
+            try? FileManager.default.createDirectory(atPath: trash + "/thing", withIntermediateDirectories: true)
         }
         #expect(result.error == nil)
         #expect(result.trashedAs != nil && result.trashedAs != "thing")
@@ -63,7 +63,7 @@ import Testing
         let second = SystemLeftovers.nextCandidate("Foo.app", after: first, now: now)
         #expect(second != first && second.hasSuffix(".app"))
         let plain = SystemLeftovers.nextCandidate("Foo", after: "Foo", now: now)
-        #expect(plain.hasPrefix("Foo ") && !plain.contains("."))
+        #expect(plain.hasPrefix("Foo 2023-") && !plain.hasSuffix("."))
     }
 
     @Test func bootoutFailureIsReportedInsteadOfSwallowed() throws {
@@ -72,7 +72,7 @@ import Testing
             try? FileManager.default.removeItem(atPath: area)
             try? FileManager.default.removeItem(atPath: trash)
         }
-        try FileManager.default.createDirectory(atPath: trash)
+        try FileManager.default.createDirectory(atPath: trash, withIntermediateDirectories: true)
         try Data().write(to: URL(fileURLWithPath: area + "/com.vendor.job.plist"))
         struct BootoutRefused: Error {}
         let result = SystemLeftovers.moveToTrash(area + "/com.vendor.job.plist", trash: trash, owner: nil,

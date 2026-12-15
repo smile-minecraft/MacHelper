@@ -28,8 +28,8 @@ import Testing
         let ext = root.appending(path: "ext/themes")
         let parent = root.appending(path: "ext/parent.json")
         let child = ext.appending(path: "child.json")
-        try write(parent, #"{"colors":{"editor.background":"#112233"}}"#)
-        try write(child, #"{"include":"../parent.json","colors":{"editor.foreground":"#445566"}}"#)
+        try write(parent, ##"{"colors":{"editor.background":"#112233"}}"##)
+        try write(child, ##"{"include":"../parent.json","colors":{"editor.foreground":"#445566"}}"##)
 
         let merged = try VSCodeTheme.loadMerged(url: child, depth: 0)
         #expect(hasColor(merged, "editor.background"), "parent color merged in")
@@ -42,8 +42,8 @@ import Testing
         let ext = root.appending(path: "ext/themes")
         let evil = root.appending(path: "ext-evil/secret.json")
         let child = ext.appending(path: "child.json")
-        try write(evil, #"{"colors":{"editor.background":"#BADBAD"}}"#)
-        try write(child, #"{"include":"../../ext-evil/secret.json","colors":{"editor.foreground":"#445566"}}"#)
+        try write(evil, ##"{"colors":{"editor.background":"#BADBAD"}}"##)
+        try write(child, ##"{"include":"../../ext-evil/secret.json","colors":{"editor.foreground":"#445566"}}"##)
 
         let merged = try VSCodeTheme.loadMerged(url: child, depth: 0)
         #expect(!hasColor(merged, "editor.background"), "ext-evil is outside ext: not merged")
@@ -57,10 +57,10 @@ import Testing
         let outside = try tempRoot()
         defer { try? FileManager.default.removeItem(at: outside) }
         let secret = outside.appending(path: "secret.json")
-        try write(secret, #"{"colors":{"editor.background":"#BADBAD"}}"#)
+        try write(secret, ##"{"colors":{"editor.background":"#BADBAD"}}"##)
         let link = ext.appending(path: "escape.json")
         try write(ext.appending(path: "child.json"),
-                  #"{"include":"escape.json","colors":{"editor.foreground":"#445566"}}"#)
+                  ##"{"include":"escape.json","colors":{"editor.foreground":"#445566"}}"##)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: secret)
 
         let merged = try VSCodeTheme.loadMerged(url: ext.appending(path: "child.json"), depth: 0)

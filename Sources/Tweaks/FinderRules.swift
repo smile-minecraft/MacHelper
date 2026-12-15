@@ -204,7 +204,7 @@ public struct FinderCutBadgeState: Codable, Equatable, Sendable {
     /// Whether `revision` may replace `current`: never backwards, and never by an implausible
     /// jump. Overflow-safe so `Int64.max` cannot wrap around into looking small.
     public static func isAcceptableRevision(_ revision: Int, after current: Int) -> Bool {
-        guard revision >= current else { return false }
+        guard revision >= current, revision < Int.max else { return false }
         let (jump, overflow) = revision.subtractingReportingOverflow(current)
         return !overflow && jump <= maxRevisionJump
     }

@@ -22,13 +22,15 @@ import Testing
         #expect(store.load() == TweakSettings())
 
         var on = TweakSettings()
-        #expect(on.setEnabled(.musicBlockAutolaunch, true))
+        let enabled = on.setEnabled(.musicBlockAutolaunch, true)
+        #expect(enabled)
         try store.save(on)
         #expect(store.load().isEnabled(.musicBlockAutolaunch))
         #expect(store.load().isEnabled(.musicBlockAutolaunch))
 
         var off = TweakSettings()
-        #expect(off.setEnabled(.musicBlockAutolaunch, false))
+        let disabled = off.setEnabled(.musicBlockAutolaunch, false)
+        #expect(disabled)
         try store.save(off)
         let future = Date(timeIntervalSinceNow: 60)
         try FileManager.default.setAttributes([.modificationDate: future], ofItemAtPath: store.settingsURL.path)
