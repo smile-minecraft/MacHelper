@@ -226,6 +226,16 @@ public struct HistoryStore: Sendable {
         _ = try? pool.writeWithoutTransaction { db in
             try db.checkpoint(.truncate)
         }
+        // Best effort: VACUUM cannot run inside a transaction, so it runs here after the
+        // delete and checkpoint to actually return freed pages to the filesystem.
+        _ = try? pool.writeWithoutTransaction { db in
+            try db.execute(sql: "VACUUM")
+        }
+        // VACUUM in WAL mode leaves the rebuilt image in the write-ahead log, so checkpoint
+        // again to fold it back into the main file and truncate the log.
+        _ = try? pool.writeWithoutTransaction { db in
+            try db.checkpoint(.truncate)
+        }
     }
 }
 

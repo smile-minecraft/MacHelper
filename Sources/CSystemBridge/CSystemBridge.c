@@ -91,7 +91,9 @@ int mh_read_dir_entries(int dirfd, MHDirEntry *out, int capacity) {
             const char *name = refStart + ref.attr_dataoffset;
             if (ref.attr_length == 0 || (size_t)(entryEnd - name) < (size_t)ref.attr_length) goto bad_entry;
             size_t n = ref.attr_length - 1; // includes NUL
-            if (n >= sizeof(e->name)) n = sizeof(e->name) - 1;
+            // A name that does not fit must never be truncated into a damaged path:
+            // fail the batch so the scanner records this directory as unreadable.
+            if (n >= sizeof(e->name)) { errno = ENAMETOOLONG; return -1; }
             memcpy(e->name, name, n);
             e->name[n] = 0;
         }

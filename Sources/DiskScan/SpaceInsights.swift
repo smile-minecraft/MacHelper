@@ -70,14 +70,15 @@ public struct SpaceInsights: Codable, Sendable {
         let rootPath = root.path
 
         func add(_ n: DiskNode, _ reason: BloatedFolder.Reason, update: (inout BloatedFolder) -> Void = { _ in }) {
-            var f = folders[n.path] ?? BloatedFolder(path: n.path, size: n.size, reasons: [])
+            let nodePath = n.path
+            var f = folders[nodePath] ?? BloatedFolder(path: nodePath, size: n.size, reasons: [])
             if !f.reasons.contains(reason) { f.reasons.append(reason); f.reasons.sort() }
             if let big = n.children.max(by: { $0.size < $1.size }), n.size > 0, Double(big.size) >= 0.3 * Double(n.size) {
                 f.largestChild = big.name
                 f.largestChildSize = big.size
             }
             update(&f)
-            folders[n.path] = f
+            folders[nodePath] = f
         }
 
         // (node, inside a package or hidden tool folder, inside a Library folder)
@@ -98,9 +99,9 @@ public struct SpaceInsights: Codable, Sendable {
                 let lower = n.name.lowercased()
                 if Self.cacheNames.contains(lower), n.size >= options.largeCache { add(n, .largeCache) }
                 if Self.logNames.contains(lower), n.size >= options.largeLogs { add(n, .largeLogs) }
-                if n.smallFilesCount + n.children.filter({ !$0.isDirectory }).count >= options.manyFiles {
-                    let count = n.smallFilesCount + n.children.filter { !$0.isDirectory }.count
-                    add(n, .manyFiles) { $0.directFiles = count }
+                let directFiles = n.smallFilesCount + n.children.reduce(0) { $0 + ($1.isDirectory ? 0 : 1) }
+                if directFiles >= options.manyFiles {
+                    add(n, .manyFiles) { $0.directFiles = directFiles }
                 }
             }
             stack.append(contentsOf: n.children.map { ($0, inside, inLibrary) })
@@ -123,10 +124,15 @@ public struct SpaceInsights: Codable, Sendable {
 
         // A folder whose finding is explained by a flagged folder inside it (≥ 80 % of its size) is left out.
         let all = Array(folders.values)
+        // Index reasons as sets once and group folders by path prefix, so suppression is
+        // O(B) lookups instead of an O(B^2) scan rebuilding sets per pair.
+        let reasonSets: [String: Set<BloatedFolder.Reason>] = Dictionary(uniqueKeysWithValues: all.map { ($0.path, Set($0.reasons)) })
         let bloated = all.filter { parent in
-            !all.contains { child in
-                child.path.hasPrefix(parent.path + "/") && Double(child.size) >= 0.8 * Double(parent.size)
-                    && Set(child.reasons).isSuperset(of: parent.reasons)
+            let parentReasons = reasonSets[parent.path] ?? []
+            return !all.contains { child in
+                child.path != parent.path && child.path.hasPrefix(parent.path + "/")
+                    && Double(child.size) >= 0.8 * Double(parent.size)
+                    && (reasonSets[child.path] ?? []).isSuperset(of: parentReasons)
             }
         }
         return SpaceInsights(schemaVersion: 1, root: rootPath, generatedAt: now, unusedDays: options.unusedDays,

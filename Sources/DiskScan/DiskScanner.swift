@@ -107,6 +107,10 @@ public final class DiskScanner: @unchecked Sendable {
     private var counters = ScanProgress(files: 0, directories: 0, bytes: 0, unreadableDirectories: 0)
     private var seenHardLinks = Set<UInt64>()
     private var seenClones = Set<UInt64>()
+    /// Files whose shared storage still needs counting. Workers only collect these;
+    /// allocation happens in scanProtected after all workers finish, in path order,
+    /// so the same directory always attributes shared blocks identically.
+    private var pendingShared: [PendingShared] = []
     private var cancelled = false
     /// Test seam: replaces the low-level directory attribute read for instances that set it.
     var directoryEnumeration: ((Int32, UnsafeMutablePointer<MHDirEntry>, Int32) -> Int32)? = nil
@@ -183,6 +187,10 @@ public final class DiskScanner: @unchecked Sendable {
         group.wait()
         if policyFailed.isSet { throw MaterializeProtectionError.processPolicyUnavailable }
 
+        // Deterministic attribution: workers only collected shared files. Decide ownership
+        // here, single-threaded, in sorted path order, so repeated scans agree exactly.
+        resolveSharedFilesDeterministically()
+
         root.finalize()
         return ScanResult(root: root, progress: progress, elapsed: Date().timeIntervalSince(start), cancelled: isCancelled)
     }
@@ -238,12 +246,15 @@ public final class DiskScanner: @unchecked Sendable {
             }
             if n == 0 { break }
             for i in 0..<Int(n) {
-                let e = buffer[i]
-                guard e.error == 0 else { continue }
-                let name = withUnsafeBytes(of: e.name) { raw in
-                    String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
-                }
-                let modified = Date(timeIntervalSince1970: TimeInterval(e.modTime))
+                // Pointer access avoids copying the 344-byte MHDirEntry per iteration in this hot loop.
+                let entryPtr = buffer.advanced(by: i)
+                guard entryPtr.pointee.error == 0 else { continue }
+                // `name` is a fixed 256-byte C array imported as a tuple, so read it through
+                // the entry pointer instead of copying the whole entry.
+                let namePtr = UnsafeRawPointer(entryPtr).assumingMemoryBound(to: CChar.self)
+                let name = String(cString: namePtr)
+                let modified = Date(timeIntervalSince1970: TimeInterval(entryPtr.pointee.modTime))
+                let e = entryPtr.pointee
 
                 if e.objType == 2 { // VDIR
                     let childPath = path.hasSuffix("/") ? path + name : path + "/" + name
@@ -272,7 +283,7 @@ public final class DiskScanner: @unchecked Sendable {
 
                 if e.linkCount > 1 {
                     shared.append(SharedFile(kind: .hardLink, key: UInt64(UInt32(bitPattern: e.devID)) << 40 ^ e.fileID,
-                                             full: alloc, unshared: 0, node: keep))
+                                             full: alloc, unshared: 0, node: keep, dir: node, name: name))
                 } else if e.cloneRefCount > 1, e.cloneID != 0 {
                     // The private size is not in the directory listing (asking for it there
                     // doubles the listing cost), so read it for the files that share blocks.
@@ -282,17 +293,14 @@ public final class DiskScanner: @unchecked Sendable {
                     var status: Int32 = -1
                     // A signal can interrupt the query too; that is worth one more try.
                     for attempt in 0..<2 {
-                        status = withUnsafeBytes(of: e.name) { raw in
-                            mh_read_clone_info(fd, raw.baseAddress!.assumingMemoryBound(to: CChar.self),
-                                               &privateSize, &cloneID, &cloneRefCount)
-                        }
+                        status = mh_read_clone_info(fd, namePtr, &privateSize, &cloneID, &cloneRefCount)
                         if status == 0 || errno != EINTR || attempt == 1 { break }
                     }
                     // Without the private size the file still shares blocks, so counting all of
                     // its allocation is the safe answer: never report less than is really used.
                     let unshared = status == 0 ? min(privateSize, alloc) : alloc
                     shared.append(SharedFile(kind: .clone, key: e.cloneID, full: alloc,
-                                             unshared: unshared, node: keep))
+                                             unshared: unshared, node: keep, dir: node, name: name))
                 } else {
                     record(alloc, keep: keep, in: node)
                     bytes += alloc
@@ -300,19 +308,46 @@ public final class DiskScanner: @unchecked Sendable {
             }
         }
 
+        // Workers only collect shared files; ownership is decided later in one thread.
         lock.withLock {
-            for f in shared {
-                let first = f.kind == .hardLink ? seenHardLinks.insert(f.key).inserted : seenClones.insert(f.key).inserted
-                // A repeated hard link occupies nothing extra; a repeated clone only its private blocks.
-                let counted = first ? f.full : (f.kind == .hardLink ? 0 : f.unshared)
-                record(counted, keep: f.node, in: node)
-                bytes += counted
-            }
+            pendingShared.append(contentsOf: shared.map { PendingShared(file: $0) })
             counters.files += files
             counters.directories += 1
             counters.bytes += bytes
         }
         return subdirs
+    }
+
+    /// Attributes every collected shared file exactly once, in deterministic path order.
+    /// Hard links: the first path in sorted order counts the full allocation, others count 0.
+    /// Clones: the first path in sorted order counts the full allocation, others their private bytes.
+    /// Runs single-threaded after all workers finish (called from scanProtected), so two
+    /// scans of the same tree always attribute the same directory sizes.
+    private func resolveSharedFilesDeterministically() {
+        lock.lock()
+        let pending = pendingShared
+        lock.unlock()
+        guard !pending.isEmpty else { return }
+        let ordered = pending.sorted { a, b in
+            let ka = a.file.dir.path + "/" + a.file.name
+            let kb = b.file.dir.path + "/" + b.file.name
+            if ka != kb { return ka < kb }
+            if a.file.kind == .hardLink, b.file.kind == .clone { return true }
+            if a.file.kind == .clone, b.file.kind == .hardLink { return false }
+            return a.file.key < b.file.key
+        }
+        var extraBytes: UInt64 = 0
+        lock.withLock {
+            for item in ordered {
+                let f = item.file
+                let first = f.kind == .hardLink ? seenHardLinks.insert(f.key).inserted : seenClones.insert(f.key).inserted
+                let counted = first ? f.full : (f.kind == .hardLink ? 0 : f.unshared)
+                record(counted, keep: f.node, in: f.dir)
+                extraBytes += counted
+            }
+            counters.bytes += extraBytes
+            pendingShared = []
+        }
     }
 
     private func record(_ size: UInt64, keep: DiskNode?, in dir: DiskNode) {
@@ -332,6 +367,13 @@ private struct SharedFile {
     let full: UInt64
     let unshared: UInt64
     let node: DiskNode?
+    let dir: DiskNode
+    let name: String
+}
+
+/// A shared file collected by a worker, attributed later in deterministic path order.
+private struct PendingShared {
+    let file: SharedFile
 }
 
 /// Shared stack of directories to read. `take()` blocks until work is available and returns nil

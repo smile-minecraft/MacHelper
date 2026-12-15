@@ -66,11 +66,62 @@ public final class DiskNode: @unchecked Sendable, Identifiable {
         }
     }
 
-    /// Largest kept files below this node.
+    /// Largest kept files below this node. Keeps a bounded min-heap of at most `limit`
+    /// candidates: O(n log limit) time and O(limit) extra memory instead of collecting
+    /// every file and fully sorting the tree. The heap root is always the weakest retained
+    /// candidate under the (size, name, path) ordering and is replaced only by a strictly
+    /// better node, so the result matches a full sort of the same ordering.
     public func largestFiles(limit: Int) -> [DiskNode] {
-        var files: [DiskNode] = []
-        forEach { if !$0.isDirectory { files.append($0) } }
-        return Array(files.sorted { $0.size > $1.size }.prefix(limit))
+        guard limit > 0 else { return [] }
+        // Strict ordering: `a` ranks ahead of `b` (is better) when it is larger, or on an
+        // equal size when its name (then path) sorts first. This makes output deterministic
+        // even for equal-sized files.
+        func ahead(_ a: DiskNode, _ b: DiskNode) -> Bool {
+            if a.size != b.size { return a.size > b.size }
+            if a.name != b.name { return a.name < b.name }
+            return a.path < b.path
+        }
+        // Weakest-first ordering for the heap: the minimum (by `weaker`) sits at the root.
+        func weaker(_ a: DiskNode, _ b: DiskNode) -> Bool {
+            if a.size != b.size { return a.size < b.size }
+            if a.name != b.name { return a.name > b.name }
+            return a.path > b.path
+        }
+        var heap: [DiskNode] = []
+        heap.reserveCapacity(min(limit, 1024))
+        func siftUp(_ index: Int) {
+            var child = index
+            while child > 0 {
+                let parent = (child - 1) / 2
+                guard weaker(heap[child], heap[parent]) else { break }
+                heap.swapAt(child, parent)
+                child = parent
+            }
+        }
+        func siftDown(_ index: Int) {
+            var parent = index
+            while true {
+                let left = parent * 2 + 1
+                let right = left + 1
+                var weakest = parent
+                if left < heap.count, weaker(heap[left], heap[weakest]) { weakest = left }
+                if right < heap.count, weaker(heap[right], heap[weakest]) { weakest = right }
+                guard weakest != parent else { break }
+                heap.swapAt(parent, weakest)
+                parent = weakest
+            }
+        }
+        forEach { node in
+            guard !node.isDirectory else { return }
+            if heap.count < limit {
+                heap.append(node)
+                siftUp(heap.count - 1)
+            } else if let weakest = heap.first, ahead(node, weakest) {
+                heap[0] = node
+                siftDown(0)
+            }
+        }
+        return heap.sorted(by: ahead)
     }
 
     /// Post-order: sums sizes/counts upward and sorts children largest first.
