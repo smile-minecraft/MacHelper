@@ -214,25 +214,25 @@ enum DiskChartLayoutCache {
     private static var sunburstEntry: SunburstEntry?
     private static var treemapEntry: TreemapEntry?
 
-    static func sunburst(focus: DiskNode, revision: Int) -> SunburstSnapshot? {
+    fileprivate static func sunburst(focus: DiskNode, revision: Int) -> SunburstSnapshot? {
         guard let entry = sunburstEntry, entry.focus === focus,
               entry.ticket == DiskChartLayoutTicket(focus: focus, revision: revision) else { return nil }
         return entry.layout
     }
 
-    static func store(_ layout: SunburstSnapshot, focus: DiskNode, revision: Int) {
+    fileprivate static func store(_ layout: SunburstSnapshot, focus: DiskNode, revision: Int) {
         sunburstEntry = SunburstEntry(focus: focus,
                                       ticket: DiskChartLayoutTicket(focus: focus, revision: revision),
                                       layout: layout)
     }
 
-    static func treemap(focus: DiskNode, revision: Int, size: CGSize) -> TreemapSnapshot? {
+    fileprivate static func treemap(focus: DiskNode, revision: Int, size: CGSize) -> TreemapSnapshot? {
         guard let entry = treemapEntry, entry.focus === focus,
               entry.ticket == DiskChartLayoutTicket(focus: focus, revision: revision, size: size) else { return nil }
-        return TreemapSnapshot(cells: entry.cells)
+        return TreemapSnapshot(snapshotCells: entry.cells)
     }
 
-    static func store(_ cells: TreemapSnapshot, focus: DiskNode, revision: Int, size: CGSize) {
+    fileprivate static func store(_ cells: TreemapSnapshot, focus: DiskNode, revision: Int, size: CGSize) {
         treemapEntry = TreemapEntry(focus: focus,
                                    ticket: DiskChartLayoutTicket(focus: focus, revision: revision, size: size),
                                    cells: cells.cells)
@@ -324,11 +324,38 @@ private extension ScanResultSnapshot {
     /// it owns exclusively. Keeps the API non-optional like the cache's own
     /// empty-node fallback if the rebuild somehow yields no tree.
     @MainActor static func rebuildCopy(of focus: DiskNode) -> DiskNode {
-        let completed = ScanResult(root: focus,
-                                   progress: ScanProgress(files: 0, directories: 0, bytes: 0, unreadableDirectories: 0),
-                                   elapsed: 0, cancelled: false)
-        let snapshot = ScanResultSnapshot(result: completed, scannedAt: Date(timeIntervalSince1970: 0))
-        return snapshot.rebuildTree() ?? focus
+        struct Payload: Encodable {
+            let schemaVersion = 1
+            let rootPath: String
+            let scannedAt = Date(timeIntervalSince1970: 0)
+            let elapsed: TimeInterval = 0
+            let progress = ScanProgress(files: 0, directories: 0, bytes: 0, unreadableDirectories: 0)
+            let root: CachedNode
+        }
+        func makeCached(_ node: DiskNode, remainingDepth: Int) -> CachedNode {
+            let children = remainingDepth > 0
+                ? node.children.map { makeCached($0, remainingDepth: remainingDepth - 1) }
+                : []
+            return CachedNode(name: node.name,
+                              isDirectory: node.isDirectory,
+                              modified: node.modified,
+                              size: node.size,
+                              fileCount: node.fileCount,
+                              smallFilesSize: node.smallFilesSize,
+                              smallFilesCount: node.smallFilesCount,
+                              readError: node.readError,
+                              skippedCloudOnly: node.skippedCloudOnly,
+                              children: children)
+        }
+        // Sunburst renders up to 4 rings and Treemap up to 2 levels; 6 levels gives full headroom
+        // while keeping main-actor projection fast and completely detached from live mutations.
+        let payload = Payload(rootPath: focus.path, root: makeCached(focus, remainingDepth: 6))
+        guard let data = try? JSONEncoder().encode(payload),
+              let snapshot = try? JSONDecoder().decode(ScanResultSnapshot.self, from: data),
+              let rebuilt = snapshot.rebuildTree() else {
+            return focus
+        }
+        return rebuilt
     }
 }
 
@@ -412,6 +439,10 @@ private struct TreemapSnapshot: Sendable {
         let path: String?
     }
     let cells: [Cell]
+
+    init(snapshotCells: [Cell]) {
+        self.cells = snapshotCells
+    }
 
     init(cells: [TreemapCell]) {
         self.cells = cells.map { cell in
