@@ -161,12 +161,52 @@ public struct FinderCutDisplay: Equatable, Sendable {
 /// restarted extension still converges on the app's latest cut. The newest revision wins; an
 /// answer to the extension's request repeats the current revision and is accepted as well.
 public struct FinderCutBadgeState: Codable, Equatable, Sendable {
+    /// Caps on untrusted (distributed-notification) input: a forged state must not be able to
+    /// freeze the extension's revision or stall its main thread with an unbounded path list.
+    public static let maxPaths = 500
+    /// Largest plausible jump between two legitimate revisions. Revisions are milliseconds
+    /// since 2001, so a day of slack covers a paused app, a long extension run and clock steps;
+    /// anything beyond it (e.g. `Int64.max`) is treated as forged and dropped.
+    public static let maxRevisionJump = 86_400_000
+
     public var revision: Int
     public var paths: [String]
 
     public init(revision: Int = 0, paths: [String] = []) {
         self.revision = revision
         self.paths = paths
+    }
+
+    /// Normalized paths worth badging: absolute, at most `maxPaths`, and outside system areas a
+    /// forged notification must never be able to spoof or stall (exact prefix + "/" boundary).
+    public static func badgeablePaths(_ raw: [String]) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for path in raw where out.count < maxPaths {
+            let normalized = Self.normalized(path)
+            guard normalized.hasPrefix("/"), seen.insert(normalized).inserted,
+                  !isSystemPath(normalized) else { continue }
+            out.append(normalized)
+        }
+        return out
+    }
+
+    private static func isSystemPath(_ normalized: String) -> Bool {
+        Self.excludedSystemPrefixes.contains { prefix in
+            normalized == prefix || normalized.hasPrefix(prefix + "/")
+        }
+    }
+
+    private static let excludedSystemPrefixes = ["/System", "/usr", "/Library", "/bin", "/sbin",
+                                                 "/etc", "/var", "/private/var", "/private/etc",
+                                                 "/dev", "/proc"]
+
+    /// Whether `revision` may replace `current`: never backwards, and never by an implausible
+    /// jump. Overflow-safe so `Int64.max` cannot wrap around into looking small.
+    public static func isAcceptableRevision(_ revision: Int, after current: Int) -> Bool {
+        guard revision >= current, revision < Int.max else { return false }
+        let (jump, overflow) = revision.subtractingReportingOverflow(current)
+        return !overflow && jump <= maxRevisionJump
     }
 
     /// One spelling for a path on both sides: symlinks resolved (/var → /private/var) and no
@@ -193,9 +233,15 @@ public struct FinderCutBadgeState: Codable, Equatable, Sendable {
         return String(data: data, encoding: .utf8)
     }
 
-    /// Nil for anything that is not a state the app posted.
+    /// Nil for anything that is not a state the app posted, or that no legitimate app could
+    /// have posted (negative revision, more than `maxPaths` paths, non-absolute entries). The
+    /// revision-jump check needs the receiver's current revision, so it lives in
+    /// `isAcceptableRevision` and is applied by the extension before adopting a state.
     public static func decode(_ object: Any?) -> FinderCutBadgeState? {
-        guard let text = object as? String else { return nil }
-        return try? JSONDecoder().decode(FinderCutBadgeState.self, from: Data(text.utf8))
+        guard let text = object as? String,
+              let state = try? JSONDecoder().decode(FinderCutBadgeState.self, from: Data(text.utf8)),
+              state.revision >= 0, state.paths.count <= maxPaths,
+              state.paths.allSatisfy({ $0.hasPrefix("/") }) else { return nil }
+        return state
     }
 }

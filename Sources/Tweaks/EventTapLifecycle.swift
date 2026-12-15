@@ -74,6 +74,21 @@ public struct EventTapLifecycle: Equatable, Sendable {
         case enable(generation: UInt64)
         /// Stop the run loop and invalidate the port of `generation`.
         case stop(generation: UInt64)
+        /// Wait `delay` seconds, then re-enable (secure input is still up; do not spin).
+        case retryEnable(generation: UInt64, delay: TimeInterval)
+    }
+
+    /// First re-enable delay after `kCGEventTapDisabledByUserInput`, and the cap it doubles to.
+    public static let minRetryDelay: TimeInterval = 0.5
+    public static let maxRetryDelay: TimeInterval = 30
+
+    /// Exponential backoff for the 1st, 2nd, ... consecutive user-input disables: 0.5 s, 1 s,
+    /// 2 s, ... capped at `maxRetryDelay`. Pure, so the schedule is unit-testable.
+    public static func backoffDelay(attempt: Int) -> TimeInterval {
+        guard attempt > 0 else { return minRetryDelay }
+        var delay = minRetryDelay
+        for _ in 1..<min(attempt, 32) { delay *= 2 }
+        return min(delay, maxRetryDelay)
     }
 
     public enum Phase: Equatable, Sendable {
@@ -99,6 +114,9 @@ public struct EventTapLifecycle: Equatable, Sendable {
     public private(set) var phase: Phase = .idle
     /// Bumped on every create and every teardown; a report from an older generation is stale.
     public private(set) var generation: UInt64 = 0
+    /// Consecutive `tapDisabledByUserInput` reports for the running generation. Reset whenever a
+    /// real event flows again (`tapDeliveredEvent`), on adopt, and on teardown.
+    public private(set) var consecutiveUserInputDisables = 0
 
     public init() {}
 
@@ -126,6 +144,7 @@ public struct EventTapLifecycle: Equatable, Sendable {
     public mutating func adopt(generation: UInt64) -> Bool {
         guard case .starting(let mask, let current) = phase, current == generation else { return false }
         phase = .running(mask: mask, generation: generation)
+        consecutiveUserInputDisables = 0
         return true
     }
 
@@ -139,15 +158,28 @@ public struct EventTapLifecycle: Equatable, Sendable {
     public mutating func teardown() -> [Step] {
         guard let generation = phase.generation else { return [] }
         phase = .idle
+        consecutiveUserInputDisables = 0
         self.generation &+= 1
         return [.stop(generation: generation)]
     }
 
     /// macOS turned the port off: a callback was too slow, or secure input began. The port still
-    /// exists, so it is enabled again instead of replaced.
-    public mutating func tapDisabled() -> [Step] {
+    /// exists, so it is enabled again instead of replaced. A timeout re-enable is immediate; a
+    /// user-input disable (secure input is up) retries after an exponential backoff, because
+    /// re-enabling inside the callback loops enable/disable for as long as secure input lasts.
+    public mutating func tapDisabled(byUserInput: Bool = false) -> [Step] {
         guard case .running(_, let generation) = phase else { return [] }
+        if byUserInput {
+            consecutiveUserInputDisables += 1
+            return [.retryEnable(generation: generation,
+                                 delay: Self.backoffDelay(attempt: consecutiveUserInputDisables))]
+        }
         return [.enable(generation: generation)]
+    }
+
+    /// A real event reached the filter, so secure input is gone: the backoff starts over.
+    public mutating func tapDeliveredEvent() {
+        consecutiveUserInputDisables = 0
     }
 
     /// The port's run loop returned. Only the current generation may clear the running phase.

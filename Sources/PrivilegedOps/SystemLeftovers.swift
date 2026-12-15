@@ -172,28 +172,39 @@ public enum SystemLeftovers {
 
         do { try beforeMove(area) } catch { return fail("\(error)") }
 
-        let name = freeName(leaf, in: trashFD, now: now)
-        guard renameat(parent, leaf, trashFD, name) == 0 else {
-            return fail(errno == EXDEV ? "the Trash is on another volume" : String(cString: strerror(errno)))
+        // Exclusive rename: a plain `renameat` would silently overwrite a same-named item
+        // another process put in the Trash between `freeName` and the move. Take the name
+        // atomically instead, and only on `EEXIST` fall back to the next candidate.
+        var candidate = leaf
+        for _ in 0..<200 {
+            if renameatx_np(parent, leaf, trashFD, candidate, UInt32(RENAME_EXCL)) == 0 {
+                if let owner { handOver(trashFD, candidate, to: owner) }
+                return Result.Item(path: path, trashedAs: candidate, error: nil)
+            }
+            let failure = errno
+            if failure == EXDEV { return fail("the Trash is on another volume") }
+            guard failure == EEXIST else { return fail(String(cString: strerror(failure))) }
+            candidate = nextCandidate(leaf, after: candidate, now: now)
         }
-        if let owner { handOver(trashFD, name, to: owner) }
-        return Result.Item(path: path, trashedAs: name, error: nil)
+        return fail("no free name in the Trash")
     }
 
-    /// "Foo" → "Foo", or "Foo 2026-11-06 17.46.46" when the Trash already has a "Foo".
-    static func freeName(_ name: String, in dirFD: Int32, now: Date) -> String {
-        var st = stat()
-        guard fstatat(dirFD, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else { return name }
+    /// The name to try after `taken`: "Foo" → "Foo 2026-11-06 17.46.46" → "... 1", ...
+    /// to a UUID suffix. Pure; existence is decided by the exclusive rename retry loop.
+    static func nextCandidate(_ name: String, after taken: String, now: Date) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let ext = (name as NSString).pathExtension
         let stem = ext.isEmpty ? name : (name as NSString).deletingPathExtension
-        for i in 0..<100 {
-            let candidate = stem + " " + f.string(from: now) + (i == 0 ? "" : " \(i)") + (ext.isEmpty ? "" : "." + ext)
-            if fstatat(dirFD, candidate, &st, AT_SYMLINK_NOFOLLOW) != 0 { return candidate }
+        let stamp = stem + " " + f.string(from: now)
+        let suffix = ext.isEmpty ? "" : "." + ext
+        if taken == name { return stamp + suffix }
+        if taken.hasPrefix(stamp + " "), let n = Int(taken.dropFirst(stamp.count + 1).split(separator: ".").first ?? "") {
+            if n < 98 { return stamp + " \(n + 1)" + suffix }
+            return stem + " " + UUID().uuidString + suffix
         }
-        return stem + " " + UUID().uuidString + (ext.isEmpty ? "" : "." + ext)
+        return stem + " " + UUID().uuidString + suffix
     }
 
     /// chown through descriptors, never following links. Hard-linked files (the data has another

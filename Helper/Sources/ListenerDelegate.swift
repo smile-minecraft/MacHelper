@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import FanControl
 import HelperProtocol
 import os
@@ -220,7 +221,14 @@ final class HelperService: NSObject, HelperXPC, @unchecked Sendable {
             if case .protectedLabel = e { throw e }
             return  // unreadable or odd plist: nothing loaded from it can be stopped by label
         }
-        _ = exec(["/bin/launchctl", "bootout", kind == .daemon ? "system/\(label)" : "gui/\(uid)/\(label)"])
+        let target = kind == .daemon ? "system/\(label)" : "gui/\(uid)/\(label)"
+        let (status, output) = exec(["/bin/launchctl", "bootout", target])
+        // A refused bootout used to vanish here: the plist was moved anyway and the job kept
+        // running without it. Log it (and say so in the move result) instead of hiding it.
+        guard status == 0 else {
+            xpcLog.warning("launchctl bootout \(target, privacy: .public) failed (exit \(status)): \(output, privacy: .public)")
+            throw BootoutError(message: "launchctl bootout \(target): \(output) (exit \(status))")
+        }
     }
 
     func processCounters(reply: @escaping @Sendable (Data?, String?) -> Void) {
@@ -229,18 +237,69 @@ final class HelperService: NSObject, HelperXPC, @unchecked Sendable {
         }
     }
 
+    /// Hard cap on captured child output; the pipe is drained to EOF either way so a verbose
+    /// child never blocks on a full pipe, but only the first `maxOutputBytes` are kept.
+    static let maxOutputBytes = 256 * 1024
+
+    /// Runs one allowlisted child to completion with a timeout and a bounded capture.
+    ///
+    /// The drain reads on a background queue while a watchdog terminates the process group
+    /// (SIGTERM, then SIGKILL after a short grace) once `timeout` passes, then closes the read
+    /// end so a grandchild holding the pipe open cannot wedge the caller past the deadline.
     private static func exec(_ argv: [String], timeout: TimeInterval = 60) -> (Int32, String) {
+        guard !argv.isEmpty else { return (-1, "empty command") }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: argv[0])
         p.arguments = Array(argv.dropFirst())
+        p.standardInput = FileHandle.nullDevice
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe
         do { try p.run() } catch { return (-1, "\(error)") }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        let reader = pipe.fileHandleForReading
+        let collected = CollectedOutput()
+        let drained = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }  // EOF
+                collected.append(chunk)
+            }
+            drained.signal()
+        }
+        let watchdog = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
+            if p.isRunning {
+                let pid = p.processIdentifier
+                kill(-pid, SIGTERM)
+                p.terminate()
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) {
+                    if p.isRunning { kill(-pid, SIGKILL) }
+                    try? reader.close()
+                }
+            }
+            watchdog.signal()
+        }
         p.waitUntilExit()
-        return (p.terminationStatus, String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        _ = watchdog.wait(timeout: .now() + 0.1)
+        _ = drained.wait(timeout: .now() + 2)
+        let data = collected.data
+        let text = String(decoding: data.prefix(maxOutputBytes), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (p.terminationStatus, text)
+    }
+
+    /// Thread-safe byte accumulator for the drain queue.
+    private final class CollectedOutput: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage = Data()
+        func append(_ chunk: Data) { lock.withLock { storage.append(chunk) } }
+        var data: Data { lock.withLock { storage } }
+    }
+
+    private struct BootoutError: Error, CustomStringConvertible {
+        let message: String
+        var description: String { message }
     }
 
     func runMaintenance(_ taskID: String, reply: @escaping @Sendable (Bool, String) -> Void) {
@@ -255,16 +314,11 @@ final class HelperService: NSObject, HelperXPC, @unchecked Sendable {
                     reply(false, "\(argv[0]) not available on this macOS")
                     return
                 }
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: argv[0])
-                p.arguments = Array(argv.dropFirst())
-                let pipe = Pipe()
-                p.standardOutput = pipe
-                p.standardError = pipe
-                do { try p.run() } catch { reply(false, "\(error)"); return }
-                output += String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                p.waitUntilExit()
-                guard p.terminationStatus == 0 else { reply(false, output + "(exit \(p.terminationStatus))"); return }
+                // Same bounded, timed executor as every other child: unbounded output or a
+                // wedged grandchild must not keep this XPC reply (and the caller) waiting.
+                let (status, text) = Self.exec(argv, timeout: 120)
+                output += text
+                guard status == 0 else { reply(false, output + "(exit \(status))"); return }
             }
             reply(true, output)
         }

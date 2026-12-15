@@ -55,6 +55,10 @@ import Testing
                             return "enable(generation: \(generation)) without a port"
                         }
                         ports[generation] = true
+                    case .retryEnable(let generation, _):
+                        guard ports[generation] != nil else {
+                            return "retryEnable(generation: \(generation)) without a port"
+                        }
                     }
                 }
             case .stop:
@@ -228,6 +232,42 @@ import Testing
         var idle = EventTapLifecycle()
         #expect(idle.tapDisabled().isEmpty)
         #expect(idle.phase == .idle)
+    }
+
+    /// Secure input disables the tap by user input. Re-enabling inside the callback would spin
+    /// enable/disable for as long as secure input is up, so the lifecycle asks for a delayed
+    /// retry with exponential backoff instead; a delivered event resets the schedule.
+    @Test func userInputDisablesBackOffInsteadOfSpinning() {
+        var lifecycle = EventTapLifecycle()
+        _ = lifecycle.request(mask(1))
+        let adopted = lifecycle.adopt(generation: lifecycle.generation)
+        #expect(adopted)
+        let generation = lifecycle.generation
+        let first = lifecycle.tapDisabled(byUserInput: true)
+        #expect(first == [.retryEnable(generation: generation, delay: 0.5)])
+        let second = lifecycle.tapDisabled(byUserInput: true)
+        #expect(second == [.retryEnable(generation: generation, delay: 1)])
+        let third = lifecycle.tapDisabled(byUserInput: true)
+        #expect(third == [.retryEnable(generation: generation, delay: 2)])
+        #expect(lifecycle.isRunning)
+        // A real event means secure input ended: the next disable starts the schedule over.
+        lifecycle.tapDeliveredEvent()
+        let reset = lifecycle.tapDisabled(byUserInput: true)
+        #expect(reset == [.retryEnable(generation: generation, delay: 0.5)])
+        // A timeout disable stays an immediate re-enable and does not advance the schedule.
+        let timeoutAction = lifecycle.tapDisabled()
+        #expect(timeoutAction == [.enable(generation: generation)])
+        // Teardown resets the counter as well; nothing is scheduled for a dead generation.
+        _ = lifecycle.teardown()
+        #expect(lifecycle.consecutiveUserInputDisables == 0)
+        let afterTeardown = lifecycle.tapDisabled(byUserInput: true)
+        #expect(afterTeardown.isEmpty)
+        // The schedule itself: exponential from 0.5 s, capped at 30 s, never below the floor.
+        #expect(EventTapLifecycle.backoffDelay(attempt: 0) == 0.5)
+        #expect(EventTapLifecycle.backoffDelay(attempt: 1) == 0.5)
+        #expect(EventTapLifecycle.backoffDelay(attempt: 2) == 1)
+        #expect(EventTapLifecycle.backoffDelay(attempt: 3) == 2)
+        #expect(EventTapLifecycle.backoffDelay(attempt: 100) == EventTapLifecycle.maxRetryDelay)
     }
 
     /// A run loop ending on its own only clears the phase of its own generation.
