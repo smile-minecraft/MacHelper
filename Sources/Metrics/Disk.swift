@@ -46,8 +46,10 @@ public final class DiskSampler: @unchecked Sendable {
         var read: UInt64 = 0, write: UInt64 = 0
         while case let entry = IOIteratorNext(iterator), entry != 0 {
             defer { IOObjectRelease(entry) }
+            // NSDictionary is a toll-free view of the CFDictionary; bridging to a Swift
+            // dictionary would copy every statistics key on every round.
             guard let stats = IORegistryEntryCreateCFProperty(entry, "Statistics" as CFString, kCFAllocatorDefault, 0)?
-                .takeRetainedValue() as? [String: Any]
+                .takeRetainedValue() as? NSDictionary
             else { continue }
             read &+= (stats["Bytes (Read)"] as? NSNumber)?.uint64Value ?? 0
             write &+= (stats["Bytes (Write)"] as? NSNumber)?.uint64Value ?? 0

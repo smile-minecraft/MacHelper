@@ -20,6 +20,12 @@ public final class HIDTemperatureSensors: @unchecked Sendable {
     /// identifies it across calls. The event system hands back a service object it owns, so the
     /// object's address says nothing about which sensor it is: it can be recycled for another.
     private var cached: [UInt64: (name: String, category: TemperatureReading.Category)] = [:]
+    /// Buffers reused between rounds instead of allocating fresh containers every second:
+    /// `result` holds one entry per service, `present` the registry IDs seen this round, and
+    /// `merged` collapses same-name sensors to the hottest reading.
+    private var resultBuffer: [TemperatureReading] = []
+    private var presentBuffer: Set<UInt64> = []
+    private var mergedBuffer: [String: TemperatureReading] = [:]
 
     public init?() {
         let matching: [String: Int] = [
@@ -46,9 +52,15 @@ public final class HIDTemperatureSensors: @unchecked Sendable {
     public func read() -> [TemperatureReading] {
         lock.withLock {
             guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return [] }
-            var result: [TemperatureReading] = []
-            var present: Set<UInt64> = []
-            present.reserveCapacity(services.count)
+            resultBuffer.removeAll(keepingCapacity: true)
+            presentBuffer.removeAll(keepingCapacity: true)
+            if presentBuffer.capacity < services.count {
+                presentBuffer.reserveCapacity(services.count)
+            }
+            // Work on locals seeded from the reused buffers; their capacity survives
+            // between rounds instead of being rebuilt every second.
+            var result = resultBuffer
+            var present = presentBuffer
             for service in services {
                 guard let event = IOHIDServiceClientCopyEvent(service, Int64(MH_HID_EVENT_TYPE_TEMPERATURE), 0, 0)
                 else { continue }
@@ -69,17 +81,25 @@ public final class HIDTemperatureSensors: @unchecked Sendable {
                 }
                 result.append(TemperatureReading(name: name, celsius: celsius, category: category))
             }
-            if cached.count > present.count {
-                cached = cached.filter { present.contains($0.key) }
+            // Drop cache entries for sensors that are gone. The old count comparison missed
+            // a swap (one sensor replaced by another keeps counts equal but leaves a stale
+            // entry behind), so membership is checked directly; the scan is cheap against
+            // the per-service IOHID calls above and only runs when something actually left.
+            if cached.keys.contains(where: { !present.contains($0) }) {
+                cached = Self.pruned(cached, present: present)
             }
+            resultBuffer = result
+            presentBuffer = present
             // Several sensors can share a name; keep the hottest.
-            var merged: [String: TemperatureReading] = [:]
-            merged.reserveCapacity(result.count)
-            for reading in result {
-                if let existing = merged[reading.name], existing.celsius >= reading.celsius { continue }
-                merged[reading.name] = reading
+            mergedBuffer.removeAll(keepingCapacity: true)
+            if mergedBuffer.capacity < result.count {
+                mergedBuffer.reserveCapacity(result.count)
             }
-            return merged.values.sorted { $0.name < $1.name }
+            for reading in result {
+                if let existing = mergedBuffer[reading.name], existing.celsius >= reading.celsius { continue }
+                mergedBuffer[reading.name] = reading
+            }
+            return mergedBuffer.values.sorted { $0.name < $1.name }
         }
     }
 
@@ -102,6 +122,13 @@ public final class HIDTemperatureSensors: @unchecked Sendable {
     /// The sensor's registry ID, or nil when the event system does not report one.
     static func registryID(_ service: IOHIDServiceClient) -> UInt64? {
         (IOHIDServiceClientGetRegistryID(service) as? NSNumber)?.uint64Value
+    }
+
+    /// Cache entries whose sensor is no longer present. Extracted so the prune rule can be
+    /// tested directly: count comparisons miss a same-size swap (one sensor replaced by
+    /// another), membership does not.
+    static func pruned<Value>(_ cached: [UInt64: Value], present: Set<UInt64>) -> [UInt64: Value] {
+        cached.filter { present.contains($0.key) }
     }
 
     static func categorize(_ name: String) -> TemperatureReading.Category {

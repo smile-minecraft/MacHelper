@@ -127,6 +127,18 @@ public final class ProcessSampler: @unchecked Sendable {
     /// This round's counters, reused as the next round's `last` instead of allocating.
     private var current: [Int32: (cpuNanos: UInt64, at: UInt64, start: UInt64?)] = [:]
     private var usages: [ProcessUsage] = []
+    /// Monotonic round counter. A sample collects outside the lock and only publishes while
+    /// it still holds the newest generation, so a slow round that finishes late can never
+    /// overwrite a newer round's baseline.
+    private var generation: UInt64 = 0
+    /// Hidden count of the most recently published round (for stale rounds that must not diff).
+    private var lastHiddenCount = 0
+    /// Counter snapshot collected outside the lock, waiting to be diffed against `last`.
+    /// A newer collect replaces a pending older one: only the latest round is ever diffed.
+    private var pending: (generation: UInt64, now: UInt64,
+                          rows: [Int32: (cpuNanos: UInt64, footprint: UInt64, start: UInt64?,
+                                         name: String, path: String?)],
+                          hidden: Int)?
     private let source: any ProcessDataSource
 
     public init() {
@@ -143,11 +155,14 @@ public final class ProcessSampler: @unchecked Sendable {
     ///   footprint), used for processes this user can't inspect. Without them those processes are
     ///   counted in `hiddenCount`.
     public func sample(top: Int = 8, privileged: [Int32: (cpuNanos: UInt64, footprint: UInt64)]? = nil) -> ProcessSnapshot {
-        lock.lock()
-        defer { lock.unlock() }
+        let round = lock.withLock { () -> UInt64 in
+            generation &+= 1
+            return generation
+        }
+        // Collect outside the lock: pids, counters and identity resolution are the expensive
+        // kernel round trip and must not block other callers (or a concurrent round).
         let now = source.uptime()
-        usages.removeAll(keepingCapacity: true)
-        current.removeAll(keepingCapacity: true)
+        var rows: [Int32: (cpuNanos: UInt64, footprint: UInt64, start: UInt64?, name: String, path: String?)] = [:]
         var hidden = 0
         for pid in source.pids() where pid > 0 {
             let cpuNanos: UInt64, footprint: UInt64
@@ -161,16 +176,16 @@ public final class ProcessSampler: @unchecked Sendable {
                 continue
             }
             let start = source.startAbstime(pid: pid)
-            current[pid] = (cpuNanos, now, start)
-            var cpu = 0.0
-            // A pid with a different start time belongs to another process, whose counters are
-            // not a baseline for this one.
-            if let prev = last[pid], prev.start == start {
-                cpu = Self.cpuUsage(previous: (prev.cpuNanos, prev.at), current: (cpuNanos, now))
-            }
+            rows[pid] = (cpuNanos, footprint, start, "", nil)
+        }
+        // Identity resolution also runs outside the lock (it may exec proc_pidpath on a cache
+        // miss); only named rows are kept, matching the old drop rule for vanished processes.
+        var named: [Int32: (cpuNanos: UInt64, footprint: UInt64, start: UInt64?, name: String, path: String?)] = [:]
+        named.reserveCapacity(rows.count)
+        for (pid, row) in rows {
             let executablePath: String?
             let name: String
-            if let start {
+            if let start = row.start {
                 // The kernel's start time identifies this process instance: the cached path
                 // and name stay valid until the pid is handed to a new process.
                 let identity = ProcessIdentityStore.shared.identity(pid: pid, start: start)
@@ -186,8 +201,50 @@ public final class ProcessSampler: @unchecked Sendable {
             // show, and no next sample either. Dropping it keeps a blank row out of the list
             // instead of counting it as a process this user cannot inspect.
             guard !name.isEmpty else { continue }
-            usages.append(ProcessUsage(pid: pid, name: name, path: executablePath, cpu: cpu,
-                                       memoryBytes: footprint))
+            named[pid] = (row.cpuNanos, row.footprint, row.start, name, executablePath)
+        }
+        return publish(round: round, now: now, rows: named, hidden: hidden, top: top)
+    }
+
+    /// Diffs a collected round against the previous baseline and publishes the snapshot.
+    /// The lock is held only for the bookkeeping (diff, ordering, baseline swap): a round
+    /// that was overtaken by a newer generation returns the newest snapshot instead of
+    /// overwriting it with stale counters.
+    private func publish(round: UInt64, now: UInt64,
+                         rows: [Int32: (cpuNanos: UInt64, footprint: UInt64, start: UInt64?, name: String, path: String?)],
+                         hidden: Int, top: Int) -> ProcessSnapshot {
+        lock.withLock {
+            if round < generation {
+                // A newer round already claimed the newest generation. Serve its snapshot;
+                // our collected counters describe an older instant and must not become
+                // the baseline the next round diffs against.
+                return snapshotLocked(top: top)
+            }
+            pending = (round, now, rows, hidden)
+            guard let ready = pending, ready.generation == round else {
+                return snapshotLocked(top: top)
+            }
+            pending = nil
+            return diffLocked(ready: ready, top: top)
+        }
+    }
+
+    /// Pure state diff under the lock: CPU deltas vs. `last`, vanished-pid forget, baseline swap.
+    private func diffLocked(ready: (generation: UInt64, now: UInt64,
+                               rows: [Int32: (cpuNanos: UInt64, footprint: UInt64, start: UInt64?, name: String, path: String?)],
+                               hidden: Int), top: Int) -> ProcessSnapshot {
+        usages.removeAll(keepingCapacity: true)
+        current.removeAll(keepingCapacity: true)
+        for (pid, row) in ready.rows {
+            current[pid] = (row.cpuNanos, ready.now, row.start)
+            var cpu = 0.0
+            // A pid with a different start time belongs to another process, whose counters are
+            // not a baseline for this one.
+            if let prev = last[pid], prev.start == row.start {
+                cpu = Self.cpuUsage(previous: (prev.cpuNanos, prev.at), current: (row.cpuNanos, ready.now))
+            }
+            usages.append(ProcessUsage(pid: pid, name: row.name, path: row.path, cpu: cpu,
+                                       memoryBytes: row.footprint))
         }
         // A pid that vanished may be handed to a new process later; forget its cached identity
         // so the newcomer is never answered from the old instance's entry.
@@ -198,11 +255,22 @@ public final class ProcessSampler: @unchecked Sendable {
         // swapping exchanges the two buffers, then the old baseline is cleared in place.
         swap(&last, &current)
         current.removeAll(keepingCapacity: true)
+        lastHiddenCount = ready.hidden
         return ProcessSnapshot(byCPU: Self.top(usages, by: { $0.cpu > $1.cpu }, count: top),
                                byMemory: Self.top(usages, by: { $0.memoryBytes > $1.memoryBytes }, count: top),
-                               hiddenCount: hidden)
+                               hiddenCount: ready.hidden)
     }
 
+    /// The snapshot from the most recently published round, re-top'd for `top`. Used when a
+    /// stale round finishes collecting after a newer round already published.
+    private func snapshotLocked(top: Int) -> ProcessSnapshot {
+        ProcessSnapshot(byCPU: Self.top(usages, by: { $0.cpu > $1.cpu }, count: top),
+                        byMemory: Self.top(usages, by: { $0.memoryBytes > $1.memoryBytes }, count: top),
+                        hiddenCount: hiddenCountLocked())
+    }
+
+    /// Hidden count of the last diffed round, kept beside `usages` by `diffLocked`.
+    private func hiddenCountLocked() -> Int { lastHiddenCount }
     /// CPU use between two counters, in cores. A new process, a clock that did not advance, or
     /// a counter that went backwards (the pid was reused) has no interval and reports 0.
     static func cpuUsage(previous: (cpuNanos: UInt64, at: UInt64),

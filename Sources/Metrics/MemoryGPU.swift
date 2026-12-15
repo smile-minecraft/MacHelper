@@ -20,13 +20,16 @@ public enum MemorySampler {
     /// cannot change while the process runs.
     private static let pageSize: UInt64 = UInt64(sysctlInt("hw.pagesize") ?? 16384)
     private static let totalBytes: UInt64 = UInt64(sysctlInt("hw.memsize") ?? 0)
+    /// Cached for the process lifetime: `mach_host_self()` hands out a send right that the
+    /// caller must deallocate, so fetching it on every sample leaked one right per round.
+    static let hostPort = mach_host_self()
 
     public static func sample() -> MemoryReading? {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
         let kr = withUnsafeMutablePointer(to: &stats) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(hostPort, HOST_VM_INFO64, $0, &count)
             }
         }
         guard kr == KERN_SUCCESS else { return nil }

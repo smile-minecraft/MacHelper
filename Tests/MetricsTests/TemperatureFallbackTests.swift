@@ -23,6 +23,16 @@ import Testing
         #expect(readings.allSatisfy { $0.celsius > 5 && $0.celsius < 130 })
     }
 
+    @Test func pruneDropsSwappedSensorByMembership() {
+        // Regression: count-based pruning kept a stale entry when one sensor replaced
+        // another (same count, different keys). Membership pruning drops the gone sensor.
+        let cached: [UInt64: String] = [1: "old", 2: "kept"]
+        let pruned = HIDTemperatureSensors.pruned(cached, present: [2, 3])
+        #expect(pruned == [2: "kept"], "gone sensor dropped, present sensor kept")
+        #expect(HIDTemperatureSensors.pruned(cached, present: [1, 2]) == cached, "unchanged set keeps everything")
+        #expect(HIDTemperatureSensors.pruned(cached, present: []).isEmpty, "empty present prunes all")
+    }
+
     @Test func intelSMCKeyNamesKeepTheirCategory() {
         #expect(SMCTemperatures.category(for: "TC0P") == .cpu)
         #expect(SMCTemperatures.category(for: "TG0P") == .gpu)

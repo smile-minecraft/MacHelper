@@ -21,6 +21,10 @@ public enum CoreKind: String, Sendable, Codable { case performance, efficiency, 
 
 /// CPU utilisation from `host_processor_info` deltas, split by cluster on Apple Silicon.
 public final class CPUSampler: @unchecked Sendable {
+    /// Cached for the process lifetime: `mach_host_self()` hands out a send right that the
+    /// caller must deallocate, so fetching it on every 1 Hz sample leaked one right per round.
+    static let hostPort = mach_host_self()
+
     public let coreKinds: [CoreKind]
     /// Flat `cores × CPU_STATE_MAX` tick buffer, swapped with the previous round's instead of
     /// rebuilding a nested array for every core.
@@ -95,7 +99,7 @@ public final class CPUSampler: @unchecked Sendable {
         var count: natural_t = 0
         var info: processor_info_array_t?
         var infoCount: mach_msg_type_number_t = 0
-        guard host_processor_info(mach_host_self(), PROCESSOR_CPU_LOAD_INFO, &count, &info, &infoCount) == KERN_SUCCESS,
+        guard host_processor_info(hostPort, PROCESSOR_CPU_LOAD_INFO, &count, &info, &infoCount) == KERN_SUCCESS,
               let info
         else { return nil }
         defer {
