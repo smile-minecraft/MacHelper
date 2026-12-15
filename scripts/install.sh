@@ -27,10 +27,21 @@ if pgrep -x machelper-cli >/dev/null; then
 fi
 if pgrep -x MacHelper >/dev/null; then
   osascript -e 'quit app "MacHelper"' 2>/dev/null || true
-  sleep 1
+  # Poll for exit (max 5s) instead of fixed sleeps before force-killing.
+  elapsed=0
+  while pgrep -x MacHelper >/dev/null && (( elapsed < 50 )); do
+    sleep 0.1
+    elapsed=$((elapsed + 1))
+  done
 fi
-pkill -x MacHelper 2>/dev/null || true
-sleep 1
+if pgrep -x MacHelper >/dev/null; then
+  pkill -x MacHelper 2>/dev/null || true
+  elapsed=0
+  while pgrep -x MacHelper >/dev/null && (( elapsed < 50 )); do
+    sleep 0.1
+    elapsed=$((elapsed + 1))
+  done
+fi
 if pgrep -x MacHelper >/dev/null; then
   echo "MacHelper 還在執行，無法安裝；請先結束 App 再試。"
   exit 1

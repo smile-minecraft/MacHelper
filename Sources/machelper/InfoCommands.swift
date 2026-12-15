@@ -27,6 +27,12 @@ struct Analyze: ParsableCommand {
     @Option(name: .long, help: "Largest files to list.")
     var largest = 15
 
+    func validate() throws {
+        guard depth >= 0 else { throw ValidationError("--depth must not be negative") }
+        guard top >= 0 else { throw ValidationError("--top must not be negative") }
+        guard largest >= 0 else { throw ValidationError("--largest must not be negative") }
+    }
+
     func run() throws {
         let url = URL(fileURLWithPath: expandTilde(path))
         let scanner = DiskScanner()
@@ -96,6 +102,11 @@ struct Status: ParsableCommand {
     @Option(name: .long, help: "Seconds between samples.")
     var interval = 1.0
 
+    func validate() throws {
+        guard watch >= 0 else { throw ValidationError("--watch must not be negative") }
+        guard interval.isFinite, interval > 0 else { throw ValidationError("--interval must be a positive number") }
+    }
+
     struct Snapshot: Encodable {
         let schemaVersion = 1
         let time: Date
@@ -134,7 +145,10 @@ struct Status: ParsableCommand {
         let samples = max(watch, 1)
         var temperatureKeys: [FourCC] = []
         for i in 0..<samples {
-            Thread.sleep(forTimeInterval: max(interval, 0.2))
+            // A single requested sample (watch == 0) should not idle for a full interval at
+            // the top of the loop before the first reading; the rate gap still uses a short
+            // 0.25s sampling interval so the second reading is meaningful.
+            Thread.sleep(forTimeInterval: i == 0 ? 0.25 : max(interval, 0.2))
             if i == 0 {
                 discovery.wait()
                 temperatureKeys = keyBox.load()
@@ -222,8 +236,9 @@ struct DockerCommand: ParsableCommand {
             case .unreadable(let text): "Could not read Docker disk usage: \(text)"
             }
             if output.json {
-                struct Out: Encodable { let schemaVersion = 1; let error: String }
-                try Output.json(Out(error: message))
+                struct Failure: Encodable { let message: String; let exitCode: Int32 = 1 }
+                struct Out: Encodable { let schemaVersion = 1; let error: Failure }
+                try Output.json(Out(error: Failure(message: message)))
             } else {
                 Output.err(message)
             }
@@ -368,6 +383,11 @@ struct Insights: ParsableCommand {
 
     @Flag(name: .long, help: "Don't save this scan as the baseline for growth.")
     var noSave = false
+
+    func validate() throws {
+        guard unusedDays >= 0 else { throw ValidationError("--unused-days must not be negative") }
+        guard limit >= 0 else { throw ValidationError("--limit must not be negative") }
+    }
 
     func run() throws {
         guard let minBytes = Output.parseBytes(minSize) else {
@@ -532,27 +552,52 @@ struct SkillCommand: ParsableCommand {
 
     struct Install: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Install or update the skill (default: every agent found).")
+        @OptionGroup var output: OutputOptions
         @Argument(help: "claude, codex (default: those found on this Mac).") var agents: [String] = []
 
         func run() throws {
             let ts = try SkillCommand.targets(agents)
-            if ts.isEmpty { Output.line("No agent found (~/.claude or ~/.codex). Name one: machelper skill install claude"); return }
+            if ts.isEmpty {
+                if output.json {
+                    struct Row: Encodable { let agent: String; let title: String; let file: String }
+                    struct Out: Encodable { let schemaVersion = 1; let installed: [Row] }
+                    try Output.json(Out(installed: []))
+                } else {
+                    Output.line("No agent found (~/.claude or ~/.codex). Name one: machelper skill install claude")
+                }
+                return
+            }
+            var rows: [(agent: String, title: String, file: String)] = []
             for t in ts {
                 try AgentSkill.install(t, command: AgentCommand.command, fallback: AgentCommand.fallback)
-                Output.line("Installed for \(t.title): \(Output.shortPath(t.file.path))")
+                rows.append((agent: t.id, title: t.title, file: t.file.path))
+                if !output.json { Output.line("Installed for \(t.title): \(Output.shortPath(t.file.path))") }
+            }
+            if output.json {
+                struct Row: Encodable { let agent: String; let title: String; let file: String }
+                struct Out: Encodable { let schemaVersion = 1; let installed: [Row] }
+                try Output.json(Out(installed: rows.map { Row(agent: $0.agent, title: $0.title, file: $0.file) }))
             }
         }
     }
 
     struct Uninstall: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Remove the skill MacHelper installed.")
+        @OptionGroup var output: OutputOptions
         @Argument(help: "claude, codex (default: all).") var agents: [String] = []
 
         func run() throws {
             let ts = agents.isEmpty ? AgentSkill.targets() : try SkillCommand.targets(agents)
+            var rows: [(agent: String, title: String, file: String)] = []
             for t in ts where AgentSkill.state(t) == .installed || AgentSkill.state(t) == .outdated {
                 try AgentSkill.uninstall(t)
-                Output.line("Removed from \(t.title)")
+                rows.append((agent: t.id, title: t.title, file: t.file.path))
+                if !output.json { Output.line("Removed from \(t.title)") }
+            }
+            if output.json {
+                struct Row: Encodable { let agent: String; let title: String; let file: String }
+                struct Out: Encodable { let schemaVersion = 1; let removed: [Row] }
+                try Output.json(Out(removed: rows.map { Row(agent: $0.agent, title: $0.title, file: $0.file) }))
             }
         }
     }

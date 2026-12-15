@@ -172,8 +172,12 @@ struct AutoCleanCommand: ParsableCommand {
             return
         }
         let (_, report, tasks) = AutoClean.run(config: config, rules: try RuleSet.load())
-        AutoClean.record(report, tasks: tasks, into: &config)
-        try AutoClean.save(config)
+        // Another process (the app) may have edited the schedule while the clean ran.
+        // Re-read the file and only overwrite the run-result fields, so those edits survive.
+        var fresh = AutoClean.load()
+        AutoClean.record(report, tasks: tasks, into: &fresh)
+        config = fresh
+        try AutoClean.save(fresh)
         if output.json {
             struct Out: Encodable { let schemaVersion = 1; let ran = true; let config: AutoCleanConfig; let report: CleanReport; let tasks: [TaskOutcome] }
             try Output.json(Out(config: config, report: report, tasks: tasks))

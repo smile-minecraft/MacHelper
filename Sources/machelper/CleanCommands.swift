@@ -226,6 +226,10 @@ struct History: ParsableCommand {
     @Option(name: .long, help: "Number of entries.")
     var limit = 50
 
+    func validate() throws {
+        guard limit >= 0 else { throw ValidationError("--limit must not be negative") }
+    }
+
     @Flag(name: .long, help: "Totals per rule, detector or task over the whole log, instead of entries.")
     var byRule = false
 
@@ -283,30 +287,44 @@ struct Ignore: ParsableCommand {
 
     struct Add: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Never clean these paths or globs (~ is your home folder).")
+        @OptionGroup var output: OutputOptions
         @Argument(help: "Paths or globs.") var paths: [String]
 
         func run() throws {
             let ex = CleanExclusions()
+            var added: [String] = []
             for p in paths {
                 // Existing paths are stored as absolute (~/…) paths; anything else is kept as a glob.
                 let url = URL(fileURLWithPath: expandTilde(p))
                 let entry = FileManager.default.fileExists(atPath: url.path) ? CleanExclusions.entry(for: url.standardizedFileURL.path) : p
                 try ex.add(entry)
-                Output.line("Excluded: \(entry)")
+                added.append(entry)
+                if !output.json { Output.line("Excluded: \(entry)") }
+            }
+            if output.json {
+                struct Out: Encodable { let schemaVersion = 1; let added: [String]; let entries: [String] }
+                try Output.json(Out(added: added, entries: ex.entries()))
             }
         }
     }
 
     struct Remove: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Clean these entries again (as listed by `machelper ignore`).")
+        @OptionGroup var output: OutputOptions
         @Argument(help: "Entries exactly as listed.") var entries: [String]
 
         func run() throws {
             let ex = CleanExclusions()
+            var removed: [String] = []
             for e in entries {
                 guard ex.entries().contains(e) else { Output.err("Not in the list: \(e)"); throw ExitCode(1) }
                 try ex.remove(e)
-                Output.line("Removed: \(e)")
+                removed.append(e)
+                if !output.json { Output.line("Removed: \(e)") }
+            }
+            if output.json {
+                struct Out: Encodable { let schemaVersion = 1; let removed: [String]; let entries: [String] }
+                try Output.json(Out(removed: removed, entries: ex.entries()))
             }
         }
     }
@@ -357,6 +375,7 @@ struct Updates: ParsableCommand {
 
     struct Upgrade: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Update these casks (preview unless --yes).")
+        @OptionGroup var output: OutputOptions
         @OptionGroup var apply: ApplyOptions
         @Argument(help: "Cask names as listed by `machelper updates`.") var casks: [String]
 
@@ -366,15 +385,29 @@ struct Updates: ParsableCommand {
                 throw ExitCode(1)
             }
             guard apply.shouldApply else {
-                for c in casks { Output.line("Would run: brew upgrade --cask \(c)") }
-                Output.line("Nothing was changed; add --yes to update.")
+                if output.json {
+                    struct Out: Encodable { let schemaVersion = 1; let applied = false; let casks: [String] }
+                    try Output.json(Out(casks: casks))
+                } else {
+                    for c in casks { Output.line("Would run: brew upgrade --cask \(c)") }
+                    Output.line("Nothing was changed; add --yes to update.")
+                }
                 return
             }
+            var results: [(cask: String, ok: Bool, neededPassword: Bool, output: String)] = []
             var failed = false
             for c in casks {
                 let r = HomebrewUpdates.upgrade(c)
-                Output.line(r.ok ? "Updated \(c)" : "Failed \(c)\(r.neededPassword ? " (needs a password; run brew upgrade --cask \(c) in Terminal)" : ""):\n\(r.output)")
+                results.append((cask: c, ok: r.ok, neededPassword: r.neededPassword, output: r.output))
+                if !output.json {
+                    Output.line(r.ok ? "Updated \(c)" : "Failed \(c)\(r.neededPassword ? " (needs a password; run brew upgrade --cask \(c) in Terminal)" : ""):\n\(r.output)")
+                }
                 failed = failed || !r.ok
+            }
+            if output.json {
+                struct Row: Encodable { let cask: String; let ok: Bool; let neededPassword: Bool; let output: String }
+                struct Out: Encodable { let schemaVersion = 1; let applied = true; let results: [Row] }
+                try Output.json(Out(results: results.map { Row(cask: $0.cask, ok: $0.ok, neededPassword: $0.neededPassword, output: $0.output) }))
             }
             if failed { throw ExitCode(1) }
         }

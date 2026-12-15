@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """After a build (scripts/install.sh), lists strings the compiler extracted that are missing a
 translation in any shipped language, and catalog entries no code uses any more."""
-import glob, json, os, re
+import glob, json, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DERIVED_DATA = os.environ.get('DERIVED_DATA', 'build')
 B = os.path.join(ROOT, DERIVED_DATA, 'Build/Intermediates.noindex')
@@ -26,7 +26,11 @@ for cat, pattern in TARGETS.items():
     if ONLY and ONLY not in cat:
         continue
     used = set()
-    for f in glob.glob(pattern):
+    found = glob.glob(pattern)
+    if not found:
+        print(f'ERROR: {cat}: no .stringsdata files matched {pattern} (was the Release build run?)', file=sys.stderr)
+        ok = False
+    for f in found:
         for table, entries in json.load(open(f)).get('tables', {}).items():
             if table == 'Localizable': used.update(e['key'] for e in entries)
     strings = json.load(open(os.path.join(ROOT, cat), encoding='utf-8'))['strings']

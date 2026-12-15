@@ -41,8 +41,8 @@ build: setup ## Build the app into build/ (CONFIGURATION=Debug by default)
 	@echo "Built $(APP)"
 
 run: ## Build and open the app from build/; ARGS=--demo-battery previews a battery
-	@if pgrep -x MacHelper >/dev/null; then \
-		echo "MacHelper is already running. Quit it first: both copies share settings and data."; exit 1; fi
+	@if pgrep -x MacHelper >/dev/null || pgrep -x machelper-cli >/dev/null; then \
+		echo "MacHelper (or machelper-cli) is already running. Quit it first: both copies share settings and data."; exit 1; fi
 	@$(MAKE) --no-print-directory build
 	@open $(APP) $(if $(ARGS),--args $(ARGS))
 

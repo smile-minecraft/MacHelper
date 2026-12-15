@@ -81,5 +81,6 @@ let package = Package(
         .testTarget(name: "CableTests", dependencies: ["Cable", "Telemetry"], resources: [.copy("Fixtures")]),
         .testTarget(name: "TweaksTests", dependencies: ["Tweaks"]),
         .testTarget(name: "PermissionsTests", dependencies: ["Permissions"]),
+        .testTarget(name: "CLITests", dependencies: ["machelper"]),
     ]
 )
