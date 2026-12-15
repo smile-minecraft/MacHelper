@@ -56,6 +56,7 @@ public enum SMCCodec {
 
     /// Encodes `value` into exactly `size` bytes of the given type. Returns nil for unsupported types.
     public static func encode(_ value: Double, type: FourCC, size: Int) -> [UInt8]? {
+        guard size >= 1 else { return nil }
         let t = type.description
         switch t {
         case "flt ":

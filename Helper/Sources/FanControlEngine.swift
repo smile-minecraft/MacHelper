@@ -28,6 +28,7 @@ final class FanControlEngine: @unchecked Sendable {
     /// Anything that is not a confirmed Intel Mac keeps the Apple Silicon values.
     private let limits = SafetyLimits.for(ChipFamily.current == .intel ? .intel : .appleSilicon)
     private let tickInterval: TimeInterval = 1
+    private let automaticTickInterval: TimeInterval = 10
 
     private var policy: FanPolicy = .automatic
     private var controllers: [Int: CurveController] = [:]
@@ -40,6 +41,8 @@ final class FanControlEngine: @unchecked Sendable {
     private var lastControlCelsius: Double?
     private var lastHottest: Double?
     private var timer: DispatchSourceTimer?
+    private var nextReleaseRetryAt: Date?
+    private var lowPowerTickDueAt: Date?
 
     private static let policyURL = URL(fileURLWithPath: "/Library/Application Support/MacHelper/fan-policy.json")
 
@@ -66,6 +69,7 @@ final class FanControlEngine: @unchecked Sendable {
             t.setEventHandler { [weak self] in self?.tick() }
             t.resume()
             timer = t
+            rescheduleTimerLocked()
         }
     }
 
@@ -82,6 +86,8 @@ final class FanControlEngine: @unchecked Sendable {
             lastHeartbeat = Date()
             lastError = nil
             Self.savePolicy(validated)
+            lowPowerTickDueAt = nil
+            rescheduleTimerLocked()
             engineLog.notice("Applied policy: \(String(describing: validated.mode), privacy: .public)")
             tick()
         }
@@ -108,9 +114,13 @@ final class FanControlEngine: @unchecked Sendable {
     }
 
     func willSleep() {
-        queue.sync {
-            asleep = true
-            releaseAll(reason: "system sleep")
+        // Async on purpose: the power callback must return promptly so IOAllowPowerChange
+        // is not blocked while the serial queue drains. All engine state is touched only
+        // inside this async block, which runs serialized on the engine queue.
+        queue.async {
+            self.asleep = true
+            self.releaseAll(reason: "system sleep")
+            self.rescheduleTimerLocked()
         }
     }
 
@@ -129,6 +139,19 @@ final class FanControlEngine: @unchecked Sendable {
     private func tick() {
         guard !asleep else { return }
         let now = Date()
+        // Automatic mode with nothing commanded needs only occasional liveness checks:
+        // the 1s timer still fires, but the expensive sensor/fan reads are throttled to
+        // the low-power cadence and pending releases are retried before returning.
+        if policy.mode == .automatic, commanded.isEmpty, !safetyTripped {
+            if let due = lowPowerTickDueAt, now < due {
+                retryPendingReleases(now: now)
+                return
+            }
+            lowPowerTickDueAt = now.addingTimeInterval(automaticTickInterval)
+        } else {
+            lowPowerTickDueAt = nil
+        }
+        retryPendingReleases(now: now)
         let dt = now.timeIntervalSince(lastTick)
         lastTick = now
 
@@ -163,7 +186,18 @@ final class FanControlEngine: @unchecked Sendable {
 
         if safetyTripped || policy.mode == .automatic {
             lastControlCelsius = nil
-            releaseAll(reason: nil)
+            let pending = commanded.keys.sorted()
+            for fan in pending { _ = release(fan: fan) }
+            if !commanded.isEmpty {
+                // Releases failed; keep them tracked and let retryPendingReleases drive
+                // the backoff on later ticks instead of forgetting the fans.
+                driver.restoreAllAutomatic()
+                if commanded.isEmpty {
+                    nextReleaseRetryAt = nil
+                    releaseBackoffExponent = 0
+                }
+            }
+            rescheduleTimerLocked()
             return
         }
 
@@ -190,7 +224,7 @@ final class FanControlEngine: @unchecked Sendable {
                     dt: dt))
                 controllers[f.id] = controller
                 switch cmd {
-                case .automatic: release(fan: f.id)
+                case .automatic: _ = release(fan: f.id)
                 case .manual(let rpm): command(fan: f, rpm: rpm)
                 }
             }
@@ -229,26 +263,85 @@ final class FanControlEngine: @unchecked Sendable {
         } catch {
             lastError = "Fan \(fan.id): \(error)"
             engineLog.error("setManual failed: \(String(describing: error), privacy: .public)")
-            release(fan: fan.id)
+            _ = release(fan: fan.id)
         }
     }
 
-    private func release(fan: Int) {
-        guard commanded[fan] != nil else { return }
+    /// Flips the timer between the normal 1s cadence and the 10s low-power cadence used
+    /// while in automatic mode with nothing commanded. Must be called on `queue`.
+    private func rescheduleTimerLocked() {
+        guard let timer else { return }
+        let interval: TimeInterval = (policy.mode == .automatic && commanded.isEmpty && !asleep) ? automaticTickInterval : tickInterval
+        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(100))
+    }
+
+    /// Retries fans still present in `commanded` whose release is pending. Backs off by
+    /// doubling the delay (1s, 2s, 4s, … capped at 10s) between attempts. Must be called
+    /// on `queue`.
+    private func retryPendingReleases(now: Date) {
+        guard let due = nextReleaseRetryAt, now >= due, !commanded.isEmpty else { return }
+        nextReleaseRetryAt = nil
+        var stillPending = false
+        for fan in commanded.keys.sorted() {
+            if release(fan: fan) {
+                // released
+            } else {
+                stillPending = true
+            }
+        }
+        if stillPending && !commanded.isEmpty {
+            nextReleaseRetryAt = now.addingTimeInterval(releaseRetryDelay)
+        } else if commanded.isEmpty {
+            nextReleaseRetryAt = nil
+            releaseBackoffExponent = 0
+            rescheduleTimerLocked()
+        }
+    }
+
+    private var releaseBackoffExponent = 0
+    private var releaseRetryDelay: TimeInterval {
+        let exponent = min(releaseBackoffExponent, 3)
+        releaseBackoffExponent += 1
+        return pow(10.0, Double(exponent) / 3.0) // ~1s, 2.15s, 4.6s, 10s…
+    }
+
+    private func release(fan: Int) -> Bool {
+        guard commanded[fan] != nil else { return true }
         do {
             try driver.setAutomatic(fan: fan)
+            commanded[fan] = nil
+            if commanded.isEmpty {
+                nextReleaseRetryAt = nil
+                releaseBackoffExponent = 0
+                rescheduleTimerLocked()
+            }
+            return true
         } catch {
             lastError = "Fan \(fan): \(error)"
+            engineLog.error("setAutomatic failed, will retry: \(String(describing: error), privacy: .public)")
+            // Keep the fan in `commanded` so a later tick retries the release instead of
+            // forgetting a fan that is still under manual control.
+            if nextReleaseRetryAt == nil {
+                nextReleaseRetryAt = Date().addingTimeInterval(releaseRetryDelay)
+            }
+            return false
         }
-        commanded[fan] = nil
     }
 
     private func releaseAll(reason: String?) {
         guard !commanded.isEmpty else { return }
         if let reason { engineLog.notice("Releasing fans: \(reason, privacy: .public)") }
         driver.restoreAllAutomatic()
-        commanded.removeAll()
-        controllers.removeAll()
+        // A fan still tracked here failed to release. Keep it in `commanded` so the next
+        // tick retries instead of treating releaseAll as a no-op on an empty set.
+        let pending = commanded.keys.sorted()
+        for fan in pending { _ = release(fan: fan) }
+        if commanded.isEmpty {
+            nextReleaseRetryAt = nil
+            releaseBackoffExponent = 0
+            controllers.removeAll()
+            rescheduleTimerLocked()
+        }
     }
 
     // MARK: Persistence
