@@ -42,6 +42,11 @@ final class OptimizeModel {
     private(set) var scanStopped = false
     @ObservationIgnored private let stopFlag = OSAllocatedUnfairLock(initialState: false)
     @ObservationIgnored private var scanGeneration = 0
+    /// Monotonic counter for `run()`/`emptyTrash()` write-backs: a result from an
+    /// older run (or a rescan) must not overwrite the state of the current one.
+    @ObservationIgnored private var runGeneration = 0
+    /// Single-flight guard for `emptyTrash()`.
+    private(set) var isEmptyingTrash = false
     /// Whether MacHelper can read folders protected by Full Disk Access (checked at each scan and when the app comes back).
     private(set) var fullDiskAccess = FullDiskAccess.isGranted
     /// Paths and globs the user never wants cleaned (clean-whitelist.txt).
@@ -366,7 +371,9 @@ final class OptimizeModel {
     /// and its selection stay as they were, with `runNotice` saying why.
     /// `deepOnly` sends just the selected deep targets and leaves everything else alone.
     func run(deepOnly: Bool = false) async {
-        guard let plan else { return }
+        guard phase == .ready, let plan else { return }
+        runGeneration += 1
+        let generation = runGeneration
         let chosen = systemRows.filter { $0.selected && $0.count > 0 }
         let systemIDs = chosen.filter { !$0.info.deep }.map(\.id)
         let deepIDs = chosen.filter(\.info.deep).map(\.id)
@@ -391,13 +398,14 @@ final class OptimizeModel {
                                           output: failures.first.map { "\($0.path): \($0.message)" + (failures.count > 1 ? String(localized: " (+\(failures.count - 1) more)") : "") }
                                               ?? String(localized: "Deleted \(r.count) files as administrator, \(Fmt.bytes(Int64(clamping: r.bytes))).")))
             } catch {
+                guard generation == runGeneration else { return }
                 runNotice = Self.deepAbortText(error)
                 phase = .ready
                 return
             }
         }
         if deepOnly {
-            finish(report: nil, artifactReport: nil, systemTargets: systemTargets, results: results)
+            finish(report: nil, artifactReport: nil, systemTargets: systemTargets, results: results, generation: generation)
             return
         }
 
@@ -451,10 +459,11 @@ final class OptimizeModel {
                 results.append(TaskResult(id: "system", title: String(localized: "System logs"), ok: false, output: "\(error)"))
             }
         }
-        finish(report: report, artifactReport: artifactReport, systemTargets: systemTargets, results: results)
+        finish(report: report, artifactReport: artifactReport, systemTargets: systemTargets, results: results, generation: generation)
     }
 
-    private func finish(report: CleanReport?, artifactReport: CleanReport?, systemTargets: [SystemCleanupResult.Target], results: [TaskResult]) {
+    private func finish(report: CleanReport?, artifactReport: CleanReport?, systemTargets: [SystemCleanupResult.Target], results: [TaskResult], generation: Int) {
+        guard generation == runGeneration else { return }
         self.report = report
         self.artifactReport = artifactReport
         self.systemReport = systemTargets.isEmpty ? nil : SystemCleanupResult(targets: systemTargets)
@@ -481,11 +490,26 @@ final class OptimizeModel {
 
     /// Empties the Trash through the same rule (permanent; it is what the user asked for).
     func emptyTrash() async {
-        guard let rule = try? RuleSet.load().first(where: { $0.id == "user.trash" }) else { return }
+        guard !isEmptyingTrash else { return }
+        isEmptyingTrash = true
+        defer { isEmptyingTrash = false }
+        let generation = runGeneration
+        let rule: CleanRule
+        do {
+            guard let loaded = try RuleSet.load().first(where: { $0.id == "user.trash" }) else {
+                runNotice = String(localized: "The Trash rule is missing, so the Trash wasn’t emptied.")
+                return
+            }
+            rule = loaded
+        } catch {
+            runNotice = String(localized: "The cleaning rules couldn’t be loaded (\(error.localizedDescription)), so the Trash wasn’t emptied.")
+            return
+        }
         let r = await Task.detached {
             let plan = CleanScanner(rules: [rule]).scan()
             return CleanExecutor(safety: .forCleaning()).execute(plan.removalItems, dryRun: false, command: "clean")
         }.value
+        guard generation == runGeneration else { return }
         let freed = r.freedBytes
         taskResults.append(TaskResult(id: "trash", title: String(localized: "Empty Trash"), ok: r.failures.isEmpty,
                                       output: String(localized: "Freed \(Fmt.bytes(Int64(clamping: freed)))")))

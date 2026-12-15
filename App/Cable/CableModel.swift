@@ -241,6 +241,9 @@ final class CableModel {
     @ObservationIgnored private let reader: @Sendable () -> CableSnapshot
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    /// The task behind `refreshNow()`, kept so `stopMonitoring()` can cancel it
+    /// instead of letting it sample after monitoring has ended.
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var watcher: IOKitCableWatcher?
     @ObservationIgnored private var isInFlight = false
     @ObservationIgnored private var pendingRefresh = false
@@ -266,7 +269,8 @@ final class CableModel {
     }
 
     func refreshNow() {
-        Task { await performSample(userInitiated: true) }
+        refreshTask?.cancel()
+        refreshTask = Task { await performSample(userInitiated: true) }
     }
 
     // MARK: - Private lifecycle
@@ -299,6 +303,8 @@ final class CableModel {
     }
 
     private func stopMonitoring() {
+        refreshTask?.cancel()
+        refreshTask = nil
         pollTask?.cancel()
         pollTask = nil
         debounceTask?.cancel()

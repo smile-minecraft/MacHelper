@@ -398,14 +398,15 @@ private struct OrphansTab: View {
                     .scrollContentBackground(.hidden)
                     // Delete asks the same question as the Move to Trash button: only when something
                     // is checked, since the button is disabled otherwise.
-                    .onDeleteCommand { if model.selectedOrphanBytes > 0 { confirm = true } }
+                    .onDeleteCommand { if model.selectedOrphanBytes > 0, !model.isRemovingOrphans { confirm = true } }
                     .actionBar {
                         if let m = model.message { Text(m).font(.mhCaption).foregroundStyle(Palette.textMuted) }
                         Spacer(minLength: 8)
                         Button("Search Again") { Task { await model.loadOrphans() } }
+                            .disabled(model.isRemovingOrphans)
                         Button("Move to Trash…") { confirm = true }
                             .buttonStyle(.borderedProminent)
-                            .disabled(model.selectedOrphanBytes == 0)
+                            .disabled(model.selectedOrphanBytes == 0 || model.isRemovingOrphans)
                     }
                     .transition(.opacity)
                 } else if model.loadingOrphans {
@@ -425,6 +426,7 @@ private struct OrphansTab: View {
         .confirmationDialog("Move the selected leftovers (\(Fmt.bytes(Int64(clamping: model.selectedOrphanBytes)))) to the Trash?",
                             isPresented: $confirm, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) { Task { await model.removeSelectedOrphans() } }
+                .disabled(model.isRemovingOrphans)
         }
     }
 }

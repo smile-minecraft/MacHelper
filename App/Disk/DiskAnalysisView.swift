@@ -542,6 +542,7 @@ struct DiskAnalysisView: View {
                 }
                 .frame(maxHeight: 120)
                 Button("Move to Trash…") { confirmTrash = true }
+                    .disabled(model.isTrashingCollector)
                     .frame(maxWidth: .infinity)
                     .buttonStyle(.borderedProminent)
                     .disabled(model.isShowingSavedScan)
@@ -558,6 +559,7 @@ struct DiskAnalysisView: View {
         .confirmationDialog("Move \(model.collector.count) items (\(Fmt.bytes(Int64(clamping: model.collectorSize)))) to the Trash?",
                             isPresented: $confirmTrash) {
             Button("Move to Trash", role: .destructive) { Task { await model.trashCollector() } }
+                .disabled(model.isTrashingCollector)
         } message: {
             Text("Items go to the Trash and can be restored from there.")
         }

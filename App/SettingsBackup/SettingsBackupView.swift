@@ -160,9 +160,17 @@ struct SettingsBackupSection: View {
         panel.prompt = String(localized: "Choose")
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        let data: Data
-        do { data = try Data(contentsOf: url) }
-        catch {
+        // Validate the size before reading anything: a settings file is small JSON, and a
+        // huge file has no business blocking the main thread or memory.
+        let maxImportBytes = 4 * 1024 * 1024
+        do {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? -1
+            guard size >= 0, size <= maxImportBytes else {
+                errorMessage = String(localized: "This file is too large to be a MacHelper settings file. Nothing was changed.")
+                status = nil
+                return
+            }
+        } catch {
             errorMessage = String(format: String(localized: "Couldn’t read the file: %@"), String(describing: error))
             status = nil
             return
@@ -173,12 +181,21 @@ struct SettingsBackupSection: View {
             // The fan plan needs the same fan list the fan screen uses.
             await app.fanModel.refresh()
             defer { isWorking = false }
+            let data: Data
+            do { data = try await Task.detached(priority: .userInitiated) { try Data(contentsOf: url) }.value }
+            catch {
+                errorMessage = String(format: String(localized: "Couldn’t read the file: %@"), String(describing: error))
+                status = nil
+                return
+            }
             do {
                 let importer = SettingsImporter(sections: sections())
                 let incoming = try importer.plan(for: data)
                 plan = incoming
                 planFileName = url.lastPathComponent
-                planDetails = sectionDetails(from: data)
+                // Decode the archive once here and hand it to the details builder, instead
+                // of decoding the same bytes a second time for the preview lines.
+                planDetails = (try? SettingsArchive.decode(data)).map { sectionDetails(from: $0) } ?? [:]
                 status = nil
                 errorMessage = nil
                 showingPlan = true
@@ -195,8 +212,7 @@ struct SettingsBackupSection: View {
     }
 
     /// Lines shown under a category in the plan. Only categories whose value is a list need them.
-    private func sectionDetails(from data: Data) -> [String: [String]] {
-        guard let archive = try? SettingsArchive.decode(data) else { return [:] }
+    private func sectionDetails(from archive: SettingsArchive) -> [String: [String]] {
         var details: [String: [String]] = [:]
 
         if let rules = archive.sections[SettingsCategory.cleanRules.rawValue],

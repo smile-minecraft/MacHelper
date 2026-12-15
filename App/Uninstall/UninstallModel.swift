@@ -65,6 +65,9 @@ final class UninstallModel {
 
     private(set) var orphans: [UninstallItem]?
     private(set) var loadingOrphans = false
+    /// Single-flight guard for removing selected orphans: the batch runs detached, so a
+    /// second tap must not queue another pass over the same selection.
+    private(set) var isRemovingOrphans = false
     /// True while a removal runs. The buttons and the Delete key stay off until it ends, and a
     /// late answer for an app the page has left is dropped instead of landing on another row.
     private(set) var isUninstalling = false
@@ -341,14 +344,20 @@ final class UninstallModel {
     }
 
     func removeSelectedOrphans() async {
-        guard let orphans else { return }
-        let items = orphans.filter(\.selected).map { RemovalItem(path: $0.path, source: "orphan", bytes: $0.size, action: .trash) }
+        guard !isRemovingOrphans, !loadingOrphans, let current = orphans else { return }
+        isRemovingOrphans = true
+        defer { isRemovingOrphans = false }
+        let items = current.filter(\.selected).map { RemovalItem(path: $0.path, source: "orphan", bytes: $0.size, action: .trash) }
         let report = await Task.detached {
             CleanExecutor(safety: AppUninstaller.leftoverSafety).execute(items, dryRun: false, command: "uninstall")
         }.value
         message = String(localized: "Moved to the Trash: \(Fmt.bytes(Int64(clamping: report.trashedBytes)))")
         let removed = Set(report.items.filter { $0.result == .trashed }.map(\.path))
-        self.orphans = orphans.filter { !removed.contains($0.path) }
+        // Filter the list as it stands now, not the snapshot from when the batch
+        // started: orphans loaded or re-selected meanwhile survive the update.
+        if let latest = self.orphans {
+            self.orphans = latest.filter { !removed.contains($0.path) }
+        }
     }
 
     func reveal(_ path: String) {

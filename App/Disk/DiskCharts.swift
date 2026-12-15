@@ -202,40 +202,40 @@ enum DiskChartLayoutCache {
         /// new node at that address is a different folder, so the identity is checked as well.
         weak var focus: DiskNode?
         let ticket: DiskChartLayoutTicket
-        let layout: SunburstLayout
+        let layout: SunburstSnapshot
     }
 
     private struct TreemapEntry {
         weak var focus: DiskNode?
         let ticket: DiskChartLayoutTicket
-        let cells: [TreemapCell]
+        let cells: [TreemapSnapshot.Cell]
     }
 
     private static var sunburstEntry: SunburstEntry?
     private static var treemapEntry: TreemapEntry?
 
-    static func sunburst(focus: DiskNode, revision: Int) -> SunburstLayout? {
+    static func sunburst(focus: DiskNode, revision: Int) -> SunburstSnapshot? {
         guard let entry = sunburstEntry, entry.focus === focus,
               entry.ticket == DiskChartLayoutTicket(focus: focus, revision: revision) else { return nil }
         return entry.layout
     }
 
-    static func store(_ layout: SunburstLayout, focus: DiskNode, revision: Int) {
+    static func store(_ layout: SunburstSnapshot, focus: DiskNode, revision: Int) {
         sunburstEntry = SunburstEntry(focus: focus,
                                       ticket: DiskChartLayoutTicket(focus: focus, revision: revision),
                                       layout: layout)
     }
 
-    static func treemap(focus: DiskNode, revision: Int, size: CGSize) -> [TreemapCell]? {
+    static func treemap(focus: DiskNode, revision: Int, size: CGSize) -> TreemapSnapshot? {
         guard let entry = treemapEntry, entry.focus === focus,
               entry.ticket == DiskChartLayoutTicket(focus: focus, revision: revision, size: size) else { return nil }
-        return entry.cells
+        return TreemapSnapshot(cells: entry.cells)
     }
 
-    static func store(_ cells: [TreemapCell], focus: DiskNode, revision: Int, size: CGSize) {
+    static func store(_ cells: TreemapSnapshot, focus: DiskNode, revision: Int, size: CGSize) {
         treemapEntry = TreemapEntry(focus: focus,
                                    ticket: DiskChartLayoutTicket(focus: focus, revision: revision, size: size),
-                                   cells: cells)
+                                   cells: cells.cells)
     }
 
     /// Drops both entries. The page calls this when it closes, so a large scan tree is not kept
@@ -246,13 +246,169 @@ enum DiskChartLayoutCache {
     }
 }
 
+// MARK: - Immutable chart snapshots
+
+/// Immutable, value-type projection of a `DiskNode` subtree (see `DiskChartSnapshot`).
+private struct DiskNodeSnapshot {
+    let live: DiskNode
+    let isDirectory: Bool
+    let size: UInt64
+    let fileCount: Int
+    let children: [DiskNodeSnapshot]
+
+    /// Projects `node` and its subtree. Must run on the main actor, which is the
+    /// only actor that mutates a scanned tree, so the walk reads one consistent tree.
+    init(projecting node: DiskNode) {
+        live = node
+        isDirectory = node.isDirectory
+        size = node.size
+        fileCount = node.fileCount
+        children = node.children.map { DiskNodeSnapshot(projecting: $0) }
+    }
+}
+
+/// One main-actor projection of the focus subtree, handed to a detached layout task.
+///
+/// `DiskNode` is a mutable reference type, and `detachFromTree()` rewrites
+/// `children`/`size`/`fileCount`/`parent` on the main actor. Any detached task
+/// still walking the live tree races those writes. Projecting the subtree first
+/// leaves the detached task reading only values it owns, so the rendered geometry
+/// cannot tear against a concurrent tree edit even though both tasks run at once.
+private struct DiskChartSnapshot: @unchecked Sendable {
+    let focus: DiskNodeSnapshot
+    /// Absolute path of the focus folder, captured on the main actor so the
+    /// detached copy can be rooted there without walking live `parent` links.
+    let rootPath: String
+    let rootHasParent: Bool
+
+    @MainActor init(projecting focus: DiskNode) {
+        self.focus = DiskNodeSnapshot(projecting: focus)
+        rootPath = focus.path
+        rootHasParent = focus.parent != nil
+    }
+
+    /// Builds the copy tree the existing layouts consume. Runs in the detached
+    /// task and touches only this snapshot, never the live tree.
+    func materializedTree() -> DiskNode {
+        func make(_ snapshot: DiskNodeSnapshot, parent: DiskNode?, rootPath: String?) -> DiskNode {
+            let node = DiskNode(name: snapshot.live.name, isDirectory: snapshot.isDirectory,
+                                modified: snapshot.live.modified, parent: parent, rootPath: rootPath)
+            node.size = snapshot.size
+            node.fileCount = snapshot.fileCount
+            node.children = snapshot.children.map { make($0, parent: node, rootPath: nil) }
+            return node
+        }
+        return make(focus, parent: nil, rootPath: rootPath)
+    }
+}
+
+/// Immutable sunburst geometry derived from a snapshot tree.
+///
+/// `SunburstLayout` keeps live `DiskNode` references in its arcs, so arcs computed
+/// off the main thread must be re-projected into values before the main actor draws
+/// them. Center summary fields are captured with the snapshot for the same reason.
+private struct SunburstSnapshot: Sendable {
+    struct Arc: Sendable {
+        let id: Int
+        let name: String?
+        let isDirectory: Bool
+        let depth: Int
+        let start: Double
+        let end: Double
+        let size: UInt64
+        let otherCount: Int
+        let branch: Int
+        /// Absolute path of the live node this arc represents (nil for "other").
+        let path: String?
+        /// Ancestor paths (focus folder first, self last) for hover highlighting.
+        let lineagePaths: [String]
+    }
+    let centerName: String
+    let centerSize: UInt64
+    let centerHasParent: Bool
+    let arcs: [Arc]
+    let maxDepth: Int
+    private let byDepth: [[Arc]]
+
+    init(layout: SunburstLayout, snapshot: DiskChartSnapshot? = nil) {
+        centerName = layout.center.name
+        centerSize = layout.center.size
+        centerHasParent = snapshot?.rootHasParent ?? (layout.center.parent != nil)
+        maxDepth = layout.maxDepth
+        arcs = layout.arcs.map { arc in
+            Arc(id: arc.id, name: arc.node?.name, isDirectory: arc.node?.isDirectory ?? false,
+                depth: arc.depth, start: arc.start, end: arc.end, size: arc.size,
+                otherCount: arc.otherCount, branch: arc.branch,
+                path: arc.node?.path,
+                lineagePaths: arc.node.map { node in
+                    var chain: [String] = []
+                    var current: DiskNode? = node
+                    while let n = current { chain.append(n.path); current = n.parent }
+                    return chain.reversed()
+                } ?? [])
+        }
+        var grouped = Array(repeating: [Arc](), count: maxDepth + 1)
+        for a in arcs where a.depth <= maxDepth { grouped[a.depth].append(a) }
+        byDepth = grouped.map { $0.sorted { $0.start < $1.start } }
+    }
+
+    /// The arc at an angle fraction on a given ring, if any.
+    func arc(atFraction f: Double, depth: Int) -> Arc? {
+        guard depth >= 1, depth < byDepth.count else { return nil }
+        let ring = byDepth[depth]
+        var lo = 0, hi = ring.count - 1
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            let a = ring[mid]
+            if f < a.start { hi = mid - 1 } else if f >= a.end { lo = mid + 1 } else { return a }
+        }
+        return nil
+    }
+}
+
+/// Immutable treemap geometry derived from a snapshot tree.
+private struct TreemapSnapshot: Sendable {
+    struct Cell: Sendable {
+        let id: Int
+        let name: String?
+        let isDirectory: Bool
+        let rect: CGRect
+        let depth: Int
+        let size: UInt64
+        let branch: Int
+        let parent: Int?
+        let rank: Int
+        let hasHeader: Bool
+        let path: String?
+    }
+    let cells: [Cell]
+
+    init(cells: [TreemapCell]) {
+        self.cells = cells.map { cell in
+            Cell(id: cell.id, name: cell.node?.name, isDirectory: cell.node?.isDirectory ?? false,
+                 rect: cell.rect, depth: cell.depth, size: cell.size, branch: cell.branch,
+                 parent: cell.parent, rank: cell.rank, hasHeader: cell.hasHeader,
+                 path: cell.node?.path)
+        }
+    }
+
+    func cell(withID id: Int) -> Cell? {
+        guard id >= 0, id < cells.count else { return nil }
+        return cells[id]
+    }
+
+    func cell(at point: CGPoint) -> Cell? {
+        cells.last { $0.rect.contains(point) }
+    }
+}
+
 // MARK: - Sunburst
 
 struct SunburstChart: View {
     let model: DiskAnalysisModel
     let focus: DiskNode
 
-    @State private var layout: SunburstLayout?
+    @State private var layout: SunburstSnapshot?
     @State private var hoveredArc: Int?
     @State private var pointer: CGPoint?
     /// The folder the current layout belongs to; the zoom transition runs when it changes.
@@ -263,8 +419,8 @@ struct SunburstChart: View {
     init(model: DiskAnalysisModel, focus: DiskNode, precomputed: SunburstLayout? = nil) {
         self.model = model
         self.focus = focus
-        _layout = State(initialValue: precomputed)
-        _drawnFocus = State(initialValue: precomputed.map { ObjectIdentifier($0.center) })
+        _layout = State(initialValue: precomputed.map { SunburstSnapshot(layout: $0) })
+        _drawnFocus = State(initialValue: precomputed.map { _ in ObjectIdentifier(focus) })
     }
 
     var body: some View {
@@ -290,7 +446,7 @@ struct SunburstChart: View {
             .modifier(ZoomTransition(focus: drawnFocus, inward: model.zoomedIn))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement()
-            .accessibilityLabel("Sunburst: \(layout?.center.name ?? focus.name), \(Fmt.bytes(Int64(clamping: layout?.center.size ?? focus.size)))")
+            .accessibilityLabel("Sunburst: \(layout?.centerName ?? focus.name), \(Fmt.bytes(Int64(clamping: layout?.centerSize ?? focus.size)))")
             .accessibilityChildren {
                 ForEach(focus.children.prefix(20)) { c in Text("\(c.name) \(Fmt.bytes(Int64(clamping: c.size)))") }
             }
@@ -300,20 +456,23 @@ struct SunburstChart: View {
             // the first frame instead of a blank canvas.
             if let cached = DiskChartLayoutCache.sunburst(focus: focus, revision: model.revision) {
                 layout = cached
-                drawnFocus = ObjectIdentifier(cached.center)
+                drawnFocus = ObjectIdentifier(focus)
                 hoveredArc = nil
                 return
             }
-            let f = focus
+            // Project the live subtree on this (main) actor first: the detached layout below
+            // then reads only the snapshot copy, never the mutable live tree that
+            // detachFromTree() may be rewriting at the same moment.
+            let snapshot = DiskChartSnapshot(projecting: focus)
             let depth = maxDepth
             let revision = model.revision
-            let computed = await Task.detached { SunburstLayout(center: f, maxDepth: depth) }.value
+            let computed = await Task.detached(priority: .userInitiated) { SunburstSnapshot(layout: SunburstLayout(center: snapshot.materializedTree(), maxDepth: depth), snapshot: snapshot) }.value
             // The person may have opened another folder while the tree was being laid out. Writing
             // this result then would draw the previous folder inside the new one.
             guard !Task.isCancelled else { return }
-            DiskChartLayoutCache.store(computed, focus: f, revision: revision)
+            DiskChartLayoutCache.store(computed, focus: focus, revision: revision)
             layout = computed
-            drawnFocus = ObjectIdentifier(f)
+            drawnFocus = ObjectIdentifier(focus)
             hoveredArc = nil
         }
     }
@@ -321,8 +480,18 @@ struct SunburstChart: View {
     private struct TaskKey: Equatable { let focus: ObjectIdentifier; let revision: Int }
 
     private var hoveredNode: DiskNode? {
-        guard let id = hoveredArc, let layout, id < layout.arcs.count else { return nil }
-        return layout.arcs[id].node
+        guard let id = hoveredArc, let layout, id < layout.arcs.count,
+              let path = layout.arcs[id].path else { return nil }
+        return model.node(atPath: path)
+    }
+
+    /// Resolves a snapshot arc back to its live node (nil for aggregated "other").
+    private func liveNode(for arc: SunburstSnapshot.Arc) -> DiskNode? {
+        arc.path.flatMap { model.node(atPath: $0) }
+    }
+
+    private func isFlagged(_ arc: SunburstSnapshot.Arc) -> Bool {
+        liveNode(for: arc).map { model.flag($0) != nil } ?? false
     }
 
     private func draw(_ ctx: inout GraphicsContext, size: CGSize) {
@@ -333,25 +502,26 @@ struct SunburstChart: View {
 
         // The hovered arc and its ancestors stay bright; everything else dims.
         let hovered = hoveredArc.flatMap { id in layout.arcs.first { $0.id == id } }
-        let path: Set<ObjectIdentifier> = Set(hovered?.node?.lineage.map(ObjectIdentifier.init) ?? [])
+        let path: Set<String> = Set(hovered?.lineagePaths ?? [])
         // When a filter is active, matching files and the folders that contain them stay
         // bright and everything else fades; matched files get an accent edge.
         let filter = model.isFileFilterActive ? model.fileFilterResult(in: focus) : nil
-        func filterDim(_ node: DiskNode?) -> Bool {
+        func filterDim(_ arc: SunburstSnapshot.Arc) -> Bool {
             guard let filter else { return false }
-            guard let node else { return true }
-            return node.isDirectory
-                ? !filter.containingFolders.contains(ObjectIdentifier(node))
-                : !filter.matching.contains(ObjectIdentifier(node))
+            guard let live = liveNode(for: arc) else { return true }
+            return arc.isDirectory
+                ? !filter.containingFolders.contains(ObjectIdentifier(live))
+                : !filter.matching.contains(ObjectIdentifier(live))
         }
-        func filterMatch(_ node: DiskNode?) -> Bool {
-            guard let filter, let node, !node.isDirectory else { return false }
-            return filter.matching.contains(ObjectIdentifier(node))
+        func filterMatch(_ arc: SunburstSnapshot.Arc) -> Bool {
+            guard let filter, !arc.isDirectory, let live = liveNode(for: arc) else { return false }
+            return filter.matching.contains(ObjectIdentifier(live))
         }
-        func onPath(_ a: SunburstArc) -> Bool {
+        func onPath(_ a: SunburstSnapshot.Arc) -> Bool {
             guard let hovered else { return true }
             if a.id == hovered.id { return true }
-            return a.node.map { path.contains(ObjectIdentifier($0)) } ?? false
+            guard let aPath = a.path else { return false }
+            return path.contains(aPath)
         }
 
         for arc in layout.arcs where arc.depth <= maxDepth {
@@ -363,30 +533,30 @@ struct SunburstChart: View {
             p.addArc(center: center, radius: outer, startAngle: a0, endAngle: a1, clockwise: false)
             p.addArc(center: center, radius: inner, startAngle: a1, endAngle: a0, clockwise: true)
             p.closeSubpath()
-            let dimmed = !onPath(arc) || filterDim(arc.node)
-            let color = model.flag(arc.node) != nil
+            let dimmed = !onPath(arc) || filterDim(arc)
+            let color = isFlagged(arc)
                 ? DiskPalette.flagged(highlighted: arc.id == hoveredArc, dimmed: dimmed)
-                : DiskPalette.color(branch: arc.branch, depth: arc.depth, isFile: !(arc.node?.isDirectory ?? true),
+                : DiskPalette.color(branch: arc.branch, depth: arc.depth, isFile: !arc.isDirectory,
                                     highlighted: arc.id == hoveredArc, dimmed: dimmed)
             ctx.fill(p, with: .color(color))
             ctx.stroke(p, with: .color(separator), lineWidth: 1.5)
-            if model.flag(arc.node) != nil, onPath(arc) {
+            if isFlagged(arc), onPath(arc) {
                 ctx.stroke(p, with: .color(Theme.amber), lineWidth: 1.5)
-            } else if filterMatch(arc.node) {
+            } else if filterMatch(arc) {
                 ctx.stroke(p, with: .color(Theme.accent), lineWidth: 1.5)
             }
         }
 
         // Labels along the arc, upright, only where they fit.
         let lctx = labelContext(ctx)
-        for arc in layout.arcs where arc.depth <= 3 && onPath(arc) && !filterDim(arc.node) {
+        for arc in layout.arcs where arc.depth <= 3 && onPath(arc) && !filterDim(arc) {
             let mid = (arc.start + arc.end) / 2
             let radius = (CGFloat(arc.depth) + 0.5) * ring
             let arcLength = CGFloat(arc.end - arc.start) * 2 * .pi * radius
             guard arcLength > 40, ring > 20 else { continue }
-            let name = arc.node?.name ?? String(localized: "Other")
+            let name = arc.name ?? String(localized: "Other")
             let font = Font.mh(size: arc.depth == 1 ? 12.5 : 11, weight: .semibold)
-            let isFlagged = model.flag(arc.node) != nil
+            let isFlagged = isFlagged(arc)
             let drawCtx = isFlagged ? ctx : lctx
             guard let label = fittedLabel(drawCtx, name, font: font, width: arcLength - 14,
                                           color: isFlagged ? DiskPalette.flaggedLabel : .white) else { continue }
@@ -405,18 +575,17 @@ struct SunburstChart: View {
         // The labels describe the layout that is drawn, not the folder the page has moved to: while
         // a new folder is being laid out its rings are not on screen yet, and a new name over the old
         // rings would read as the wrong folder.
-        let drawn = layout.center
         let r = ring - 4
         let disc = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
         ctx.fill(disc, with: .color(Palette.card))
         ctx.stroke(disc, with: .color(Palette.stroke), lineWidth: 1)
-        if let title = shrinkingLabel(ctx, drawn.name, width: 2 * r - 14, color: Palette.text, maxSize: 13) {
+        if let title = shrinkingLabel(ctx, layout.centerName, width: 2 * r - 14, color: Palette.text, maxSize: 13) {
             ctx.draw(title, at: CGPoint(x: center.x, y: center.y - 8), anchor: .center)
         }
-        if let bytes = fittedNumber(ctx, Fmt.bytes(Int64(clamping: drawn.size)), width: 2 * r - 12, color: Palette.textMuted) {
+        if let bytes = fittedNumber(ctx, Fmt.bytes(Int64(clamping: layout.centerSize)), width: 2 * r - 12, color: Palette.textMuted) {
             ctx.draw(bytes, at: CGPoint(x: center.x, y: center.y + 8), anchor: .center)
         }
-        if drawn.parent != nil, r > 34 {
+        if layout.centerHasParent, r > 34 {
             ctx.draw(Text(verbatim: "↑").font(.mh(size: 11, weight: .bold)).foregroundStyle(Palette.textFaint),
                      at: CGPoint(x: center.x, y: center.y + 26), anchor: .center)
         }
@@ -435,13 +604,13 @@ struct SunburstChart: View {
         }
         let arc = layout.arc(atFraction: f, depth: depth)
         hoveredArc = arc?.id
-        model.hover = arc.flatMap { model.hoverInfo(for: $0.node, otherSize: $0.size, otherCount: $0.otherCount) }
+        model.hover = arc.flatMap { model.hoverInfo(for: liveNode(for: $0), otherSize: $0.size, otherCount: $0.otherCount) }
     }
 
     private func tap(at p: CGPoint, size: CGSize) {
         guard let layout, let (f, depth) = SunburstLayout.polar(p, in: size, maxDepth: maxDepth) else { return }
         if depth == 0 { model.zoomOut(); return }
-        guard let node = layout.arc(atFraction: f, depth: depth)?.node else { return }
+        guard let node = layout.arc(atFraction: f, depth: depth).flatMap({ liveNode(for: $0) }) else { return }
         // Jump straight to the clicked folder; a click on a file opens the folder that holds it.
         let target = node.isDirectory ? node : node.parent
         if let target, target !== focus { model.zoom(to: target) }
@@ -463,7 +632,8 @@ struct TreemapChart: View {
     let model: DiskAnalysisModel
     let focus: DiskNode
 
-    @State private var cells: [TreemapCell] = []
+    @State private var cells: [TreemapSnapshot.Cell] = []
+    @State private var grid: TreemapSnapshot?
     @State private var hoveredCell: Int?
     @State private var pointer: CGPoint?
 
@@ -473,7 +643,9 @@ struct TreemapChart: View {
     init(model: DiskAnalysisModel, focus: DiskNode, precomputed: [TreemapCell] = []) {
         self.model = model
         self.focus = focus
-        _cells = State(initialValue: precomputed)
+        let projected = TreemapSnapshot(cells: precomputed)
+        _cells = State(initialValue: projected.cells)
+        _grid = State(initialValue: precomputed.isEmpty ? nil : projected)
         // A precomputed layout belongs to `focus`, so the zoom transition must not replay the
         // first frame as if the folder had just been opened.
         _drawnFocus = State(initialValue: precomputed.isEmpty ? nil : ObjectIdentifier(focus))
@@ -499,23 +671,27 @@ struct TreemapChart: View {
                 // A folder and size this chart already drew (going back up, switching chart type)
                 // draws from the first frame instead of a blank canvas.
                 if let cached = DiskChartLayoutCache.treemap(focus: focus, revision: model.revision, size: geo.size) {
-                    cells = cached
+                    grid = cached
+                    cells = cached.cells
                     drawnFocus = ObjectIdentifier(focus)
                     hoveredCell = nil
                     return
                 }
-                let f = focus
+                // Project the live subtree on this (main) actor first so the detached
+                // layout reads only the snapshot copy, never the mutable live tree.
+                let snapshot = DiskChartSnapshot(projecting: focus)
                 let revision = model.revision
                 let bounds = CGRect(origin: .zero, size: geo.size)
                 // Anything under 0.4 % of the area joins "Other" instead of becoming confetti.
                 let minArea = max(bounds.width * bounds.height * 0.004, 48)
-                let computed = await Task.detached { TreemapLayout(center: f, bounds: bounds, minArea: minArea).cells }.value
+                let computed = await Task.detached { TreemapSnapshot(cells: TreemapLayout(center: snapshot.materializedTree(), bounds: bounds, minArea: minArea).cells) }.value
                 // The person may have opened another folder or resized the window while the tree
                 // was being laid out; those cells would land on a chart that no longer shows them.
                 guard !Task.isCancelled else { return }
-                DiskChartLayoutCache.store(computed, focus: f, revision: revision, size: geo.size)
-                cells = computed
-                drawnFocus = ObjectIdentifier(f)
+                DiskChartLayoutCache.store(computed, focus: focus, revision: revision, size: geo.size)
+                grid = computed
+                cells = computed.cells
+                drawnFocus = ObjectIdentifier(focus)
                 hoveredCell = nil
             }
             .accessibilityLabel("Treemap: \(focus.name), click a block to open it")
@@ -525,28 +701,38 @@ struct TreemapChart: View {
     private struct Key: Equatable { let focus: ObjectIdentifier; let revision: Int; let w: Int; let h: Int }
 
     private var hoveredNode: DiskNode? {
-        guard let id = hoveredCell, id < cells.count else { return nil }
-        return cells[id].node
+        guard let id = hoveredCell, id < cells.count,
+              let path = cells[id].path else { return nil }
+        return model.node(atPath: path)
+    }
+
+    /// Resolves a snapshot cell back to its live node (nil for aggregated "other").
+    private func liveNode(for cell: TreemapSnapshot.Cell) -> DiskNode? {
+        cell.path.flatMap { model.node(atPath: $0) }
+    }
+
+    private func isFlagged(_ cell: TreemapSnapshot.Cell) -> Bool {
+        liveNode(for: cell).map { model.flag($0) != nil } ?? false
     }
 
     /// The innermost cell under the point (nested cells come after their parent).
-    private func cell(at p: CGPoint) -> TreemapCell? {
+    private func cell(at p: CGPoint) -> TreemapSnapshot.Cell? {
         cells.last { $0.rect.contains(p) }
     }
 
     private func updateHover(at p: CGPoint) {
         let c = cell(at: p)
         hoveredCell = c?.id
-        model.hover = c.flatMap { model.hoverInfo(for: $0.node, otherSize: $0.size) }
+        model.hover = c.flatMap { model.hoverInfo(for: liveNode(for: $0), otherSize: $0.size) }
     }
 
     /// One click opens one level: the top-level block that contains the point.
     private func open(at p: CGPoint) {
         guard let c = cell(at: p) else { return }
         let top = c.parent.map { cells[$0] } ?? c
-        if let node = top.node, node.isDirectory {
+        if let node = liveNode(for: top), node.isDirectory {
             model.zoom(to: node)
-        } else if let node = c.node {
+        } else if let node = liveNode(for: c) {
             model.quickLook(node)
         }
     }
@@ -557,26 +743,26 @@ struct TreemapChart: View {
         // When a filter is active, matching files and the folders that contain them stay
         // bright and everything else fades; matched files get an accent edge.
         let filter = model.isFileFilterActive ? model.fileFilterResult(in: focus) : nil
-        func filterDim(_ node: DiskNode?) -> Bool {
+        func filterDim(_ cell: TreemapSnapshot.Cell) -> Bool {
             guard let filter else { return false }
-            guard let node else { return true }
-            return node.isDirectory
-                ? !filter.containingFolders.contains(ObjectIdentifier(node))
-                : !filter.matching.contains(ObjectIdentifier(node))
+            guard let live = liveNode(for: cell) else { return true }
+            return cell.isDirectory
+                ? !filter.containingFolders.contains(ObjectIdentifier(live))
+                : !filter.matching.contains(ObjectIdentifier(live))
         }
-        func filterMatch(_ node: DiskNode?) -> Bool {
-            guard let filter, let node, !node.isDirectory else { return false }
-            return filter.matching.contains(ObjectIdentifier(node))
+        func filterMatch(_ cell: TreemapSnapshot.Cell) -> Bool {
+            guard let filter, !cell.isDirectory, let live = liveNode(for: cell) else { return false }
+            return filter.matching.contains(ObjectIdentifier(live))
         }
         for c in cells {
             let r = c.rect.insetBy(dx: 1, dy: 1)
             guard r.width > 1, r.height > 1 else { continue }
             let isHovered = c.id == hoveredCell
-            let fdim = filterDim(c.node)
-            let color = model.flag(c.node) != nil
+            let fdim = filterDim(c)
+            let color = isFlagged(c)
                 ? DiskPalette.flagged(highlighted: isHovered, dimmed: fdim)
                 : DiskPalette.color(branch: c.branch, depth: c.depth, rank: c.rank,
-                                    isFile: !(c.node?.isDirectory ?? true), highlighted: isHovered, dimmed: fdim)
+                                    isFile: !c.isDirectory, highlighted: isHovered, dimmed: fdim)
             let shape = Path(roundedRect: r, cornerRadius: c.depth == 1 ? 6 : 4, style: .continuous)
             ctx.fill(shape, with: .color(color))
             if c.hasHeader {
@@ -584,10 +770,10 @@ struct TreemapChart: View {
                 let header = Path(roundedRect: CGRect(x: r.minX, y: r.minY, width: r.width, height: 21), cornerRadius: 6, style: .continuous)
                 ctx.fill(header, with: .color(.black.opacity(0.18)))
             }
-            if model.flag(c.node) != nil, !isHovered {
+            if isFlagged(c), !isHovered {
                 ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.75, dy: 0.75), cornerRadius: c.depth == 1 ? 6 : 4, style: .continuous),
                            with: .color(Theme.amber), lineWidth: 1.5)
-            } else if filterMatch(c.node) {
+            } else if filterMatch(c) {
                 ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.75, dy: 0.75), cornerRadius: c.depth == 1 ? 6 : 4, style: .continuous),
                            with: .color(Theme.accent), lineWidth: 1.5)
             }
@@ -597,19 +783,20 @@ struct TreemapChart: View {
                 ctx.stroke(shape, with: .color(.white.opacity(0.9)), lineWidth: 1.5)
             }
             // Flagged blocks are pale: dark labels without the shadow.
-            if !fdim { drawLabel(model.flag(c.node) != nil ? ctx : lctx, c, in: r) }
+            if !fdim { drawLabel(isFlagged(c) ? ctx : lctx, c, in: r) }
         }
     }
 
-    private func drawLabel(_ ctx: GraphicsContext, _ c: TreemapCell, in r: CGRect) {
-        let name = c.node?.name ?? String(localized: "Other")
+    private func drawLabel(_ ctx: GraphicsContext, _ c: TreemapSnapshot.Cell, in r: CGRect) {
+        let live = liveNode(for: c)
+        let name = c.name ?? String(localized: "Other")
         let size = Fmt.bytes(Int64(clamping: c.size))
-        let fg: Color = model.flag(c.node) != nil ? DiskPalette.flaggedLabel : .white
+        let fg: Color = isFlagged(c) ? DiskPalette.flaggedLabel : .white
         if c.hasHeader {
             guard r.width > 60 else { return }
             let sizeText = ctx.resolve(Text(size).font(.display(11.5, weight: .semibold).monospacedDigit()).foregroundStyle(fg.opacity(0.85)))
             let sw = sizeText.measure(in: CGSize(width: 400, height: 30)).width
-            let title0 = model.containsFlagged(c.node) ? "⚠︎ " + name : name
+            let title0 = model.containsFlagged(live) ? "⚠︎ " + name : name
             if let title = fittedLabel(ctx, title0, font: .system(size: 12.5, weight: .bold), width: r.width - sw - 24, color: fg) {
                 ctx.draw(title, at: CGPoint(x: r.minX + 8, y: r.minY + 10.5), anchor: .leading)
             }

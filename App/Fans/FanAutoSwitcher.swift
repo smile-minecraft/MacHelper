@@ -22,6 +22,10 @@ final class FanAutoSwitcher {
     @ObservationIgnored private var applied: FanPolicy?
     /// The policy whose request is in flight; at most one request is sent at a time.
     @ObservationIgnored private var applying: FanPolicy?
+    /// The in-flight apply/start tasks, so `stop()` can cancel them instead of
+    /// letting a late completion write back into a stopped switcher.
+    @ObservationIgnored private var applyTask: Task<Void, Never>?
+    @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var moduleEnabled = FeatureStore.shared.isEnabled(.fans)
@@ -56,7 +60,7 @@ final class FanAutoSwitcher {
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.evaluate() }
         }
-        Task {
+        startTask = Task {
             // First run: the policy the helper already holds (set before switching existed) is the base.
             if UserDefaults.standard.data(forKey: Self.baseKey) == nil,
                let status = try? await HelperClient.shared.fanControlStatus() {
@@ -77,6 +81,11 @@ final class FanAutoSwitcher {
         // The module hand-back changes the Helper's policy behind the switcher; forget what it last
         // applied so a matching rule applies again once Fans is back on.
         applied = nil
+        applying = nil
+        startTask?.cancel()
+        startTask = nil
+        applyTask?.cancel()
+        applyTask = nil
     }
 
     func applyModuleAvailability(_ available: Bool) {
@@ -111,7 +120,7 @@ final class FanAutoSwitcher {
             hasRuleContext: match != nil || previous != nil
         ) else { return }
         applying = policy
-        Task {
+        applyTask = Task {
             do {
                 try await HelperClient.shared.applyFanPolicy(policy)
                 applied = policy

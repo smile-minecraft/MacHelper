@@ -21,18 +21,20 @@ final class OperationHistoryModel {
     }
 
     private let log: OperationLog
-    private(set) var entries: [OperationLog.Entry] = []
+    private(set) var entries: [OperationLog.Entry] = [] {
+        didSet { recomputeCache() }
+    }
     private(set) var skippedLines = 0
-    var period: Period = .all
-    var kind: OperationKind?
+    var period: Period = .all { didSet { if period != oldValue { recomputeCache() } } }
+    var kind: OperationKind? { didSet { if kind != oldValue { recomputeCache() } } }
 
     enum Display: String, CaseIterable, Identifiable { case records, bySource, byMonth; var id: String { rawValue } }
     var display: Display = .records
     /// Rule, task and detector titles by the id written in the log's `source` field.
     private(set) var sourceTitles: [String: String] = [:]
 
-    var sourceStats: [OperationSourceStats] { OperationSourceStats.compute(filtered) }
-    var monthTotals: [OperationMonthTotal] { OperationMonthTotal.compute(filtered) }
+    var sourceStats: [OperationSourceStats] { cachedSourceStats }
+    var monthTotals: [OperationMonthTotal] { cachedMonthTotals }
 
     func title(for source: String) -> String {
         if let t = sourceTitles[source] { return t }
@@ -44,25 +46,51 @@ final class OperationHistoryModel {
         self.log = log
     }
 
-    var filtered: [OperationLog.Entry] {
-        OperationHistoryFilter(kind: kind, from: period.start()).apply(to: entries)
+    private(set) var filtered: [OperationLog.Entry] = []
+    private(set) var summary = OperationHistorySummary(entries: [])
+
+    /// Rebuilds the cached filter/statistics once per (entries, period, kind) change,
+    /// instead of recomputing them on every render.
+    private func recomputeCache() {
+        filtered = OperationHistoryFilter(kind: kind, from: period.start()).apply(to: entries)
+        summary = OperationHistorySummary(entries: filtered)
+        cachedSourceStats = OperationSourceStats.compute(filtered)
+        cachedMonthTotals = OperationMonthTotal.compute(filtered)
     }
 
-    var summary: OperationHistorySummary {
-        OperationHistorySummary(entries: filtered)
-    }
+    private var cachedSourceStats: [OperationSourceStats] = []
+    private var cachedMonthTotals: [OperationMonthTotal] = []
+
+    /// Generation of the latest `load()` request: a slower earlier read must not
+    /// overwrite a newer one when both finish out of order.
+    @ObservationIgnored private var loadGeneration = 0
+    /// Single-flight guard while a background read is running.
+    private(set) var isLoading = false
 
     func load() {
-        if sourceTitles.isEmpty {
+        loadGeneration &+= 1
+        let generation = loadGeneration
+        let log = self.log
+        let keepTitles = !sourceTitles.isEmpty
+        isLoading = true
+        Task.detached(priority: .userInitiated) {
             var titles: [String: String] = [:]
-            for r in (try? RuleSet.load()) ?? [] { titles[r.id] = r.title }
-            for t in MaintenanceCatalog.all { titles[t.id] = t.title }
-            for t in SystemCleanupCatalog.all { titles[t.id] = t.title }
-            for d in (try? ArtifactDetector.loadBuiltIn()) ?? [] { titles[d.id] = d.title }
-            sourceTitles = titles
+            if !keepTitles {
+                for r in (try? RuleSet.load()) ?? [] { titles[r.id] = r.title }
+                for t in MaintenanceCatalog.all { titles[t.id] = t.title }
+                for t in SystemCleanupCatalog.all { titles[t.id] = t.title }
+                for d in (try? ArtifactDetector.loadBuiltIn()) ?? [] { titles[d.id] = d.title }
+            }
+            let result = log.readAll()
+            return (titles, result.entries, result.skippedLines)
         }
-        let result = log.readAll()
-        entries = result.entries
-        skippedLines = result.skippedLines
+        .value
+        await MainActor.run { [weak self] titles, loaded, skipped in
+            guard let self, generation == self.loadGeneration else { return }
+            if !titles.isEmpty { self.sourceTitles = titles }
+            self.entries = loaded
+            self.skippedLines = skipped
+            self.isLoading = false
+        }
     }
 }
