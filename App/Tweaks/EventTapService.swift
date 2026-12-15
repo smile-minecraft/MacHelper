@@ -75,6 +75,13 @@ final class EventTapService: @unchecked Sendable {
             enable(generation: generation)
         case .stop(let generation):
             stop(generation: generation)
+        case .retryEnable(let generation, let delay):
+            // Secure input is up: re-enabling right now just gets disabled again, so wait out the
+            // backoff off the callback thread. The generation check in `enable` drops a retry
+            // whose tap was torn down (or replaced) while it waited.
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.enable(generation: generation)
+            }
         }
     }
 
@@ -200,12 +207,17 @@ final class EventTapService: @unchecked Sendable {
 
     private func receive(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // macOS turns a tap off when a callback was too slow or on secure input; turn it back on
-        // instead of silently losing the guard. These two notifications carry no real event.
+        // instead of silently losing the guard. These two notifications carry no real event. A
+        // user-input disable means secure input is up, so the lifecycle backs off instead of
+        // spinning enable/disable inside this callback; a timeout re-enable stays immediate.
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            let steps = lock.withLock { lifecycle.tapDisabled() }
+            let byUserInput = type == .tapDisabledByUserInput
+            let steps = lock.withLock { lifecycle.tapDisabled(byUserInput: byUserInput) }
             for step in steps { run(step) }
             return Unmanaged.passUnretained(event)
         }
+        // A real event flowed again: secure input ended, so the backoff starts over.
+        lock.withLock { lifecycle.tapDeliveredEvent() }
         if event.getIntegerValueField(.eventSourceUserData) == Self.postedMarker {
             return Unmanaged.passUnretained(event)
         }

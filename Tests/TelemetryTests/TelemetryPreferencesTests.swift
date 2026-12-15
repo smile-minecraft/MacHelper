@@ -53,6 +53,35 @@ import Testing
         #expect(fromPlist.endpointOverride == nil)
     }
 
+    @Test func nonHTTPSEndpointsAreRefused() {
+        let name = makePreferenceSuite()
+        defer { removePreferenceSuite(name) }
+
+        // Build-time value: anything but https is no endpoint at all.
+        for raw in ["http://telemetry.example.com/v1", "ftp://telemetry.example.com/v1",
+                    "telemetry.example.com/v1", "//telemetry.example.com/v1"] {
+            let prefs = TelemetryPreferences(suiteName: name,
+                                             infoDictionary: [TelemetryPreferences.endpointInfoPlistKey: raw])
+            #expect(prefs.configuredEndpoint == nil, "\(raw) must not become an endpoint")
+        }
+        // Scheme matching is case-insensitive, as URL schemes are.
+        let upper = TelemetryPreferences(suiteName: name,
+                                         infoDictionary: [TelemetryPreferences.endpointInfoPlistKey:
+                                                          "HTTPS://telemetry.example.com/v1"])
+        #expect(upper.configuredEndpoint?.absoluteString == "HTTPS://telemetry.example.com/v1")
+
+        // Stored override: an http override is ignored entirely (not even used as a fallback),
+        // so the https build value still wins; storing one never makes http reachable.
+        let fromPlist = TelemetryPreferences(
+            suiteName: name,
+            infoDictionary: [TelemetryPreferences.endpointInfoPlistKey: "https://telemetry.example.com/v1"])
+        fromPlist.setEndpointOverride(URL(string: "http://override.example.com/v2"))
+        #expect(fromPlist.endpointOverride == nil)
+        #expect(fromPlist.configuredEndpoint?.absoluteString == "https://telemetry.example.com/v1")
+        fromPlist.setEndpointOverride(URL(string: "https://override.example.com/v2"))
+        #expect(fromPlist.configuredEndpoint?.absoluteString == "https://override.example.com/v2")
+    }
+
     @Test func diagnosticLaunchesAreExcluded() {
         #expect(TelemetryRuntime.isNonProduction(arguments: ["MacHelper", "--measure-pages", "/tmp/x"]))
         #expect(TelemetryRuntime.isNonProduction(arguments: ["MacHelper", "--selftest"]))

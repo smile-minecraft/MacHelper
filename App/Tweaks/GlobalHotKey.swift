@@ -12,6 +12,21 @@ final class GlobalHotKey {
     nonisolated(unsafe) private static var actions: [UInt32: @Sendable () -> Void] = [:]
     nonisolated(unsafe) private static var nextID: UInt32 = 1
     nonisolated(unsafe) private static var handlerInstalled = false
+    /// Guards `actions` (and the id counter): the Carbon callback can fire off the main thread
+    /// while `register`/`unregister`/`deinit` mutate the table on it.
+    nonisolated private static let actionsLock = NSLock()
+
+    private static func action(for id: UInt32) -> (@Sendable () -> Void)? {
+        actionsLock.withLock { actions[id] }
+    }
+
+    private static func setAction(_ action: @escaping @Sendable () -> Void, for id: UInt32) {
+        actionsLock.withLock { actions[id] = action }
+    }
+
+    private static func removeAction(for id: UInt32) {
+        actionsLock.withLock { _ = actions.removeValue(forKey: id) }
+    }
 
     // Written only on the main actor; `deinit` cannot read main-actor state, so the two handles are
     // marked unsafe and are only read from the lifetime hooks that must release them.
@@ -31,14 +46,14 @@ final class GlobalHotKey {
         let status = RegisterEventHotKey(UInt32(shortcut.keyCode), shortcut.carbonModifiers, hotKeyID,
                                          GetApplicationEventTarget(), 0, &reference)
         guard status == noErr, let reference else { return false }
-        Self.actions[id] = { @Sendable in
+        Self.setAction({ @Sendable in
             let run: @MainActor () -> Void = { action() }
             if Thread.isMainThread {
                 MainActor.assumeIsolated { run() }
             } else {
                 DispatchQueue.main.async { MainActor.assumeIsolated { run() } }
             }
-        }
+        }, for: id)
         self.reference = reference
         self.id = id
         return true
@@ -46,14 +61,25 @@ final class GlobalHotKey {
 
     func unregister() {
         if let reference { UnregisterEventHotKey(reference) }
-        if let id { Self.actions.removeValue(forKey: id) }
+        if let id { Self.removeAction(for: id) }
         reference = nil
         id = nil
     }
 
     deinit {
-        if let reference { UnregisterEventHotKey(reference) }
-        if let id { Self.actions.removeValue(forKey: id) }
+        // Carbon's hot-key API is main-thread only, and `deinit` can run anywhere. Off the main
+        // thread, hop back to it; the captures below keep the ref/id alive until the hop runs,
+        // and the locked table is safe to touch from either thread.
+        guard let reference, let id else { return }
+        if Thread.isMainThread {
+            UnregisterEventHotKey(reference)
+            Self.removeAction(for: id)
+        } else {
+            DispatchQueue.main.async {
+                UnregisterEventHotKey(reference)
+                GlobalHotKey.removeAction(for: id)
+            }
+        }
     }
 
     private static func installHandlerIfNeeded() {
@@ -65,7 +91,7 @@ final class GlobalHotKey {
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject),
                                            EventParamType(typeEventHotKeyID), nil,
                                            MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
-            guard status == noErr, let action = GlobalHotKey.actions[hotKeyID.id] else {
+            guard status == noErr, let action = GlobalHotKey.action(for: hotKeyID.id) else {
                 return OSStatus(eventNotHandledErr)
             }
             action()

@@ -69,19 +69,22 @@ public struct TelemetryPreferences: Sendable {
         return fresh
     }
 
-    /// A developer-supplied override stored in preferences, if any.
+    /// A developer-supplied override stored in preferences, if any. Only `https` overrides are
+    /// honoured: a stored `http` (or schemeless / other-scheme) value must never become the
+    /// endpoint the transport sends telemetry to.
     public var endpointOverride: URL? {
         guard let raw = defaults.string(forKey: Self.endpointOverrideKey)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else { return nil }
-        return URL(string: raw)
+              !raw.isEmpty, let url = URL(string: raw), url.scheme?.lowercased() == "https" else { return nil }
+        return url
     }
 
     /// The endpoint used by the transport: preference override first, then the app's build-time
     /// value. An empty `MHTelemetryEndpointURL` means "no endpoint", so nothing is transmitted.
     public var configuredEndpoint: URL? {
         if let override = endpointOverride { return override }
-        guard let raw = plistEndpoint?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        return URL(string: raw)
+        guard let raw = plistEndpoint?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let url = URL(string: raw), url.scheme?.lowercased() == "https" else { return nil }
+        return url
     }
 
     /// Stores or removes the developer override.

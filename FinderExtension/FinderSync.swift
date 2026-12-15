@@ -54,10 +54,13 @@ final class FinderSync: FIFinderSync {
 
     private func apply(_ state: FinderCutBadgeState) {
         // A late or repeated notification never replaces a newer cut; the app's answer to a
-        // request repeats the current revision, which applies again harmlessly.
-        guard state.revision >= cutRevision else { return }
+        // request repeats the current revision, which applies again harmlessly. The jump cap
+        // matters just as much: this notification is unauthenticated, so a forged
+        // `Int64.max` revision would otherwise pin `cutRevision` forever and no real badge
+        // state could ever be applied again.
+        guard FinderCutBadgeState.isAcceptableRevision(state.revision, after: cutRevision) else { return }
         cutRevision = state.revision
-        let next = Set(state.paths.map(FinderCutBadgeState.normalized))
+        let next = Set(FinderCutBadgeState.badgeablePaths(state.paths))
         let controller = FIFinderSyncController.default()
         // An empty identifier removes the badge.
         for path in cutPaths.subtracting(next) {

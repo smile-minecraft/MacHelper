@@ -85,9 +85,15 @@ public enum VSCodeTheme {
         guard let data = try? Data(contentsOf: url) else { throw ImportError.unreadable(url.lastPathComponent) }
         var json = try parseJSONC(data, name: url.lastPathComponent)
         guard depth < 4, let include = json["include"] as? String else { return json }
-        let parentURL = url.deletingLastPathComponent().appending(path: include).standardizedFileURL
-        // Only files next to the theme (same extension folder); never climb out of it.
-        guard parentURL.path.hasPrefix(url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.path),
+        let parentURL = url.deletingLastPathComponent().appending(path: include)
+            .standardizedFileURL.resolvingSymlinksInPath()
+        // Only files inside the extension folder (the theme's parent's parent); never climb out
+        // of it. The "/" boundary matters: without it, a sibling like
+        // `…/ext-evil/…` would pass a check meant for `…/ext/…`. Symlinks are resolved first,
+        // so a link inside the folder cannot smuggle the read outside it either.
+        let root = url.deletingLastPathComponent().deletingLastPathComponent()
+            .standardizedFileURL.resolvingSymlinksInPath().path
+        guard parentURL.path == root || parentURL.path.hasPrefix(root + "/"),
               let parent = try? loadMerged(url: parentURL, depth: depth + 1) else { return json }
         var colors = parent["colors"] as? [String: Any] ?? [:]
         colors.merge(json["colors"] as? [String: Any] ?? [:]) { _, child in child }

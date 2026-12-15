@@ -106,4 +106,42 @@ import Tweaks
         #expect(TweakCatalog.definition(for: .finderCutPaste).option("showCutBadge")?.defaultValue == .bool(true))
         #expect(TweakCatalog.definition(for: .finderCutPaste).option("showCutBadge")?.kind == .bool)
     }
+
+    // MARK: - Untrusted notification hardening
+
+    @Test func forgedHugeRevisionJumpIsRefused() {
+        // The distributed notification is unauthenticated: accepting `Int64.max` would pin the
+        // extension's revision forever and no legitimate state could ever be applied again.
+        #expect(!FinderCutBadgeState.isAcceptableRevision(Int.max, after: 0))
+        #expect(!FinderCutBadgeState.isAcceptableRevision(Int.max, after: Int.max - 1))
+        #expect(!FinderCutBadgeState.isAcceptableRevision(Int.min, after: 0))
+        let current = 800_000_000_000
+        #expect(FinderCutBadgeState.isAcceptableRevision(current, after: current))
+        #expect(FinderCutBadgeState.isAcceptableRevision(current + 1, after: current))
+        #expect(FinderCutBadgeState.isAcceptableRevision(current + FinderCutBadgeState.maxRevisionJump, after: current))
+        #expect(!FinderCutBadgeState.isAcceptableRevision(current + FinderCutBadgeState.maxRevisionJump + 1, after: current))
+        #expect(!FinderCutBadgeState.isAcceptableRevision(current - 1, after: current))
+    }
+
+    @Test func decodeRejectsStatesNoLegitimateAppPosts() {
+        #expect(FinderCutBadgeState.decode(#"{"revision":-1,"paths":[]}"#) == nil)
+        #expect(FinderCutBadgeState.decode(#"{"revision":1,"paths":["relative.txt"]}"#) == nil)
+        let tooMany = FinderCutBadgeState(revision: 1,
+                                          paths: (0...FinderCutBadgeState.maxPaths).map { "/tmp/\($0).txt" })
+        #expect(FinderCutBadgeState.decode(tooMany.encoded()) == nil)
+        let atCap = FinderCutBadgeState(revision: 1,
+                                        paths: (0..<FinderCutBadgeState.maxPaths).map { "/tmp/\($0).txt" })
+        #expect(FinderCutBadgeState.decode(atCap.encoded()) == atCap)
+    }
+
+    @Test func badgeablePathsDropSystemAreasAndCapTheList() {
+        let mixed = ["/System/Library/x", "/usr/bin/x", "/Library/Caches/x", "/bin/x", "/sbin/x",
+                     "/etc/hosts", "/var/db/x", "/private/var/db/x", "/private/etc/hosts",
+                     "/dev/null", "/proc/self/x", "/Users/me/a.txt", "/Users/me/a.txt", "/tmp/b.txt"]
+        #expect(FinderCutBadgeState.badgeablePaths(mixed) == ["/Users/me/a.txt", "/tmp/b.txt"])
+        let many = (0..<(FinderCutBadgeState.maxPaths + 50)).map { "/tmp/f\($0).txt" }
+        #expect(FinderCutBadgeState.badgeablePaths(many).count == FinderCutBadgeState.maxPaths)
+        // A sibling that merely shares a prefix with a system area is not a system path.
+        #expect(FinderCutBadgeState.badgeablePaths(["/Users/me/Library-stuff/x"]).count == 1)
+    }
 }
