@@ -141,6 +141,46 @@ import Testing
         }
     }
 
+    @Test func clearActuallyShrinksTheDatabaseFile() throws {
+        try withTempDirectory { dir in
+            let url = dir.appending(path: "history.sqlite")
+            let history = try MetricsHistory(url: url)
+            // A bulk table grows the file; clear() only deletes the history tables, so
+            // also empty the pad before clearing: otherwise VACUUM still has to keep
+            // the pad's pages and the shrink assertion would be meaningless.
+            let pool = try openDatabase(url)
+            try pool.write { db in
+                try db.execute(sql: "CREATE TABLE IF NOT EXISTS bulk_pad (n INTEGER)")
+                try db.execute(sql: "DELETE FROM bulk_pad")
+                for i in 0..<4000 {
+                    try db.execute(sql: "INSERT INTO bulk_pad (n) VALUES (?)", arguments: [i])
+                }
+                // The history tables being cleared below start out empty here. Put tens of
+                // thousands of rows in them so `clear()` has real pages to free; otherwise
+                // VACUUM would shrink nothing and the assertion would be vacuous.
+                for i in 0..<20_000 {
+                    try db.execute(sql: "INSERT INTO sample (time, cpu) VALUES (?, ?)", arguments: [minute0.addingTimeInterval(TimeInterval(i * 60)), Double(i)])
+                }
+                for i in 0..<20_000 {
+                    try db.execute(sql: "INSERT INTO sample_accumulator (time, column, total_sum, total_count) VALUES (?, ?, ?, ?)", arguments: [minute0.addingTimeInterval(TimeInterval(i * 60)), "cpu", Double(i), 1])
+                }
+            }
+            try pool.writeWithoutTransaction { db in
+                try db.execute(sql: "DELETE FROM bulk_pad")
+            }
+            try pool.writeWithoutTransaction { db in
+                try db.checkpoint(.truncate)
+            }
+            try pool.close()
+            let store = try HistoryStore(url: url)
+            let beforeBytes = store.diskUsage().databaseBytes
+            try store.clear(.minuteSamples, now: minute0)
+            let afterBytes = store.diskUsage().databaseBytes
+            #expect(beforeBytes > 0)
+            #expect(afterBytes < beforeBytes)
+        }
+    }
+
     @Test func clearRemovesOnlyMinuteSamplesAndLeavesSettingsAndOtherKinds() throws {
         try withTempDirectory { dir in
             let url = dir.appending(path: "history.sqlite")

@@ -82,6 +82,23 @@ private final class Fixture {
         #expect(root.size >= fx.allocated(original))
     }
 
+    @Test func deterministicAttributionAcrossRepeatedScans() throws {
+        let fx = try Fixture()
+        let original = try fx.file("orig.bin", bytes: 4 << 20)
+        let clone = fx.root.appending(path: "a/clone.bin")
+        guard clonefile(original.path, clone.path, 0) == 0 else {
+            print("clonefile unsupported here; skipping deterministic attribution check")
+            return
+        }
+        let first = try DiskScanner().scan(fx.root).root
+        let second = try DiskScanner().scan(fx.root).root
+        let firstA = first.descendant(atPath: fx.root.appending(path: "a").path)
+        let secondA = second.descendant(atPath: fx.root.appending(path: "a").path)
+        #expect(first.size == second.size)
+        #expect(firstA?.size == secondA?.size)
+        #expect(first.fileCount == second.fileCount)
+    }
+
     @Test func symlinksNotFollowed() throws {
         let fx = try Fixture()
         try fx.file("a/target.bin", bytes: 2 << 20)

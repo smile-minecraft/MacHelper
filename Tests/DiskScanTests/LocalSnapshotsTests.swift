@@ -82,3 +82,34 @@ import Testing
         #expect(result.dates == [date(2026, 11, 17, 9, 0, 0)])
     }
 }
+@Suite struct LocalSnapshotsPipeTests {
+    static let utc = TimeZone(secondsFromGMT: 0)!
+
+    @Test func drainsBothPipesConcurrentlyWithoutDeadlock() {
+        let outPipe = Pipe()
+        let errPipe = Pipe()
+        let payload = String(repeating: "x", count: 200_000)
+        let writer = Thread {
+            let outData = Data(payload.utf8)
+            outPipe.fileHandleForWriting.write(outData)
+            let errData = Data(String(repeating: "e", count: 200_000).utf8)
+            errPipe.fileHandleForWriting.write(errData)
+            try? outPipe.fileHandleForWriting.close()
+            try? errPipe.fileHandleForWriting.close()
+        }
+        writer.start()
+        let drained = LocalSnapshots.readBothPipes(outPipe.fileHandleForReading, errPipe.fileHandleForReading, process: nil, timeout: 10)
+        #expect(drained != nil)
+        #expect(drained?.stdout.count == 200_000)
+        #expect(drained?.stderr.count == 200_000)
+        writer.cancel()
+    }
+
+    @Test func snapshotDateParsesRepeatedlyConsistently() {
+        let line = "com.apple.TimeMachine.2026-11-17-090000.local"
+        let first = LocalSnapshots.snapshotDate(in: line, timeZone: Self.utc)
+        let second = LocalSnapshots.snapshotDate(in: line, timeZone: Self.utc)
+        #expect(first != nil)
+        #expect(first == second)
+    }
+}
