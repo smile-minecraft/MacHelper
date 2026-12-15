@@ -372,11 +372,8 @@ private struct MetricReadout<Content: View>: View {
     @ViewBuilder let content: (MonitorStore) -> Content
 
     var body: some View {
-        Group {
-            _ = key
-            content(store)
-        }
-        .accessibilityIdentifier(title)
+        content(store)
+            .accessibilityIdentifier(title)
     }
 }
 

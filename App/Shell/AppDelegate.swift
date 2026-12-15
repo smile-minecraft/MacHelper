@@ -1006,7 +1006,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         remeasureStatusItem()
         observeStatusLayout()
         button.setAccessibilityLabel(String(localized: "MacHelper System Monitor"))
-        statusItem?.isVisible = app.isMenuBarItemVisible
+        statusItem.isVisible = app.isMenuBarItemVisible
     }
 
     /// Shows or hides the running status item. Hiding it closes the panel first: an open popover
@@ -1073,8 +1073,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func statusLayoutKey(forItems items: [MenuBarItemModel], compact: Bool,
-                                 menuBarLabel: MenuBarLabel,
-                                 menuBarFont: MenuBarFont,
+                                 menuBarLabel: AppearanceSettings.MenuBarLabel,
+                                 menuBarFont: AppearanceSettings.MenuBarFont,
                                  showScore: Bool) -> String {
         let parts = items.map { item in
             "\(item.module.rawValue):\(settings.configuration.config(item.module).style):\(item.secondary != nil)"

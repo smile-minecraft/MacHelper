@@ -50,7 +50,7 @@ final class ThemeStore: @unchecked Sendable {
     @ObservationIgnored nonisolated(unsafe) private var lastAppliedAppearanceSet = false
 
     private struct DockCacheKey: Equatable {
-        let iconSet: IconSet
+        let iconSet: AppearanceSettings.IconSet
         let appLogo: String
         let packs: [IconPack]
         let overrides: IconPack?

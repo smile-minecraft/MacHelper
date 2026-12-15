@@ -429,7 +429,7 @@ final class MonitorStore {
 
     deinit { cancelResidentTasks() }
 
-    private static func openHistory() -> MetricsHistory? {
+    private nonisolated static func openHistory() -> MetricsHistory? {
         do {
             return try MetricsHistory()
         } catch {
