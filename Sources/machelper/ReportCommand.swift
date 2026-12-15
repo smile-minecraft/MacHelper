@@ -147,7 +147,7 @@ struct Report: ParsableCommand {
         let healthBox = ResultBox<HealthReport>()
         let countBox = ResultBox<Int>()
         let snapshotsBox = ResultBox<LocalSnapshots>()
-        let cleanupBox = ResultBox<[SystemReport.CleanupRuleInput]>()
+        let cleanupBox = ResultBox<(rules: [SystemReport.CleanupRuleInput], truncated: Bool)>()
         let securityBox = ResultBox<[SystemReport.SecurityInput]>()
         let startupBox = ResultBox<[SystemReport.StartupItemInput]>()
         let unsignedBox = ResultBox<[String]>()
@@ -223,7 +223,8 @@ struct Report: ParsableCommand {
             case .unavailable: input.snapshotsAvailable = false
             }
         }
-        input.cleanupRules = cleanupBox.value ?? []
+        let cleanupResult = cleanupBox.value ?? (rules: [], truncated: false)
+        input.cleanupRules = cleanupResult.rules
         if let checks = securityBox.value { input.securityChecks = checks }
         if let items = startupBox.value { input.startupItems = items }
         input.unsignedStartupLabels = unsignedBox.value ?? []
@@ -233,13 +234,28 @@ struct Report: ParsableCommand {
         let redactor = ReportRedactor()
         let payload = SystemReport.build(input, redactor: redactor, now: Date())
         let kind: String = output.json ? "json" : format
-        let data: Data
+        var data: Data
         switch kind {
         case "json": data = try Output.encoder.encode(payload) + Data("\n".utf8)
         case "markdown": data = Data(SystemReport.markdown(payload).utf8)
         default: data = Data(SystemReport.text(payload).utf8)
         }
 
+        if cleanupResult.truncated {
+            if kind == "json" {
+                // Mark the budget cut inside the payload so agents do not trust partial numbers.
+                var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                if var preview = object["cleanupPreview"] as? [String: Any] {
+                    preview["truncated"] = true
+                    object["cleanupPreview"] = preview
+                    if let patched = try? JSONSerialization.data(withJSONObject: object) {
+                        data = patched + Data("\n".utf8)
+                    }
+                }
+            } else {
+                data = Data((String(decoding: data, as: UTF8.self) + "\nCleanup scan truncated by time budget (partial results).\n").utf8)
+            }
+        }
         guard let outputPath else {
             FileHandle.standardOutput.write(data)
             return
@@ -285,7 +301,7 @@ struct Report: ParsableCommand {
 
     /// A whole clean preview can be slow on a big cache folder. The scan checks a shared, thread-safe
     /// deadline between rules and stops early, so a timed-out report does not leave it running.
-    private static func collectCleanup() -> [SystemReport.CleanupRuleInput] {
+    private static func collectCleanup() -> (rules: [SystemReport.CleanupRuleInput], truncated: Bool) {
         let rules = (try? RuleSet.load()) ?? []
         let box = ResultBox<CleanPlan>()
         let done = DispatchSemaphore(value: 0)
@@ -302,13 +318,17 @@ struct Report: ParsableCommand {
             // Give the scanner a moment to publish the rules it already finished.
             _ = done.wait(timeout: .now() + 0.25)
         }
-        return (box.value?.results ?? []).map {
+        // Truncated when the outer wait timed out, or when the scanner stopped before finishing
+        // every rule (deadline/stop between rules). Rules with zero candidates are still scanned,
+        // so a short result list reliably means the budget cut the scan short.
+        let truncated = ((box.value?.results.count ?? 0) < rules.count)
+        return (rules: (box.value?.results ?? []).map {
             SystemReport.CleanupRuleInput(ruleID: $0.rule.id, category: $0.rule.category,
                                           risk: $0.rule.risk.rawValue,
                                           candidateCount: $0.candidates.count,
                                           reclaimableBytes: $0.totalSize,
                                           skippedReason: $0.skippedReason)
-        }
+        }, truncated: truncated)
     }
 
     /// A launch item whose program cannot be shown to carry a signature is flagged, never changed.

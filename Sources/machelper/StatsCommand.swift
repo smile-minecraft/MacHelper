@@ -16,6 +16,10 @@ struct Stats: ParsableCommand {
     @Option(name: .long, help: "Bucket size in minutes (default: picked from the range).")
     var bucket: Int?
 
+    func validate() throws {
+        if let bucket { guard bucket > 0 else { throw ValidationError("--bucket must be positive") } }
+    }
+
     func run() throws {
         guard let seconds = Self.parse(range) else { throw ValidationError("Invalid --range \(range)") }
         let bucketSeconds = TimeInterval((bucket ?? (seconds <= 3600 ? 1 : seconds <= 86_400 ? 5 : 30)) * 60)

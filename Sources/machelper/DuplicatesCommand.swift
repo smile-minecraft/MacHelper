@@ -24,8 +24,16 @@ struct Duplicates: ParsableCommand {
     @Option(name: .long, help: "Groups to show.")
     var top = 30
 
+    func validate() throws {
+        guard top >= 0 else { throw ValidationError("--top must not be negative") }
+        guard minSize.isFinite, minSize >= 0 else { throw ValidationError("--min-size must not be negative") }
+        guard UInt64(exactly: minSize * 1_048_576) != nil else { throw ValidationError("--min-size is too large") }
+    }
+
     func run() throws {
-        let minBytes = UInt64(minSize * 1_048_576)
+        guard let minBytes = UInt64(exactly: minSize * 1_048_576) else {
+            throw ValidationError("--min-size is too large")
+        }
         var options = ScanOptions()
         options.keepFilesLargerThan = max(minBytes, 1)
         let result = try DiskScanner(options: options).scan(URL(fileURLWithPath: expandTilde(path)))

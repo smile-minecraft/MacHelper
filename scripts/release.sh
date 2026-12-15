@@ -160,11 +160,20 @@ prepare() {
   done
 
   # Put project.yml back as it was when the build fails, and after a trial build.
+  # The EXIT trap always removes the saved copy; restoration still only happens for a
+  # trial build or a failed run (prepare/publish keep the new version on success).
   typeset -g SAVED_PROJECT
   SAVED_PROJECT="$(mktemp)"
   cp project.yml "$SAVED_PROJECT"
   restore_version() { cp "$SAVED_PROJECT" project.yml; }
-  [[ "$ACTION" == build ]] && trap restore_version EXIT
+  cleanup_on_exit() {
+    local status=$?
+    if [[ "$status" != 0 || "$ACTION" == build ]]; then
+      restore_version
+    fi
+    rm -f "$SAVED_PROJECT"
+  }
+  trap cleanup_on_exit EXIT
   echo "→ Setting version $VERSION"
   sed -i '' -E "s/^( *MARKETING_VERSION: )\"[^\"]*\"/\1\"$VERSION\"/" project.yml
   grep -q "MARKETING_VERSION: \"$VERSION\"" project.yml || fail "Couldn't set MARKETING_VERSION in project.yml."

@@ -1,6 +1,7 @@
 import ArgumentParser
 import Cable
 import CleanEngine
+import DiskScan
 import Foundation
 
 @main
@@ -98,19 +99,20 @@ enum Output {
         let t = s.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: " ", with: "")
         let units: [(String, Double)] = [("tb", 1e12), ("gb", 1e9), ("mb", 1e6), ("kb", 1e3), ("t", 1e12), ("g", 1e9), ("m", 1e6), ("k", 1e3), ("b", 1)]
         for (u, m) in units where t.hasSuffix(u) {
-            guard let v = Double(t.dropLast(u.count)), v >= 0 else { return nil }
-            return UInt64(v * m)
+            guard let v = Double(t.dropLast(u.count)), v.isFinite, v >= 0 else { return nil }
+            return UInt64(exactly: v * m)
         }
-        return Double(t).flatMap { $0 >= 0 ? UInt64($0) : nil }
+        guard let v = Double(t), v.isFinite, v >= 0 else { return nil }
+        return UInt64(exactly: v)
     }
 
     static func bytes(_ b: UInt64) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(clamping: b), countStyle: .file)
+        ByteSize.formatted(b, style: .file)
     }
 
     /// RAM uses binary units (32 GB, like Activity Monitor).
     static func memory(_ b: UInt64) -> String {
-        b == 0 ? "0" : ByteCountFormatter.string(fromByteCount: Int64(clamping: b), countStyle: .memory)
+        ByteSize.formatted(b, style: .memory)
     }
 
     static func pad(_ s: String, _ n: Int) -> String {

@@ -12,6 +12,11 @@ DEST="build/Vendor/XcodeGen"
 BIN_DIR="${DEST}/xcodegen.artifactbundle/xcodegen-${VERSION}-macosx/bin"
 ZIP="build/Vendor/xcodegen-${VERSION}.zip"
 
+if [[ "${1:-}" == "--print-bin" ]]; then
+  echo "$PWD/${BIN_DIR}"
+  exit 0
+fi
+
 if [[ -x "${BIN_DIR}/xcodegen" ]]; then
   echo "XcodeGen ${VERSION} already present: ${BIN_DIR}/xcodegen"
   exit 0

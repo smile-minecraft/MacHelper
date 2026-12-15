@@ -194,9 +194,14 @@ struct Tweaks: ParsableCommand {
                 throw ValidationError("\(tweak.rawValue) is not available in this build (coming soon).")
             }
             let store = TweakStore()
+            // Re-read immediately before writing back so edits made in the app meanwhile
+            // (other tweaks or options) are merged in instead of overwritten.
             var settings = store.load()
             let wrote = settings.setEnabled(tweak, true)
             guard wrote else { throw ValidationError("Could not enable \(tweak.rawValue).") }
+            var fresh = store.load()
+            fresh.setEnabled(tweak, true)
+            settings = fresh
             try store.save(settings)
             let message = Tweaks.appliedMessage(store, tweak.rawValue)
             if output.json {
@@ -219,6 +224,9 @@ struct Tweaks: ParsableCommand {
             let store = TweakStore()
             var settings = store.load()
             settings.setEnabled(tweak, false)
+            var fresh = store.load()
+            fresh.setEnabled(tweak, false)
+            settings = fresh
             try store.save(settings)
             let message = Tweaks.appliedMessage(store, tweak.rawValue)
             if output.json {
@@ -254,6 +262,9 @@ struct Tweaks: ParsableCommand {
             let store = TweakStore()
             var settings = store.load()
             settings.setValue(option, for: tweak, to: parsed)
+            var fresh = store.load()
+            fresh.setValue(option, for: tweak, to: parsed)
+            settings = fresh
             try store.save(settings)
             let message = Tweaks.appliedMessage(store, "\(tweak.rawValue).\(option)")
             if output.json {
@@ -284,6 +295,11 @@ struct Tweaks: ParsableCommand {
             let store = TweakStore()
             var settings = store.load()
             settings.reset(tweak)
+            // Re-read before saving: a full reset replaces everything on purpose, but a
+            // single-tweak reset must keep changes the app made to other tweaks meanwhile.
+            var fresh = store.load()
+            fresh.reset(tweak)
+            settings = fresh
             try store.save(settings)
             let message = Tweaks.appliedMessage(store, tweak?.rawValue ?? "all tweaks")
             if output.json {
