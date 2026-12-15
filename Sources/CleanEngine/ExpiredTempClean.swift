@@ -147,20 +147,15 @@ public enum ExpiredTempClean {
         return parseOpenFilesOutput(stdout)
     }
 
-    /// Runs a command capturing stdout and stderr separately, killing it on timeout.
+    /// Runs a command capturing stdout and stderr separately, with a hard deadline and null
+    /// stdin (see `SubprocessRunner`). A timeout or launch failure reports status -1 — never a
+    /// half-trusted reading — with any launch error text carried on the stderr channel.
     static func execSeparated(_ argv: [String], timeout: TimeInterval) -> (status: Int32, stdout: Data, stderr: Data) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: argv[0])
-        p.arguments = Array(argv.dropFirst())
-        let out = Pipe(), err = Pipe()
-        p.standardOutput = out
-        p.standardError = err
-        do { try p.run() } catch { return (-1, Data(), Data(error.localizedDescription.utf8)) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
-        let outData = out.fileHandleForReading.readDataToEndOfFile()
-        let errData = err.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return (p.terminationStatus, outData, errData)
+        let result = SubprocessRunner.run(argv, timeout: timeout)
+        if let launchError = result.launchError {
+            return (-1, Data(), Data(launchError.utf8))
+        }
+        return (result.status, result.stdout, result.stderr)
     }
 
     /// Parses `-F0` output. Records are NUL-terminated; lsof ends each process set and each file
@@ -298,7 +293,7 @@ public enum ExpiredTempClean {
             }
             let removal = RemovalItem(path: candidate.path, source: taskID, bytes: rewalk.bytes,
                                       action: options.useTrash ? .trash : .delete)
-            outcomes.append(executor.executeItem(removal, dryRun: false))
+            outcomes.append(executor.executeItem(removal, dryRun: false).0)
         }
         // A root that changed while the last removal was in flight must not read as verified just
         // because the per-item guard already consumed its turn.

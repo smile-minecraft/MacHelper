@@ -46,7 +46,11 @@ public struct PathSafety: Sendable {
 
     public init(protectedPaths: [String], whitelist: [String], allowedRoots: [String], minimumDepth: Int) {
         self.protectedPaths = protectedPaths.map(Self.normalize)
-        self.whitelist = whitelist.map(expandTilde)
+        // Whitelist entries go through the same absolute-alias normalization as protected paths
+        // (/tmp and /var become /private/tmp and /private/var), so an entry written with the
+        // shorter alias still matches a candidate the resolver reports under its real prefix.
+        // Relative glob patterns pass through untouched (see `normalizeAlias`).
+        self.whitelist = whitelist.map { Self.normalizeAlias(expandTilde($0)) }
         self.allowedRoots = allowedRoots.map(Self.normalize)
         self.minimumDepth = minimumDepth
         self.resolutionCache = nil
