@@ -33,6 +33,7 @@ final class BackgroundRecordingModel {
     /// Identifies the message `writeProfileSnapshot` set, so a later successful save clears
     /// only that failure and never an approval or registration message.
     @ObservationIgnored private var saveErrorMessage: String?
+    @ObservationIgnored nonisolated(unsafe) private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var historyStore: HistoryStore?
     /// Mirrors the monitor module switch. The user's saved intent stays separate and untouched.
     @ObservationIgnored private var moduleEnabled = FeatureStore.shared.isEnabled(.monitor)
@@ -55,21 +56,30 @@ final class BackgroundRecordingModel {
             ?? profileURL.deletingLastPathComponent().appending(path: UpdateAgentHandoffStore.fileName)
         // Restore the persisted intent so a relaunch never silently disables recording;
         // re-publish a fresh snapshot because sampling settings may have changed while away.
-        let profile = MonitorAgentProfileStore.load(from: profileURL)
-        enabledIntent = profile?.backgroundRecordingEnabled ?? false
-        capacityGeneration = profile?.capacityGeneration ?? UUID().uuidString
-        if enabledIntent { writeProfileSnapshot() }
-        if profile?.backgroundRecordingEnabled == false,
-           agent.status == .enabled || agent.status == .requiresApproval {
-            // The profile says off but the service is still registered: a previous disable
-            // did not finish, or the app quit before its unregister completed. Clean it up.
-            Task {
-                do {
-                    try await agent.unregister()
-                } catch {
-                    message = String(localized: "Couldn’t stop background recording: \(error.localizedDescription)")
+        enabledIntent = false
+        capacityGeneration = UUID().uuidString
+        let initialRawStatus = agent.status
+        let initialProfileURL = profileURL
+        Task.detached(priority: .utility) { [weak self] in
+            let stored = MonitorAgentProfileStore.load(from: initialProfileURL)
+            let rawStatus = initialRawStatus
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                enabledIntent = stored?.backgroundRecordingEnabled ?? false
+                capacityGeneration = stored?.capacityGeneration ?? capacityGeneration
+                if enabledIntent { writeProfileSnapshotAsync() }
+                if stored?.backgroundRecordingEnabled == false,
+                   rawStatus == .enabled || rawStatus == .requiresApproval {
+                    Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        do {
+                            try await agent.unregister()
+                        } catch {
+                            message = String(localized: "Couldn’t stop background recording: \(error.localizedDescription)")
+                        }
+                        refresh()
+                    }
                 }
-                refresh()
             }
         }
         observeSettings()
@@ -79,66 +89,80 @@ final class BackgroundRecordingModel {
     /// Re-reads service status and heartbeat. Called on appear, periodically while the
     /// settings are visible, and after every toggle.
     func refresh() {
-        let heartbeat = MonitorAgentHeartbeatStore.load(from: heartbeatURL)
-        state = BackgroundRecordingStatus.evaluate(serviceStatus: Self.serviceStatus(agent.status),
-                                                   profileEnabled: enabledIntent && moduleEnabled,
-                                                   enabledModuleCount: enabledModulePlans().count,
-                                                   processCollectionEnabled: processCollectionEnabled(),
-                                                   heartbeat: heartbeat,
-                                                   now: Date())
-        // The instruction is stale in every state except "still waiting for approval",
-        // including failures that keep the service from ever reaching approval.
-        if state != .pendingApproval, message == Self.approvalMessage {
-            message = nil
+        refreshTask?.cancel()
+        let agent = agent
+        let heartbeatURL = heartbeatURL
+        let profileEnabled = enabledIntent && moduleEnabled
+        let enabledModuleCount = enabledModulePlans().count
+        let rawStatus = agent.status
+        refreshTask = Task.detached(priority: .utility) { [weak self] in
+            let heartbeat = MonitorAgentHeartbeatStore.load(from: heartbeatURL)
+            let serviceStatus = Self.serviceStatus(rawStatus)
+            let processEnabled = await Task.detached(priority: .utility) {
+                guard !DemoData.snapshot else { return false }
+                guard let localStore = try? HistoryStore(readOnly: true) else { return false }
+                return (try? localStore.isProcessCollectionEnabled()) == true
+            }.value
+            await MainActor.run { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                state = BackgroundRecordingStatus.evaluate(serviceStatus: serviceStatus,
+                                                           profileEnabled: profileEnabled,
+                                                           enabledModuleCount: enabledModuleCount,
+                                                           processCollectionEnabled: processEnabled,
+                                                           heartbeat: heartbeat,
+                                                           now: Date())
+                if state != .pendingApproval, message == Self.approvalMessage {
+                    message = nil
+                }
+            }
         }
-    }
-
-    /// The process switch lives in the shared history database, which the agent also reads,
-    /// so it is re-read here instead of being cached.
-    private func processCollectionEnabled() -> Bool {
-        // The synthetic `--snapshot-demo` run never opens the real history database.
-        guard !DemoData.snapshot else { return false }
-        if historyStore == nil { historyStore = try? HistoryStore(readOnly: true) }
-        return (try? historyStore?.isProcessCollectionEnabled()) == true
     }
 
     /// User-initiated enable. Registers the agent (or reports that Login Items approval is needed).
     func enable() {
         enabledIntent = true
         capacityGeneration = UUID().uuidString
-        // The agent reads the profile, so registering it without a readable snapshot would
-        // start a recorder with the wrong settings (or none). Surface the failure and stay off.
-        guard writeProfileSnapshot() else {
-            enabledIntent = false
-            // The failed write left the old profile on disk; keep its generation so a later
-            // settings sync does not invalidate an in-flight sample for no reason.
-            if let profile = MonitorAgentProfileStore.load(from: profileURL) {
-                capacityGeneration = profile.capacityGeneration ?? capacityGeneration
-            }
-            refresh()
-            return
-        }
-        // While Monitor is off only the intent is saved; turning the module on registers the agent.
-        guard moduleEnabled else { refresh(); return }
-        do {
-            try registerAgentIfNeeded()
-            message = nil
-        } catch {
-            if agent.status == .requiresApproval {
-                message = Self.approvalMessage
-            } else {
-                enabledIntent = false
-                if !writeProfileSnapshot() {
-                    // The first write already enabled the profile. If the compensating
-                    // write fails (for example the agent held the profile lock past the
-                    // timeout), keep the UI on instead of claiming the recorder is off
-                    // while the agent still reads an enabled profile.
-                    enabledIntent = true
+        let profile = currentProfileSnapshot()
+        let profileURL = profileURL
+        Task.detached(priority: .utility) { [weak self] in
+            do {
+                try MonitorAgentProfileStore.save(profile, to: profileURL)
+            } catch {
+                let onDisk = MonitorAgentProfileStore.load(from: profileURL)
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    enabledIntent = false
+                    capacityGeneration = onDisk?.capacityGeneration ?? capacityGeneration
+                    let text = String(localized: "Couldn’t save the background recording settings: \(error.localizedDescription)")
+                    saveErrorMessage = text
+                    message = text
+                    refresh()
                 }
-                message = String(localized: "Couldn’t set up background recording: \(error.localizedDescription)")
+                return
+            }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                if message == saveErrorMessage { message = nil }
+                saveErrorMessage = nil
+                guard moduleEnabled else { refresh(); return }
+                do {
+                    try registerAgentIfNeeded()
+                    message = nil
+                } catch {
+                    if agent.status == .requiresApproval {
+                        message = Self.approvalMessage
+                    } else {
+                        enabledIntent = false
+                        let compensating = currentProfileSnapshot()
+                        Task.detached(priority: .utility) {
+                            try? MonitorAgentProfileStore.save(compensating, to: profileURL)
+                        }
+                        message = String(localized: "Couldn’t set up background recording: \(error.localizedDescription)")
+                    }
+                }
+                refresh()
             }
         }
-        refresh()
     }
 
     /// Pause or resume the LaunchAgent when the Monitor module is switched. The profile keeps the
@@ -194,35 +218,43 @@ final class BackgroundRecordingModel {
     func disable() {
         enabledIntent = false
         capacityGeneration = UUID().uuidString
-        // The profile write waits for a capacity write that already read the old profile, so
-        // the disable is not reported complete while an old sample can still land. If the
-        // write fails, the profile still says enabled: keep the previous state instead of
-        // stopping the service while the recorder is still allowed to write.
-        guard writeProfileSnapshot() else {
-            enabledIntent = true
-            // The failed write left the enabled profile on disk; keep its generation so the
-            // agent's in-flight sample is still recognized as the current session.
-            if let profile = MonitorAgentProfileStore.load(from: profileURL) {
-                capacityGeneration = profile.capacityGeneration ?? capacityGeneration
-            }
-            refresh()
-            return
-        }
-        Task {
+        let profile = currentProfileSnapshot()
+        let profileURL = profileURL
+        Task.detached(priority: .utility) { [weak self] in
             do {
-                if agent.status == .enabled || agent.status == .requiresApproval {
-                    try await agent.unregister()
-                }
-                message = nil
+                try MonitorAgentProfileStore.save(profile, to: profileURL)
             } catch {
-                // The profile is already disabled, so the recorder stops writing even though
-                // the service registration could not be removed. Keep the user's intent and
-                // surface the cleanup failure; the next launch retries the unregister.
-                message = String(localized: "Couldn’t stop background recording: \(error.localizedDescription)")
+                let onDisk = MonitorAgentProfileStore.load(from: profileURL)
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    enabledIntent = true
+                    capacityGeneration = onDisk?.capacityGeneration ?? capacityGeneration
+                    let text = String(localized: "Couldn’t save the background recording settings: \(error.localizedDescription)")
+                    saveErrorMessage = text
+                    message = text
+                    refresh()
+                }
+                return
             }
-            refresh()
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                if message == saveErrorMessage { message = nil }
+                saveErrorMessage = nil
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    do {
+                        if agent.status == .enabled || agent.status == .requiresApproval {
+                            try await agent.unregister()
+                        }
+                        message = nil
+                    } catch {
+                        message = String(localized: "Couldn’t stop background recording: \(error.localizedDescription)")
+                    }
+                    refresh()
+                }
+                refresh()
+            }
         }
-        refresh()
     }
 
     /// Registers the agent again while recording is switched on, for when the registration went
@@ -230,17 +262,36 @@ final class BackgroundRecordingModel {
     /// the switch or the Monitor module off it only reads the state again.
     func setUpAgain() {
         guard enabledIntent, moduleEnabled else { refresh(); return }
-        // The agent reads the profile, so publish it before the agent can start.
-        guard writeProfileSnapshot() else { refresh(); return }
-        do {
-            try registerAgentIfNeeded()
-            message = nil
-        } catch {
-            message = agent.status == .requiresApproval
-                ? Self.approvalMessage
-                : String(localized: "Couldn’t set up background recording: \(error.localizedDescription)")
+        let profile = currentProfileSnapshot()
+        let profileURL = profileURL
+        Task.detached(priority: .utility) { [weak self] in
+            do {
+                try MonitorAgentProfileStore.save(profile, to: profileURL)
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    let text = String(localized: "Couldn’t save the background recording settings: \(error.localizedDescription)")
+                    saveErrorMessage = text
+                    message = text
+                    refresh()
+                }
+                return
+            }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                if message == saveErrorMessage { message = nil }
+                saveErrorMessage = nil
+                do {
+                    try registerAgentIfNeeded()
+                    message = nil
+                } catch {
+                    message = agent.status == .requiresApproval
+                        ? Self.approvalMessage
+                        : String(localized: "Couldn’t set up background recording: \(error.localizedDescription)")
+                }
+                refresh()
+            }
         }
-        refresh()
     }
 
     // MARK: - App update
@@ -249,14 +300,22 @@ final class BackgroundRecordingModel {
     /// `resumeAfterUpdateIfNeeded()` restores it on the next launch only if the permission is
     /// still present. Called from the updater's relaunch-postponement callback.
     func suspendForUpdate() async {
-        let handoff = UpdateAgentRestorePlanner.snapshot(
-            enabledIntent: enabledIntent,
-            serviceStatus: Self.serviceStatus(agent.status),
-            heartbeat: MonitorAgentHeartbeatStore.load(from: heartbeatURL),
-            now: Date()
-        )
+        let enabledIntent = enabledIntent
+        let rawStatus = agent.status
+        let heartbeatURL = heartbeatURL
+        let handoffURL = handoffURL
+        let handoff = await Task.detached(priority: .utility) {
+            UpdateAgentRestorePlanner.snapshot(
+                enabledIntent: enabledIntent,
+                serviceStatus: Self.serviceStatus(rawStatus),
+                heartbeat: MonitorAgentHeartbeatStore.load(from: heartbeatURL),
+                now: Date()
+            )
+        }.value
         do {
-            try UpdateAgentHandoffStore.save(handoff, to: handoffURL)
+            try await Task.detached(priority: .utility) {
+                try UpdateAgentHandoffStore.save(handoff, to: handoffURL)
+            }.value
         } catch {
             message = String(localized: "Couldn’t prepare background recording for the update: \(error.localizedDescription)")
             return
@@ -289,19 +348,41 @@ final class BackgroundRecordingModel {
             UpdateAgentHandoffStore.clear(from: handoffURL)
             if agent.status == .requiresApproval { message = Self.approvalMessage }
         case .republish:
-            guard writeProfileSnapshot() else { return }
+            writeProfileSnapshotAsync()
             UpdateAgentHandoffStore.clear(from: handoffURL)
             message = nil
         case .reregister:
-            guard writeProfileSnapshot() else { return }
-            do {
-                try agent.register()
-                UpdateAgentHandoffStore.clear(from: handoffURL)
-                message = agent.status == .requiresApproval ? Self.approvalMessage : nil
-            } catch {
-                // Keep the handoff so a later launch can retry after the user approves.
-                if agent.status == .requiresApproval { message = Self.approvalMessage }
+            let profile = currentProfileSnapshot()
+            let profileURL = profileURL
+            let handoffURL = handoffURL
+            Task.detached(priority: .utility) { [weak self] in
+                do {
+                    try MonitorAgentProfileStore.save(profile, to: profileURL)
+                } catch {
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        let text = String(localized: "Couldn’t save the background recording settings: \(error.localizedDescription)")
+                        saveErrorMessage = text
+                        message = text
+                        refresh()
+                    }
+                    return
+                }
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    if message == saveErrorMessage { message = nil }
+                    saveErrorMessage = nil
+                    do {
+                        try agent.register()
+                        UpdateAgentHandoffStore.clear(from: handoffURL)
+                        message = agent.status == .requiresApproval ? Self.approvalMessage : nil
+                    } catch {
+                        if agent.status == .requiresApproval { message = Self.approvalMessage }
+                    }
+                    refresh()
+                }
             }
+            return
         }
         refresh()
     }
@@ -323,28 +404,41 @@ final class BackgroundRecordingModel {
     /// Re-publishes the agent profile after any monitor configuration change; no-op while disabled.
     private func syncProfileSnapshotIfEnabled() {
         guard enabledIntent else { return }
-        writeProfileSnapshot()
+        writeProfileSnapshotAsync()
     }
 
-    @discardableResult
-    private func writeProfileSnapshot() -> Bool {
-        let profile = MonitorAgentProfile(backgroundRecordingEnabled: enabledIntent,
-                                          modules: enabledModulePlans(),
-                                          capacityGeneration: capacityGeneration)
-        do {
-            try MonitorAgentProfileStore.save(profile, to: profileURL)
-            if message == saveErrorMessage { message = nil }
-            saveErrorMessage = nil
-            return true
-        } catch {
-            let text = String(localized: "Couldn’t save the background recording settings: \(error.localizedDescription)")
-            saveErrorMessage = text
-            message = text
-            return false
+    private func currentProfileSnapshot() -> MonitorAgentProfile {
+        MonitorAgentProfile(backgroundRecordingEnabled: enabledIntent,
+                            modules: enabledModulePlans(),
+                            capacityGeneration: capacityGeneration)
+    }
+
+    /// Fire-and-forget snapshot publish for settings sync: writes off the main actor.
+    private func writeProfileSnapshotAsync() {
+        let profile = currentProfileSnapshot()
+        let profileURL = profileURL
+        let previousMessage = saveErrorMessage
+        Task.detached(priority: .utility) { [weak self] in
+            do {
+                try MonitorAgentProfileStore.save(profile, to: profileURL)
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    if message == previousMessage, message == saveErrorMessage { message = nil }
+                    if saveErrorMessage == previousMessage { saveErrorMessage = nil }
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    let text = String(localized: "Couldn’t save the background recording settings: \(error.localizedDescription)")
+                    saveErrorMessage = text
+                    message = text
+                }
+            }
         }
     }
 
     /// Snapshot of the monitor modules the app can sample and the user enabled, with their intervals.
+    // (Profile construction is in `currentProfileSnapshot()`.)
     /// 配件電量只有即時讀數，沒有持久化歷史，所以不送進背景記錄。
     private func enabledModulePlans() -> [ModulePlan] {
         MonitorModule.allCases
@@ -352,7 +446,7 @@ final class BackgroundRecordingModel {
             .map { ModulePlan(module: $0.rawValue, interval: settings[$0].interval) }
     }
 
-    private static func serviceStatus(_ status: SMAppService.Status) -> BackgroundServiceStatus {
+    nonisolated private static func serviceStatus(_ status: SMAppService.Status) -> BackgroundServiceStatus {
         switch status {
         case .notRegistered: .notRegistered
         case .requiresApproval: .requiresApproval

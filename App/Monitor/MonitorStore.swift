@@ -131,13 +131,21 @@ final class LiveSeries {
 
     func append(_ date: Date, _ value: Double, window: TimeInterval) {
         ring.append(ChartPoint(date: date, value: value))
+        revision &+= 1
         let cutoff = date.addingTimeInterval(-window)
         while let first = ring.first, first.date < cutoff { ring.removeFirst() }
     }
 
+    var count: Int { ring.count }
+    func point(at offset: Int) -> ChartPoint? { ring.point(at: offset) }
+
     func suffix(_ maxCount: Int) -> [ChartPoint] { ring.suffix(maxCount) }
 
     func maxValue() -> Double? { ring.maxValue() }
+
+    /// A monotonically increasing version bumped on every append. Cache keys combine it with
+    /// the requested window/limit so a redraw that asks for the same slice reuses the result.
+    private(set) var revision: UInt64 = 0
 }
 
 /// Fixed-capacity ring of chart points. Appending is O(1) and never shifts or copies
@@ -180,6 +188,11 @@ private struct ChartRingBuffer {
         }
     }
 
+    func point(at offset: Int) -> ChartPoint? {
+        guard offset >= 0, offset < count else { return nil }
+        return storage[(head + offset) % storage.count]
+    }
+
     /// The largest value in the ring, without materialising the ordered array.
     func maxValue() -> Double? {
         guard count > 0 else { return nil }
@@ -215,6 +228,55 @@ struct LiveHistory {
     func maxValue(_ key: SeriesKey) -> Double? {
         series[key]?.maxValue()
     }
+
+    /// Number of points retained by the series (0 when the series is unknown).
+    func count(_ key: SeriesKey) -> Int { series[key]?.count ?? 0 }
+
+    func point(at key: SeriesKey, offset: Int) -> ChartPoint? { series[key]?.point(at: offset) }
+
+    func revision(_ key: SeriesKey) -> UInt64 { series[key]?.revision ?? 0 }
+
+    /// The single shared live-chart thinning rule: keep only points strictly newer than
+    /// `now - seconds`, split them into `limit` equal buckets, and average each bucket.
+    /// Reads the ring directly instead of copying the full ordered series first.
+    func thinned(key: SeriesKey, seconds: TimeInterval, limit: Int, now: Date = Date()) -> [ChartPoint] {
+        guard let live = series[key], live.count > 0, limit > 0, seconds > 0 else { return [] }
+        let cutoff = now.addingTimeInterval(-seconds)
+        var start = 0
+        var end = live.count
+        // Points are chronological and the window only trims from the front.
+        while start < end, let point = live.point(at: start), point.date <= cutoff {
+            start += 1
+        }
+        guard start < end else { return [] }
+        let total = end - start
+        guard total > limit else {
+            return (start..<end).compactMap { live.point(at: $0) }
+        }
+        let bucket = Double(total) / Double(limit)
+        var output: [ChartPoint] = []
+        output.reserveCapacity(limit)
+        for index in 0..<limit {
+            let lo = start + Int(Double(index) * bucket)
+            let hi = min(start + Int((Double(index + 1) * bucket).rounded(.up)), end)
+            guard lo < hi else { continue }
+            var sum = 0.0
+            var count = 0
+            for offset in lo..<hi {
+                guard let point = live.point(at: offset) else { continue }
+                sum += point.value
+                count += 1
+            }
+            guard count > 0, let mid = live.point(at: lo + (hi - lo) / 2) else { continue }
+            output.append(ChartPoint(date: mid.date, value: sum / Double(count)))
+        }
+        return output
+    }
+
+    /// Downsampled values only, sharing the same bucket rule as `thinned(key:seconds:limit:)`.
+    func thinnedValues(key: SeriesKey, seconds: TimeInterval, limit: Int, now: Date = Date()) -> [Double] {
+        thinned(key: key, seconds: seconds, limit: limit, now: now).map(\.value)
+    }
 }
 
 /// Latest readings plus one hour of in-memory history per series.
@@ -236,7 +298,7 @@ final class MonitorStore {
     /// only observes this cache, so a sample that formats to the same items does not
     /// re-render the menu bar. Assigned only through `refreshMenuBarCache()`.
     private(set) var menuBarItemsCache: [MenuBarItemModel] = []
-    @ObservationIgnored private var menuBarCacheRefreshScheduled = false
+    @ObservationIgnored nonisolated(unsafe) private var menuBarCacheRefreshScheduled = false
     @ObservationIgnored private let liveSeries: [SeriesKey: LiveSeries] = {
         // The ring must hold every point inside the window: at the shortest sampling
         // interval (0.5 s, see reconfigure) the window fits window / 0.5 points, plus
@@ -252,13 +314,14 @@ final class MonitorStore {
     @ObservationIgnored private let gpuProcessSampler = GPUProcessSampler()
     /// Persistent per-minute history (nil if the database can't be opened, and always nil for
     /// the synthetic `--snapshot-demo` run, which must never open or write the real database).
-    @ObservationIgnored let persistentHistory: MetricsHistory?
+    @ObservationIgnored private(set) var persistentHistory: MetricsHistory?
+    @ObservationIgnored nonisolated(unsafe) private var historyOpenTask: Task<Void, Never>?
     @ObservationIgnored private var minute = MinuteAccumulator()
     @ObservationIgnored let alerts = AlertCenter()
-    @ObservationIgnored private var processTask: Task<Void, Never>?
-    @ObservationIgnored private var processHistoryTask: Task<Void, Never>?
-    @ObservationIgnored private var seriesSwitchTask: Task<Void, Never>?
-    @ObservationIgnored private var volumeCapacityTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var processTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var processHistoryTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var seriesSwitchTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var volumeCapacityTask: Task<Void, Never>?
     @ObservationIgnored private var seriesMinute = SeriesMinuteAccumulator()
     @ObservationIgnored private var seriesCollectionEnabled = false
 
@@ -266,7 +329,7 @@ final class MonitorStore {
     let availableModules: Set<MonitorModule>
     /// Nil for the synthetic `--snapshot-demo` run: no sampler, SMC or fan driver is created.
     @ObservationIgnored private let sources: MetricSources?
-    @ObservationIgnored private var tasks: [MonitorModule: (config: ModuleConfig, task: Task<Void, Never>)] = [:]
+    @ObservationIgnored nonisolated(unsafe) private var tasks: [MonitorModule: (config: ModuleConfig, task: Task<Void, Never>)] = [:]
     /// Every live chart shows at most the last five minutes; keep a little more for edge points.
     @ObservationIgnored private static let historyWindow: TimeInterval = 330
 
@@ -283,13 +346,21 @@ final class MonitorStore {
         #endif
         let sources = sources ?? MetricSources()
         self.sources = sources
-        persistentHistory = Self.openHistory()
+        persistentHistory = nil
         availableModules = Set(MonitorModule.allCases.filter(sources.isAvailable))
         reconfigure()
         observeSettings()
-        startProcessHistoryCollection()
-        startSeriesCollection()
-        startVolumeCapacityCollection()
+        let store = self
+        historyOpenTask = Task.detached(priority: .utility) {
+            let history = Self.openHistory()
+            await MainActor.run { [weak store] in
+                guard let store, !Task.isCancelled else { return }
+                store.persistentHistory = history
+                store.startProcessHistoryCollection()
+                store.startSeriesCollection()
+                store.startVolumeCapacityCollection()
+            }
+        }
     }
 
     #if DEBUG
@@ -331,6 +402,32 @@ final class MonitorStore {
         observeSettings()
     }
     #endif
+
+    func stop() {
+        for (_, running) in tasks { running.task.cancel() }
+        tasks = [:]
+        processTask?.cancel()
+        processTask = nil
+        historyOpenTask?.cancel()
+        historyOpenTask = nil
+        processHistoryTask?.cancel()
+        processHistoryTask = nil
+        seriesSwitchTask?.cancel()
+        seriesSwitchTask = nil
+        volumeCapacityTask?.cancel()
+        volumeCapacityTask = nil
+    }
+
+    nonisolated func cancelResidentTasks() {
+        for running in tasks.values.map({ $0.task }) { running.cancel() }
+        processTask?.cancel()
+        historyOpenTask?.cancel()
+        processHistoryTask?.cancel()
+        seriesSwitchTask?.cancel()
+        volumeCapacityTask?.cancel()
+    }
+
+    deinit { cancelResidentTasks() }
 
     private static func openHistory() -> MetricsHistory? {
         do {

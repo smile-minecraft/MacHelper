@@ -270,11 +270,7 @@ private struct QuickItemStyle: ButtonStyle {
 @MainActor
 private enum Series {
     static func values(_ store: MonitorStore, _ key: SeriesKey, seconds: Double = 300, points: Int = 90) -> [Double] {
-        let cutoff = Date().addingTimeInterval(-seconds)
-        let pts = (store.history[key] ?? []).filter { $0.date >= cutoff }.map(\.value)
-        guard pts.count > points else { return pts }
-        let step = Double(pts.count) / Double(points)
-        return (0..<points).map { pts[Int(Double($0) * step)] }
+        store.history.thinnedValues(key: key, seconds: seconds, limit: points)
     }
 
     /// Same rule as everywhere: neutral when normal, amber / red only when it needs attention.

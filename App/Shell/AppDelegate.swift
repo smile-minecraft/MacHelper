@@ -6,6 +6,7 @@ import HelperProtocol
 import Storage
 import SwiftUI
 import Telemetry
+import Theming
 import Tweaks
 
 /// Captured at process start so the launch event can report one coarse duration bucket.
@@ -23,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var diskModel: DiskAnalysisModel { app.diskModel }
     private var heartbeatTask: Task<Void, Never>?
 
-    private var statusItem: NSStatusItem!
+    private var statusItem: NSStatusItem?
     private let popover = NSPopover()
 
     /// The Sparkle updater. Created eagerly below so background checks start
@@ -100,6 +101,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     /// The menu bar keeps running when the window is closed.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        tearDownStatusItem()
+        ThemeStore.shared.flushSave()
+        store.stop()
+    }
 
     /// Clicking the Dock icon with no window open brings the main window back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -954,9 +961,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     // MARK: Status item
 
+    private func tearDownStatusItemIfNeeded() {
+        guard statusItem != nil else { return }
+        tearDownStatusItem()
+    }
+
+    private func tearDownStatusItem() {
+        if let button = statusItem?.button {
+            NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: button)
+            button.postsFrameChangedNotifications = false
+        }
+        if let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+        }
+        statusItem = nil
+    }
+
     private func setUpStatusItem() {
+        tearDownStatusItemIfNeeded()
         statusItem = NSStatusBar.system.statusItem(withLength: 40)
-        guard let button = statusItem.button else { return }
+        guard let statusItem, let button = statusItem.button else { return }
 
         let hosting = ClickThroughHostingView(rootView: StatusItemView(store: store, health: app.healthModel))
         // The item's width is measured separately (see `remeasureStatusItem`); without size
@@ -982,7 +1006,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         remeasureStatusItem()
         observeStatusLayout()
         button.setAccessibilityLabel(String(localized: "MacHelper System Monitor"))
-        statusItem.isVisible = app.isMenuBarItemVisible
+        statusItem?.isVisible = app.isMenuBarItemVisible
     }
 
     /// Shows or hides the running status item. Hiding it closes the panel first: an open popover
@@ -1037,16 +1061,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private lazy var statusMeasurer = NSHostingView(rootView: StatusItemView(store: store, health: app.healthModel))
     private var lastReassert = Date.distantPast
 
-    /// Everything the menu bar's width depends on.
+    /// Everything the menu bar's width depends on. Only the formatted cache is read, never the
+    /// raw per-second readings, so an unchanged width never triggers a re-measure.
     private func currentStatusLayoutKey() -> String {
         let look = ThemeStore.shared.settings
         let showScore = UserDefaults.standard.bool(forKey: HealthScoreMenuBar.key)
         let hasScore = showScore && app.healthModel.score(store: store) != nil
-        let items = store.menuBarItemsCache.map { item in
-            "\(item.module.rawValue):\(settings.configuration.config(item.module).style):\(item.secondary != nil):\(item.fraction != nil)"
+        return statusLayoutKey(forItems: store.menuBarItemsCache, compact: settings.configuration.compact,
+                               menuBarLabel: look.menuBarLabel, menuBarFont: look.menuBarFont,
+                               showScore: hasScore)
+    }
+
+    private func statusLayoutKey(forItems items: [MenuBarItemModel], compact: Bool,
+                                 menuBarLabel: MenuBarLabel,
+                                 menuBarFont: MenuBarFont,
+                                 showScore: Bool) -> String {
+        let parts = items.map { item in
+            "\(item.module.rawValue):\(settings.configuration.config(item.module).style):\(item.secondary != nil)"
         }
-        return [items.joined(separator: ","), "\(settings.configuration.compact)", "\(look.menuBarLabel)",
-                "\(look.menuBarFont)", "\(hasScore)"].joined(separator: "|")
+        return [parts.joined(separator: ","), "\(compact)", "\(menuBarLabel)", "\(menuBarFont)", "\(showScore)"].joined(separator: "|")
     }
 
     /// Re-measures whenever something the menu bar shows changes (readings arrive every second;
@@ -1071,7 +1104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let width = max(ceil(statusMeasurer.fittingSize.width), 22)
         guard width != statusWidth else { return }
         statusWidth = width
-        statusItem.length = width
+        statusItem?.length = width
     }
 
     @objc private func statusButtonFrameChanged(_ notification: Notification) {
@@ -1085,12 +1118,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
               button.frame.width + 0.5 < statusWidth,
               Date().timeIntervalSince(lastReassert) > 1 else { return }
         lastReassert = Date()
-        statusItem.length = statusWidth + 1
-        statusItem.length = statusWidth
+        statusItem?.length = statusWidth + 1
+        statusItem?.length = statusWidth
     }
 
     @objc private func togglePopover(_ sender: Any?) {
-        guard let button = statusItem.button else { return }
+        guard let button = statusItem?.button else { return }
         if popover.isShown {
             popover.performClose(sender)
         } else {

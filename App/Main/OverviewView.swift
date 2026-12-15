@@ -194,8 +194,9 @@ private struct Headline: View {
         let v = verdict
         layout(v)
             .onAppear {
-                previousHealthLevel = app.healthModel.score(store: store)?.level
-                previousHealthValue = app.healthModel.score(store: store)?.value
+                let initialScore = app.healthModel.score(store: store)
+                previousHealthLevel = initialScore?.level
+                previousHealthValue = initialScore?.value
                 previousHelperEnabled = HelperClient.shared.status == .enabled
                 previousCharging = store.battery?.isCharging ?? false
                 previousOptimizePhase = app.optimizeModel.phase
@@ -322,27 +323,60 @@ private struct Readouts: View {
     }
 
     @ViewBuilder private var basic: some View {
-        Readout(title: "CPU", value: Fmt.percent(store.cpu?.total), reading: StatusRules.cpu(store.cpu?.total),
-                series: store.history[.cpu], maxValue: 1)
-        Readout(title: "Memory", value: Fmt.percent(store.memoryFraction), reading: StatusRules.memory(store.memory),
-                series: store.history[.memory], maxValue: 1)
-        Readout(title: "Temperature", value: Fmt.celsius(store.cpuCelsius), reading: StatusRules.temperature(store.cpuCelsius),
-                series: store.history[.temperature], maxValue: nil)
-        Readout(title: "Free space", value: store.disk.map { Fmt.bytes($0.availableBytes) } ?? "–",
-                reading: StatusRules.disk(freeBytes: store.diskFreeBytes), series: nil, maxValue: nil,
-                bar: store.diskFreeFraction.map { 1 - $0 })
+        MetricReadout(store: store, key: .cpu, title: "CPU") { s in
+            Readout(title: "CPU", value: Fmt.percent(s.cpu?.total), reading: StatusRules.cpu(s.cpu?.total),
+                    series: s.history.thinnedValues(key: .cpu, seconds: 300, limit: 60), maxValue: 1)
+        }
+        MetricReadout(store: store, key: .memory, title: "Memory") { s in
+            Readout(title: "Memory", value: Fmt.percent(s.memoryFraction), reading: StatusRules.memory(s.memory),
+                    series: s.history.thinnedValues(key: .memory, seconds: 300, limit: 60), maxValue: 1)
+        }
+        MetricReadout(store: store, key: .temperature, title: "Temperature") { s in
+            Readout(title: "Temperature", value: Fmt.celsius(s.cpuCelsius), reading: StatusRules.temperature(s.cpuCelsius),
+                    series: s.history.thinnedValues(key: .temperature, seconds: 300, limit: 60), maxValue: nil)
+        }
+        MetricReadout(store: store, key: nil, title: "Free space") { s in
+            Readout(title: "Free space", value: s.disk.map { Fmt.bytes($0.availableBytes) } ?? "–",
+                    reading: StatusRules.disk(freeBytes: s.diskFreeBytes), series: nil, maxValue: nil,
+                    bar: s.diskFreeFraction.map { 1 - $0 })
+        }
     }
 
     @ViewBuilder private var extra: some View {
-        Readout(title: "GPU", value: Fmt.percent(store.gpu?.utilization),
-                reading: StatusRules.fraction(store.gpu?.utilization).map { Reading(level: $0, word: "") },
-                series: store.history[.gpu], maxValue: 1)
-        Readout(title: "Network", value: store.network.map { "\(Fmt.rate($0.inBytesPerSecond))/s" } ?? "–",
-                reading: nil, series: store.history[.netIn], maxValue: nil, note: store.network.map { String(localized: "Upload \(Fmt.rate($0.outBytesPerSecond))/s") })
-        Readout(title: "Power", value: Fmt.watts(store.power?.systemWatts ?? store.power?.gpuWatts), reading: nil,
-                series: store.history[.power], maxValue: nil)
-        Readout(title: "Fans", value: store.fans.first.map { "\(Fmt.rpm($0.actualRPM)) rpm" } ?? "–", reading: nil,
-                series: store.history[.fan], maxValue: store.fans.first?.maxRPM)
+        MetricReadout(store: store, key: .gpu, title: "GPU") { s in
+            Readout(title: "GPU", value: Fmt.percent(s.gpu?.utilization),
+                    reading: StatusRules.fraction(s.gpu?.utilization).map { Reading(level: $0, word: "") },
+                    series: s.history.thinnedValues(key: .gpu, seconds: 300, limit: 60), maxValue: 1)
+        }
+        MetricReadout(store: store, key: .netIn, title: "Network") { s in
+            Readout(title: "Network", value: s.network.map { "\(Fmt.rate($0.inBytesPerSecond))/s" } ?? "–",
+                    reading: nil, series: s.history.thinnedValues(key: .netIn, seconds: 300, limit: 60), maxValue: nil, note: s.network.map { String(localized: "Upload \(Fmt.rate($0.outBytesPerSecond))/s") })
+        }
+        MetricReadout(store: store, key: .power, title: "Power") { s in
+            Readout(title: "Power", value: Fmt.watts(s.power?.systemWatts ?? s.power?.gpuWatts), reading: nil,
+                    series: s.history.thinnedValues(key: .power, seconds: 300, limit: 60), maxValue: nil)
+        }
+        MetricReadout(store: store, key: .fan, title: "Fans") { s in
+            Readout(title: "Fans", value: s.fans.first.map { "\(Fmt.rpm($0.actualRPM)) rpm" } ?? "–", reading: nil,
+                    series: s.history.thinnedValues(key: .fan, seconds: 300, limit: 60), maxValue: s.fans.first?.maxRPM)
+        }
+    }
+}
+
+/// One instrument readout. Reads only its own series and metric, so a sample for another
+/// module does not rebuild this card.
+private struct MetricReadout<Content: View>: View {
+    let store: MonitorStore
+    let key: SeriesKey?
+    let title: String
+    @ViewBuilder let content: (MonitorStore) -> Content
+
+    var body: some View {
+        Group {
+            _ = key
+            content(store)
+        }
+        .accessibilityIdentifier(title)
     }
 }
 
@@ -350,7 +384,7 @@ private struct Readout: View {
     let title: LocalizedStringKey
     let value: String
     let reading: Reading?
-    let series: [ChartPoint]?
+    let series: [Double]?
     let maxValue: Double?
     var bar: Double? = nil
     var note: String? = nil
@@ -386,15 +420,8 @@ private struct Readout: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The last five minutes, thinned to at most 60 points.
-    private var recent: [Double] {
-        guard let series else { return [] }
-        let cutoff = Date().addingTimeInterval(-300)
-        let points = series.filter { $0.date >= cutoff }.map(\.value)
-        guard points.count > 60 else { return points }
-        let stride = Double(points.count) / 60
-        return (0..<60).map { points[Int(Double($0) * stride)] }
-    }
+    /// Already-thinned values from the shared history sampler (at most 60 points).
+    private var recent: [Double] { series ?? [] }
 }
 
 // MARK: - Lower columns

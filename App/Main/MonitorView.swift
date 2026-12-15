@@ -24,7 +24,7 @@ struct MonitorView: View {
 
     enum Format { case percent, celsius, rpm, watts, bytesPerSecond }
 
-    private struct Metric: Identifiable {
+    struct Metric: Identifiable {
         let id: String
         let module: MonitorModule
         let title: LocalizedStringKey
@@ -88,7 +88,9 @@ struct MonitorView: View {
                         .frame(minHeight: 360)
                 } else {
                     HairlinePanel(columns: 2, minColumnWidth: 330) {
-                        ForEach(shown, id: \.0.id) { m, data in chart(m, data) }
+                        ForEach(shown, id: \.0.id) { pair in
+                            MonitorChartCard(metric: pair.0, data: pair.1, fill: fill, chartRange: chartRange)
+                        }
                     }
                 }
                 SeriesHistoryView(history: store.persistentHistory, range: range)
@@ -166,19 +168,6 @@ struct MonitorView: View {
             .font(.mhCaption).foregroundStyle(Palette.textMuted)
     }
 
-    /// Live series hold up to one point a second. Nine charts of 300 points each made switching to
-    /// Live stall while Swift Charts built every mark; averaging into at most 110 points looks the
-    /// same at this width.
-    static func thinned(_ points: [ChartPoint], limit: Int = 110) -> [ChartPoint] {
-        guard points.count > limit else { return points }
-        let size = Int((Double(points.count) / Double(limit)).rounded(.up))
-        return stride(from: 0, to: points.count, by: size).map { start in
-            let chunk = points[start..<min(start + size, points.count)]
-            return ChartPoint(date: chunk[chunk.index(chunk.startIndex, offsetBy: chunk.count / 2)].date,
-                              value: chunk.reduce(0) { $0 + $1.value } / Double(chunk.count))
-        }
-    }
-
     /// What the charts draw: the selected range once its data is on screen. Live data is
     /// already in memory, so it is drawn at once; a history range keeps the previous
     /// range's charts until its query finishes.
@@ -186,30 +175,38 @@ struct MonitorView: View {
 
     private func points(_ live: SeriesKey, _ stored: KeyPath<MetricSample, Double?>) -> [ChartPoint] {
         if chartRange == .live {
-            let cutoff = Date().addingTimeInterval(-300)
-            return Self.thinned((store.history[live] ?? []).filter { $0.date >= cutoff })
+            return store.history.thinned(key: live, seconds: 300, limit: 110)
         }
         return samples.compactMap { s in s[keyPath: stored].map { ChartPoint(date: s.time, value: $0) } }
     }
 
-    private func chart(_ m: Metric, _ data: [(String, [ChartPoint])]) -> some View {
+}
+
+/// One metric chart card. It receives only its own metric's points, so a sample for another
+/// series does not rebuild this chart.
+private struct MonitorChartCard: View {
+    let metric: MonitorView.Metric
+    let data: [(String, [ChartPoint])]
+    let fill: Bool
+    let chartRange: MonitorView.Range
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // The current value sits next to the title, away from the trailing y-axis labels.
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(m.title).font(.mh(size: 12.5, weight: .semibold)).foregroundStyle(Palette.text)
-                if let last = data.first?.1.last { Text(label(last.value, m.format)).font(Theme.smallNumeral).foregroundStyle(m.color) }
+                Text(metric.title).font(.mh(size: 12.5, weight: .semibold)).foregroundStyle(Palette.text)
+                if let last = data.first?.1.last { Text(label(last.value, metric.format)).font(Theme.smallNumeral).foregroundStyle(metric.color) }
                 Spacer()
             }
             Chart {
-                seriesMarks(m, data)
-                thresholdMarks(m)
+                seriesMarks
+                thresholdMarks
             }
-            .chartForegroundStyleScale(range: [m.color, Theme.mint])
+            .chartForegroundStyleScale(range: [metric.color, Theme.mint])
             .chartLegend(data.count > 1 ? .visible : .hidden)
             .chartYAxis {
                 AxisMarks(position: .trailing) { value in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3])).foregroundStyle(Palette.chartGridLine)
-                    AxisValueLabel { if let v = value.as(Double.self) { Text(label(v, m.format)) } }.foregroundStyle(Palette.chartAxisText)
+                    AxisValueLabel { if let v = value.as(Double.self) { Text(label(v, metric.format)) } }.foregroundStyle(Palette.chartAxisText)
                 }
             }
             .chartXAxis {
@@ -222,7 +219,7 @@ struct MonitorView: View {
                     AxisMarks(values: .automatic(desiredCount: 5)) { _ in AxisValueLabel(format: xFormat).foregroundStyle(Palette.chartAxisText) }
                 }
             }
-            .modifier(ThresholdYScale(top: m.module.chartThresholds.map(\.value).max(),
+            .modifier(ThresholdYScale(top: metric.module.chartThresholds.map(\.value).max(),
                                       peak: data.flatMap(\.1).map(\.value).max()))
             .frame(height: 140)
             .transaction { $0.animation = nil }
@@ -231,12 +228,8 @@ struct MonitorView: View {
     }
 
     @ChartContentBuilder
-    private func seriesMarks(_ m: Metric, _ data: [(String, [ChartPoint])]) -> some ChartContent {
+    private var seriesMarks: some ChartContent {
         ForEach(data, id: \.0) { name, pts in
-            // Break the line where an expected bucket is missing so the chart never
-            // paints across sleep, shutdown, or a stalled recorder. Each segment gets
-            // its own series identity; the shared style value keeps one color and
-            // one legend entry per metric.
             let segments = HistorySegments.split(pts, time: \.date, maxGap: segmentGap)
             ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
                 let seriesKey = "\(name) · segment \(index)"
@@ -249,7 +242,7 @@ struct MonitorView: View {
                 if fill && data.count == 1 {
                     ForEach(segment, id: \.date) { p in
                         AreaMark(x: .value("Time", p.date), y: .value("Value", p.value), series: .value("Segment", seriesKey))
-                            .foregroundStyle(LinearGradient(colors: [m.color.opacity(0.25), m.color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                            .foregroundStyle(LinearGradient(colors: [metric.color.opacity(0.25), metric.color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                             .interpolationMethod(.monotone)
                     }
                 }
@@ -258,14 +251,11 @@ struct MonitorView: View {
     }
 
     @ChartContentBuilder
-    private func thresholdMarks(_ m: Metric) -> some ChartContent {
-        ForEach(m.module.chartThresholds) { threshold in
+    private var thresholdMarks: some ChartContent {
+        ForEach(metric.module.chartThresholds) { threshold in
             RuleMark(y: .value("Threshold", threshold.value))
                 .foregroundStyle(threshold.level.color.opacity(0.75))
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                // Tags sit at the trailing end, clear of the title and the line's start. The higher
-                // (critical) tag goes above its line and the lower one below, so two close lines
-                // never stack their tags on top of each other.
                 .annotation(position: threshold.level == .critical ? .top : .bottom, alignment: .trailing, spacing: 2,
                             overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) {
                     Text(threshold.label)
@@ -279,8 +269,6 @@ struct MonitorView: View {
         }
     }
 
-    /// Live samples are at most 30 s apart; history uses one point per bucket. A delta
-    /// larger than this starts a new segment, so a single missing bucket breaks the line.
     private var segmentGap: TimeInterval {
         chartRange == .live ? 45 : chartRange.bucket
     }
@@ -289,7 +277,7 @@ struct MonitorView: View {
         chartRange == .week ? .dateTime.weekday(.abbreviated).hour() : .dateTime.hour().minute()
     }
 
-    private func label(_ v: Double, _ f: Format) -> String {
+    private func label(_ v: Double, _ f: MonitorView.Format) -> String {
         switch f {
         case .percent: Fmt.percent(v)
         case .celsius: Fmt.celsius(v)

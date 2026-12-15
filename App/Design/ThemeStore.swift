@@ -19,8 +19,8 @@ final class ThemeStore: @unchecked Sendable {
     var settings: AppearanceSettings {
         didSet {
             guard settings != oldValue else { return }
-            save()
-            rebuild()
+            scheduleSave()
+            applySettingsChange(from: oldValue, to: settings)
         }
     }
 
@@ -43,6 +43,18 @@ final class ThemeStore: @unchecked Sendable {
     /// Single icons the user replaced by hand.
     private(set) var iconOverrides: IconPack?
     @ObservationIgnored private var imageCache: [URL: NSImage] = [:]
+    @ObservationIgnored nonisolated(unsafe) private var saveTask: Task<Void, Never>?
+    @ObservationIgnored nonisolated(unsafe) private var dockCacheKey: DockCacheKey?
+    @ObservationIgnored nonisolated(unsafe) private var dockCacheImage: NSImage?
+    @ObservationIgnored nonisolated(unsafe) private var lastAppliedAppearance: NSAppearance?
+    @ObservationIgnored nonisolated(unsafe) private var lastAppliedAppearanceSet = false
+
+    private struct DockCacheKey: Equatable {
+        let iconSet: IconSet
+        let appLogo: String
+        let packs: [IconPack]
+        let overrides: IconPack?
+    }
     @ObservationIgnored var exportTemplateOnLaunch: URL?
 
     private init() {
@@ -177,6 +189,7 @@ final class ThemeStore: @unchecked Sendable {
     }
 
     func reloadFromDisk() {
+        flushSave()
         if let data = TestHost.defaults.data(forKey: Self.settingsKey),
            let saved = try? JSONDecoder().decode(AppearanceSettings.self, from: data) { settings = saved }
         customThemes = library.load()
@@ -281,7 +294,7 @@ final class ThemeStore: @unchecked Sendable {
         imageCache = [:]
         iconPacks = iconLibrary.packs()
         iconOverrides = iconLibrary.overrides()
-        applyDockIcon()
+        refreshDockCache()
     }
 
     private func image(_ url: URL) -> NSImage? {
@@ -309,12 +322,22 @@ final class ThemeStore: @unchecked Sendable {
     }
 
     private func dockImage() -> NSImage? {
-        if case .image(let img, _) = icon("app") { return Self.isFullBleed(img) ? Self.framed(img) : img }
-        return Self.framedLogo(settings.appLogo)
+        let key = DockCacheKey(iconSet: settings.iconSet, appLogo: settings.appLogo,
+                               packs: iconPacks, overrides: iconOverrides)
+        if dockCacheKey == key, let cached = dockCacheImage { return cached }
+        let result: NSImage?
+        if case .image(let img, _) = icon("app") {
+            result = Self.isFullBleed(img) ? Self.framed(img) : img
+        } else {
+            result = Self.framedLogo(settings.appLogo)
+        }
+        dockCacheKey = key
+        dockCacheImage = result
+        return result
     }
 
     /// The chosen logo as shown in the Dock (for the panel header and previews).
-    var logoImage: NSImage { dockImage() ?? NSApp.applicationIconImage }
+    var logoImage: NSImage { dockImage() ?? NSImage() }
 
     @ObservationIgnored private nonisolated(unsafe) static var framedCache: [String: NSImage] = [:]
 
@@ -419,13 +442,83 @@ final class ThemeStore: @unchecked Sendable {
     }
 
     /// Installed font families for the font pickers.
-    static var availableFamilies: [String] { NSFontManager.shared.availableFontFamilies.sorted() }
+    static let availableFamilies: [String] = NSFontManager.shared.availableFontFamilies.sorted()
 
     // MARK: Private
 
     private func save() {
         guard persists else { return }
         if let data = try? JSONEncoder().encode(settings) { TestHost.defaults.set(data, forKey: Self.settingsKey) }
+    }
+
+    /// Debounced save: dragging the text-scale slider writes at most once per pause.
+    private func scheduleSave() {
+        saveTask?.cancel()
+        guard persists else { return }
+        let snapshot = settings
+        saveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, let self, persists else { return }
+            let defaults = TestHost.defaults
+            let data = await Task.detached(priority: .utility) {
+                try? JSONEncoder().encode(snapshot)
+            }.value
+            guard !Task.isCancelled, let data else { return }
+            defaults.set(data, forKey: Self.settingsKey)
+        }
+    }
+
+    func flushSave() {
+        saveTask?.cancel()
+        saveTask = nil
+        save()
+    }
+
+    private func applySettingsChange(from old: AppearanceSettings, to new: AppearanceSettings) {
+        let colorRelevant = old.themeID != new.themeID
+            || old.appearanceMode != new.appearanceMode
+            || old.style != new.style
+            || old.displayFont != new.displayFont
+            || old.bodyFont != new.bodyFont
+            || old.surfaceMaterial != new.surfaceMaterial
+        let dockRelevant = old.iconSet != new.iconSet || old.appLogo != new.appLogo
+        let appearanceRelevant = old.themeID != new.themeID || old.appearanceMode != new.appearanceMode
+        if colorRelevant {
+            rebuildColors()
+        }
+        if dockRelevant {
+            dockCacheKey = nil
+            dockCacheImage = nil
+            applyDockIcon()
+        }
+        if appearanceRelevant || colorRelevant {
+            applyAppearanceIfChanged()
+        }
+    }
+
+    private func rebuildColors() {
+        rebuild()
+    }
+
+    /// Ensures dock cache is in sync after packs/overrides reload.
+    private func refreshDockCache() {
+        dockCacheKey = nil
+        dockCacheImage = nil
+        applyDockIcon()
+    }
+
+    private func applyAppearanceIfChanged() {
+        let appearance: NSAppearance? = forcedDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
+        let currentName = appearance?.name
+        let lastName = lastAppliedAppearance?.name
+        guard !lastAppliedAppearanceSet || currentName != lastName else { return }
+        lastAppliedAppearance = appearance
+        lastAppliedAppearanceSet = true
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { NSApp?.appearance = appearance }
+        } else {
+            DispatchQueue.main.async { NSApp?.appearance = appearance }
+        }
     }
 
     private func rebuild() {
@@ -446,15 +539,7 @@ final class ThemeStore: @unchecked Sendable {
         var s: [SurfaceTokens.Role: Color] = [:]
         for role in SurfaceTokens.Role.allCases { s[role] = dynamic(light.surfaces[role], dark.surfaces[role]) }
         surfaces = s
-        applyDockIcon()
-        // Single-variant themes force their own polarity; adaptive themes follow the Appearance
-        // setting (System leaves it to macOS). Popovers and windows inherit this appearance.
-        let appearance: NSAppearance? = forcedDark.map { NSAppearance(named: $0 ? .darkAqua : .aqua)! }
-        if Thread.isMainThread {
-            MainActor.assumeIsolated { NSApp?.appearance = appearance }
-        } else {
-            DispatchQueue.main.async { NSApp?.appearance = appearance }
-        }
+        applyAppearanceIfChanged()
     }
 }
 
