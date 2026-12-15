@@ -73,20 +73,22 @@ final class OperationHistoryModel {
         let log = self.log
         let keepTitles = !sourceTitles.isEmpty
         isLoading = true
-        Task.detached(priority: .userInitiated) {
-            var titles: [String: String] = [:]
-            if !keepTitles {
-                for r in (try? RuleSet.load()) ?? [] { titles[r.id] = r.title }
-                for t in MaintenanceCatalog.all { titles[t.id] = t.title }
-                for t in SystemCleanupCatalog.all { titles[t.id] = t.title }
-                for d in (try? ArtifactDetector.loadBuiltIn()) ?? [] { titles[d.id] = d.title }
-            }
-            let result = log.readAll()
-            return (titles, result.entries, result.skippedLines)
-        }
-        .value
-        await MainActor.run { [weak self] titles, loaded, skipped in
-            guard let self, generation == self.loadGeneration else { return }
+        Task { [log, keepTitles, generation] in
+            let (titles, loaded, skipped) = await Task.detached(priority: .userInitiated) {
+                var titles: [String: String] = [:]
+                if !keepTitles {
+                    for r in (try? RuleSet.load()) ?? [] { titles[r.id] = r.title }
+                    for t in MaintenanceCatalog.all { titles[t.id] = t.title }
+                    for t in SystemCleanupCatalog.all { titles[t.id] = t.title }
+                    for d in (try? ArtifactDetector.loadBuiltIn()) ?? [] { titles[d.id] = d.title }
+                }
+                let result = log.readAll()
+                return (titles, result.entries, result.skippedLines)
+            }.value
+            // Back on the main actor (the outer Task inherits @MainActor isolation):
+            // only the latest load may write, so a slower earlier read cannot
+            // overwrite a newer one.
+            guard generation == self.loadGeneration else { return }
             if !titles.isEmpty { self.sourceTitles = titles }
             self.entries = loaded
             self.skippedLines = skipped

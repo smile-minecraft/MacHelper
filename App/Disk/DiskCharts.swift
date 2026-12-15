@@ -254,6 +254,7 @@ private struct DiskNodeSnapshot {
     let isDirectory: Bool
     let size: UInt64
     let fileCount: Int
+    let name: String
     let children: [DiskNodeSnapshot]
 
     /// Projects `node` and its subtree. Must run on the main actor, which is the
@@ -263,6 +264,7 @@ private struct DiskNodeSnapshot {
         isDirectory = node.isDirectory
         size = node.size
         fileCount = node.fileCount
+        name = node.name
         children = node.children.map { DiskNodeSnapshot(projecting: $0) }
     }
 }
@@ -280,25 +282,53 @@ private struct DiskChartSnapshot: @unchecked Sendable {
     /// detached copy can be rooted there without walking live `parent` links.
     let rootPath: String
     let rootHasParent: Bool
+    /// Detached copy tree rebuilt on the main actor at projection time, so the
+    /// detached layout task only ever reads a tree it owns (never the live one
+    /// `detachFromTree()` may be rewriting concurrently).
+    let materializedRoot: DiskNode
 
     @MainActor init(projecting focus: DiskNode) {
         self.focus = DiskNodeSnapshot(projecting: focus)
         rootPath = focus.path
         rootHasParent = focus.parent != nil
+        materializedRoot = ScanResultSnapshot.rebuildCopy(of: focus)
     }
 
-    /// Builds the copy tree the existing layouts consume. Runs in the detached
-    /// task and touches only this snapshot, never the live tree.
-    func materializedTree() -> DiskNode {
-        func make(_ snapshot: DiskNodeSnapshot, parent: DiskNode?, rootPath: String?) -> DiskNode {
-            let node = DiskNode(name: snapshot.live.name, isDirectory: snapshot.isDirectory,
-                                modified: snapshot.live.modified, parent: parent, rootPath: rootPath)
-            node.size = snapshot.size
-            node.fileCount = snapshot.fileCount
-            node.children = snapshot.children.map { make($0, parent: node, rootPath: nil) }
-            return node
-        }
-        return make(focus, parent: nil, rootPath: rootPath)
+
+    /// The detached copy tree in the exact `DiskNode` shape `SunburstLayout` and
+    /// `TreemapLayout` consume, rooted at the captured focus path.
+    ///
+    /// Built once, on the main actor, inside `init(projecting:)` — never inside the
+    /// detached task — so the flattening walk cannot race a concurrent tree edit.
+    /// `DiskNode`'s initializer and its child/size setters are internal to the
+    /// `DiskScan` module, so the copy cannot be built by mutating live nodes from
+    /// the app layer. Instead the focus subtree is flattened with the same public
+    /// completed-scan snapshot the cache uses, then rebuilt through that cache's
+    /// own public restore path (`rebuildTree()`), which constructs fresh `DiskScan`-
+    /// internal nodes rooted at the captured focus path. The copy's `path`/`parent`
+    /// chains therefore mirror the live focus subtree without ever touching it, and
+    /// the detached layout only reads the copy it owns. (The `#if DEBUG` demo-tree
+    /// builder is intentionally not used: it does not exist in Release builds.)
+    func materializedTree() -> DiskNode { materializedRoot }
+}
+
+private extension ScanResultSnapshot {
+    /// Rebuilds a detached `DiskNode` copy of `focus` through the public completed-scan
+    /// handoff (`ScanResult` -> `ScanResultSnapshot` -> `rebuildTree()`), rooted at
+    /// `focus.path`.
+    ///
+    /// Must run on the main actor: `ScanResultSnapshot(result:)` flattens the live
+    /// subtree, and that walk must never run concurrently with `detachFromTree()`
+    /// rewriting `children`/`size`/`fileCount`/`parent` on the main actor. Only the
+    /// finished copy is handed to the detached layout task, which then reads a tree
+    /// it owns exclusively. Keeps the API non-optional like the cache's own
+    /// empty-node fallback if the rebuild somehow yields no tree.
+    @MainActor static func rebuildCopy(of focus: DiskNode) -> DiskNode {
+        let completed = ScanResult(root: focus,
+                                   progress: ScanProgress(files: 0, directories: 0, bytes: 0, unreadableDirectories: 0),
+                                   elapsed: 0, cancelled: false)
+        let snapshot = ScanResultSnapshot(result: completed, scannedAt: Date(timeIntervalSince1970: 0))
+        return snapshot.rebuildTree() ?? focus
     }
 }
 
