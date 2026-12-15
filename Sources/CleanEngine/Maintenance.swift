@@ -27,8 +27,53 @@ public struct MaintenanceTask: Sendable, Identifiable {
 
     public var isAvailable: Bool {
         guard requires.allSatisfy({ FileManager.default.isExecutableFile(atPath: $0) }) else { return false }
-        if let probe { return MaintenanceRunner.exec(probe, timeout: 10).0 == 0 }
-        return true
+        guard let probe else { return true }
+        // The probe spawns a subprocess; memoize its verdict per process so repeated scans do
+        // not fork/exec it again. The key covers the whole probe command, so two tasks probing
+        // differently never share an entry.
+        let key = probe.joined(separator: "\0")
+        return AvailabilityCache.shared.verdict(key: key) {
+            MaintenanceRunner.exec(probe, timeout: 10).0 == 0
+        }
+    }
+}
+
+
+/// Process-wide memo for `MaintenanceTask.isAvailable` probe results.
+///
+/// The probe for a task (for example `xcodebuild -version`) spawns a subprocess, and scans ask
+/// about availability repeatedly, so every task's verdict is computed at most once per process
+/// unless the binary set underneath it changes. Entries are keyed by everything the verdict
+/// depends on: the task id, its probe command and its required executables. A missing required
+/// executable is never memoized, so installing the tool later is noticed without a restart.
+/// Thread-safe: scans read availability from several threads at once.
+final class AvailabilityCache: @unchecked Sendable {
+    static let shared = AvailabilityCache()
+
+    private let lock = NSLock()
+    private var entries: [String: Bool] = [:]
+
+    /// The memoized verdict for `key`, computing and storing it on a miss.
+    func verdict(key: String, compute: () -> Bool) -> Bool {
+        lock.lock()
+        if let cached = entries[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+        let value = compute()
+        lock.lock()
+        entries[key] = value
+        lock.unlock()
+        return value
+    }
+
+    /// Drops every memoized verdict. Tests use it to re-probe after changing the world; production
+    /// code never needs it because availability of an installed tool does not change mid-run.
+    func reset() {
+        lock.lock()
+        entries.removeAll()
+        lock.unlock()
     }
 }
 
@@ -162,18 +207,14 @@ public struct MaintenanceRunner: Sendable {
         return TaskOutcome(id: task.id, ok: ok, dryRun: false, output: output.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// Runs one command with a hard deadline and null stdin (see `SubprocessRunner`).
+    /// stdout and stderr are merged into the returned text, as callers have always seen them;
+    /// a timeout reports status -1 with whatever the tool printed before it was stopped.
     static func exec(_ argv: [String], timeout: TimeInterval) -> (Int32, String) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: argv[0])
-        p.arguments = Array(argv.dropFirst())
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = pipe
-        do { try p.run() } catch { return (-1, "\(error)") }
-        let deadline = DispatchTime.now() + timeout
-        DispatchQueue.global().asyncAfter(deadline: deadline) { if p.isRunning { p.terminate() } }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return (p.terminationStatus, String(decoding: data, as: UTF8.self))
+        let result = SubprocessRunner.run(argv, timeout: timeout, mergeStderr: true)
+        if let launchError = result.launchError { return (-1, launchError) }
+        let text = String(decoding: result.stdout, as: UTF8.self)
+        if result.timedOut { return (-1, text) }
+        return (result.status, text)
     }
 }

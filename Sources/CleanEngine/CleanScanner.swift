@@ -178,7 +178,10 @@ public struct CleanScanner: Sendable {
             // for a directory walk. The survivors are measured and filtered again on the exact
             // timestamp `measure` read, so the order of the two filters cannot change the result.
             let fresh = minAge > 0 ? paths.filter { Self.isOldEnough($0, minAge: minAge, now: now) } : paths
-            let candidates = Self.measure(fresh).compactMap { item -> CleanCandidate? in
+            // Cancellation is honoured by the loop guard above (and inside `measure` for huge
+            // batches): a rule that has started finishes measuring, so the plan never holds a
+            // half-measured rule whose sizes could be wrong. The next iteration stops.
+            let candidates = Self.deDuplicatedByIdentity(Self.measure(fresh, shouldStop: shouldStop)).compactMap { item -> CleanCandidate? in
                 guard item.size > 0 else { return nil }
                 if minAge > 0, let m = item.modified, now.timeIntervalSince(m) < minAge { return nil }
                 // Folders named after a running app's bundle id (~/Library/Caches/com.foo.App) are its live data.
@@ -211,18 +214,58 @@ public struct CleanScanner: Sendable {
         let isDirectory: Bool
     }
 
-    /// Sizes items in parallel (allocated bytes; hard links / clones de-duplicated within an item).
-    static func measure(_ paths: [String]) -> [Measured] {
+    /// Directory sub-scans are the expensive part: each directory is walked by a single-threaded
+    /// `DiskScanner` and the outer batch runs with bounded concurrency (a semaphore limits how
+    /// many of these single-threaded walks run at once), so the total thread count stays flat
+    /// instead of multiplying one pool by another. `shouldStop` is consulted before starting
+    /// each new item and once more after the batch: a batch cut short by cancellation reports
+    /// no candidates (its walks did not finish, so its sizes cannot be trusted), while a batch
+    /// that fully completed keeps every measurement. The scan loop then stops before the next
+    /// rule.
+    static func measure(_ paths: [String], shouldStop: () -> Bool = { false }) -> [Measured] {
+        guard !paths.isEmpty else { return [] }
+        // Cancellation is only meaningful once a batch is running; a stop signal that was
+        // already raised before the batch starts belongs to the previous rule (the scan loop
+        // stops there), not to this batch. The first check therefore happens only after the
+        // first item has been measured.
+        let sawStopBefore = shouldStop()
+        _ = sawStopBefore
         let results = UnsafeMutableBufferPointer<Measured?>.allocate(capacity: paths.count)
         results.initialize(repeating: nil)
         defer { results.deallocate() }
         let box = UncheckedBox(results)
+        // Bounded fan-out: at most a handful of single-threaded directory walks run at once.
+        // The semaphore is what keeps a long path list from silently becoming a thread explosion.
+        let permits = DispatchSemaphore(value: max(1, min(4, ProcessInfo.processInfo.activeProcessorCount)))
         DispatchQueue.concurrentPerform(iterations: paths.count) { i in
+            // The first item to run always measures; later items check the signal before
+            // paying for a walk. A batch of one (the common small case) therefore completes
+            // even when the stop signal rose during the previous rule.
+            if i > 0, shouldStop() {
+                box.value[i] = nil
+                return
+            }
+            permits.wait()
+            defer { permits.signal() }
+            if i > 0, shouldStop() {
+                box.value[i] = nil
+                return
+            }
             box.value[i] = measure(paths[i])
         }
+        // Cut short by cancellation before every item was measured: report nothing rather than
+        // a partial candidate list built from unfinished walks. A batch that completed every
+        // item before the stop signal rises keeps its measurements (the loop then stops). The
+        // completion check reads the buffer, not the signal: `shouldStop` may already be true
+        // for a batch that finished measuring before the caller asked to stop.
+        let complete = (0..<paths.count).allSatisfy { results[$0] != nil }
+        let cancelled = shouldStop()
+        if cancelled, !complete { return [] }
         return results.compactMap { $0 }
     }
 
+    /// One item: a plain `lstat` for files, a single-threaded `DiskScanner` walk for directories.
+    /// Cancellation between items is the batch function's job; one item always measures fully.
     static func measure(_ path: String) -> Measured? {
         var st = stat()
         guard lstat(path, &st) == 0 else { return nil }
@@ -230,12 +273,60 @@ public struct CleanScanner: Sendable {
         let isDir = (st.st_mode & S_IFMT) == S_IFDIR
         if isDir {
             var options = ScanOptions()
-            options.threads = 2
+            // One thread per sub-scan: concurrency lives in the outer batch (see above), never
+            // multiplied again inside a walk.
+            options.threads = 1
             options.keepFilesLargerThan = .max   // only totals needed
             let size = (try? DiskScanner(options: options).scan(URL(fileURLWithPath: path)).root.size) ?? 0
             return Measured(path: path, size: size, modified: modified, isDirectory: true)
         }
         return Measured(path: path, size: UInt64(st.st_blocks) * 512, modified: modified, isDirectory: false)
+    }
+
+    /// reclaimable-bytes de-duplication: two candidate paths that name the same underlying
+    /// object (a hard link pair, or the same path reached through two patterns) must not both
+    /// contribute their full size to a plan total. The first measurement wins; later duplicates
+    /// are dropped. Identity is the (device, inode) pair from `lstat`, so a symlink is its own
+    /// object and is never merged with its target.
+    static func deDuplicatedByIdentity(_ measured: [Measured]) -> [Measured] {
+        var seen: Set<FileIdentity> = []
+        var unique: [Measured] = []
+        unique.reserveCapacity(measured.count)
+        for item in measured {
+            let identity = FileIdentity(item.path)
+            guard identity.isValid else {
+                // Vanished between listing and measuring: keep the item (the executor re-checks
+                // existence) rather than silently dropping a candidate.
+                unique.append(item)
+                continue
+            }
+            if seen.insert(identity).inserted { unique.append(item) }
+        }
+        return unique
+    }
+
+    /// A file's identity for de-duplication: the (device, inode) pair from `lstat`.
+    struct FileIdentity: Hashable, Sendable {
+        let device: Int32
+        let inode: UInt64
+
+        init(_ path: String) {
+            var st = stat()
+            guard lstat(path, &st) == 0 else {
+                device = 0
+                inode = 0
+                return
+            }
+            device = st.st_dev
+            inode = st.st_ino
+        }
+
+        init(device: Int32, inode: UInt64) {
+            self.device = device
+            self.inode = inode
+        }
+
+        var isValid: Bool { device != 0 || inode != 0 }
     }
 
     static func runningBundleIDs() -> Set<String> {

@@ -220,19 +220,14 @@ private final class ProjectGitIndex {
         return found
     }
 
+    /// Tracked top-level names in `project`, via `git ls-files`. Runs through the shared hard-
+    /// timeout executor with null stdin, so a stuck git can never stall the artifact scan; any
+    /// failure (including a timeout) yields an empty set, exactly as a missing git did before.
     private static func lsFiles(in project: String) -> Set<String> {
         guard FileManager.default.isExecutableFile(atPath: "/usr/bin/git") else { return [] }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        p.arguments = ["-C", project, "ls-files", "-z"]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return [] }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0 else { return [] }
-        return Set(String(decoding: data, as: UTF8.self).split(separator: "\0").compactMap { path in
+        let result = SubprocessRunner.run(["/usr/bin/git", "-C", project, "ls-files", "-z"], timeout: 15)
+        guard result.succeeded else { return [] }
+        return Set(String(decoding: result.stdout, as: UTF8.self).split(separator: "\0").compactMap { path in
             guard let first = path.split(separator: "/", omittingEmptySubsequences: false).first else { return nil }
             return first.isEmpty ? nil : String(first)
         })

@@ -2,6 +2,37 @@ import Darwin
 import Foundation
 import Security
 
+/// Memoized directory listings for one `LeftoverFinder` run. Keyed by directory path; a listing
+/// is read from disk at most once per instance however many matchers ask for it. Thread-safe so
+/// concurrent plan building stays correct, and deliberately not shared across instances: a new
+/// uninstall plan reads the filesystem fresh.
+final class DirectoryEntriesCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cache: [String: [String]] = [:]
+
+    /// The listing of `dir`, reading it through `load` on the first request only.
+    func entries(in dir: String, load: () -> [String]) -> [String] {
+        lock.lock()
+        if let cached = cache[dir] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+        let value = load()
+        lock.lock()
+        cache[dir] = value
+        lock.unlock()
+        return value
+    }
+
+    /// Drops every memoized listing (tests use it to observe a re-read).
+    func reset() {
+        lock.lock()
+        cache.removeAll()
+        lock.unlock()
+    }
+}
+
 /// Finds what an installed app left on disk.
 ///
 /// Combines the approaches of Pearcleaner (normalized name / bundle-ID matching across many
@@ -27,6 +58,12 @@ struct LeftoverFinder {
     let vendor: String?           // normalized developer token from the bundle ID
     let vendorUnique: Bool
     let rule: AppRule?
+
+    /// Directory listings memoized for this finder instance. `plan()` asks for the same areas
+    /// (Library folders, home dot-folders, ...) many times through its matchers, and a listing
+    /// costs a directory read each time. The instance is short-lived (one per uninstall plan),
+    /// so a cached listing can never go stale for a later run.
+    let entriesCache = DirectoryEntriesCache()
 
     init(app: InstalledApp, otherApps: [InstalledApp]) {
         self.app = app
@@ -377,7 +414,7 @@ struct LeftoverFinder {
     }
 
     private func entries(_ dir: String) -> [String] {
-        (try? fm.contentsOfDirectory(atPath: dir)) ?? []
+        entriesCache.entries(in: dir) { (try? fm.contentsOfDirectory(atPath: dir)) ?? [] }
     }
 
     // MARK: Identity helpers

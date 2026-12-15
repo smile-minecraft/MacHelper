@@ -56,6 +56,54 @@ public struct CleanRule: Codable, Sendable, Identifiable, Hashable {
              skipIfOwnerRunning, selectedByDefault, action, needsFullDiskAccess
     }
 
+    /// Why a rule loaded from a user file is refused.
+    /// (see `userRuleViolation()`) before it may take effect. User rules run with the same
+    /// privileges as built-in ones, so they must stay inside the home folder, must not delete
+    /// permanently outside the Trash, and must never pre-select data the user may want.
+    public enum UserRuleViolation: Error, CustomStringConvertible, Equatable {
+        case pathNotUnderHome(String)
+        case parentReference(String)
+        case negativeMinAge(Int)
+        case permanentDeleteOutsideTrash
+        case highRiskPreSelected
+
+        public var description: String {
+            switch self {
+            case .pathNotUnderHome(let path): "rule path \(path) must start with ~/"
+            case .parentReference(let path): "rule path \(path) must not contain .."
+            case .negativeMinAge(let days): "minAgeDays must not be negative (\(days))"
+            case .permanentDeleteOutsideTrash: "user rules may delete permanently only inside ~/.Trash"
+            case .highRiskPreSelected: "high-risk user rules must not be selected by default"
+            }
+        }
+    }
+
+    /// The safety boundary for rules that come from a file the user (or another local process)
+    /// wrote. Returns the first violation found, or nil when the rule is safe to load.
+    ///
+    /// Paths must start with a home-relative prefix (checked per segment so a wildcard segment
+    /// cannot smuggle a parent reference) and must not contain a parent-reference segment.
+    /// Callers of `RuleSet.load` only apply this to user files; built-in rules ship with the app
+    /// and are trusted.
+    public func userRuleViolation() -> UserRuleViolation? {
+        for path in paths {
+            if path.split(separator: "/").contains("..") { return .parentReference(path) }
+            let homePrefixed = path == "~" || path.hasPrefix("~/")
+            guard homePrefixed else { return .pathNotUnderHome(path) }
+        }
+        guard minAgeDays >= 0 else { return .negativeMinAge(minAgeDays) }
+        if action == .delete {
+            // Permanent deletion is reserved for emptying the Trash itself; everything else a
+            // user rule removes goes to the Trash where the user can still restore it.
+            let targetsTrash = !paths.isEmpty && paths.allSatisfy {
+                $0 == "~/.Trash" || $0.hasPrefix("~/.Trash/")
+            }
+            guard targetsTrash else { return .permanentDeleteOutsideTrash }
+        }
+        if risk == .high && selectedByDefault { return .highRiskPreSelected }
+        return nil
+    }
+
     /// For rules built in code (for example the Trash of external drives), not loaded from a file.
     public init(id: String, title: String, description: String, category: String, risk: RiskLevel, paths: [String],
                 exclude: [String] = [], minAgeDays: Int = 0, skipIfRunning: [String] = [], skipIfProcessRunning: [String] = [],
@@ -117,15 +165,37 @@ public enum RuleSet {
     /// A user rule with the same id replaces the built-in one.
     public static func load(includeUserRules: Bool = true) throws -> [CleanRule] {
         var rules: [CleanRule] = []
-        var urls: [URL] = []
-        if let builtin = Bundle.module.url(forResource: "Rules", withExtension: nil) {
-            urls += jsonFiles(in: builtin)
-        }
-        if includeUserRules { urls += jsonFiles(in: MacHelperPaths.userRulesDirectory) }
-        for url in urls {
-            let file = try decode(url)
-            for rule in file.rules {
+        func add(_ incoming: [CleanRule]) {
+            for rule in incoming {
                 if let i = rules.firstIndex(where: { $0.id == rule.id }) { rules[i] = rule } else { rules.append(rule) }
+            }
+        }
+        // Built-in rules ship with the app and are trusted: a broken one fails loudly, exactly as
+        // before, because silently dropping shipped rules would hide a broken bundle.
+        if let builtin = Bundle.module.url(forResource: "Rules", withExtension: nil) {
+            for url in jsonFiles(in: builtin) { add(try decode(url).rules) }
+        }
+        if includeUserRules {
+            // User files are untrusted: one corrupt or unsafe file must never take the built-in
+            // rules down with it. Each file is isolated, its rules are checked against the user
+            // safety boundary, and every rejection is written to the operation log.
+            for url in jsonFiles(in: MacHelperPaths.userRulesDirectory) {
+                do {
+                    let file = try decode(url)
+                    for rule in file.rules {
+                        if let violation = rule.userRuleViolation() {
+                            OperationLog.shared.append([OperationLog.Entry(
+                                time: Date(), command: "rules.load", path: url.path, source: rule.id, bytes: 0,
+                                result: "rejected", message: violation.description)])
+                            continue
+                        }
+                        add([rule])
+                    }
+                } catch {
+                    OperationLog.shared.append([OperationLog.Entry(
+                        time: Date(), command: "rules.load", path: url.path, source: url.lastPathComponent, bytes: 0,
+                        result: "failed", message: String(describing: error))])
+                }
             }
         }
         return rules
