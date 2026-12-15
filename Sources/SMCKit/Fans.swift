@@ -57,7 +57,7 @@ public struct FanControlStrategy: Sendable, Hashable, CustomStringConvertible {
     }
 
     public static func probe(_ smc: SMC, chip: ChipFamily = .current) -> FanControlStrategy {
-        let count = (try? smc.readDouble("FNum")).map { Int($0) } ?? 0
+        let count = (try? smc.readDouble("FNum")).flatMap { clampedFanCount($0) } ?? 0
         let style: ModeKeyStyle
         if count == 0 {
             style = .none
@@ -85,6 +85,8 @@ public final class FanDriver: @unchecked Sendable {
     public let strategy: FanControlStrategy
     private let lock = NSLock()
     private var manualFans: Set<Int> = []
+    private let limitsLock = NSLock()
+    private var limitsCache: [Int: (minRPM: Double, maxRPM: Double)] = [:]
 
     public init(smc: SMC, strategy: FanControlStrategy? = nil) {
         self.smc = smc
@@ -101,19 +103,52 @@ public final class FanDriver: @unchecked Sendable {
         case .perFanUpper, .perFanLower:
             mode = (try? smc.readDouble(strategy.modeKey(fan: i)!)).map { $0 == 0 ? .automatic : .manual } ?? .automatic
         case .forceBitmask:
-            let mask = Int((try? smc.readDouble("FS! ")) ?? 0)
-            mode = mask & (1 << i) != 0 ? .manual : .automatic
+            let mask = intValue((try? smc.readDouble("FS! ")) ?? 0) ?? 0
+            mode = i >= 0 && i < Int.bitWidth && mask & (1 << i) != 0 ? .manual : .automatic
         case .none:
             mode = .automatic
         }
+        let limits = try fanLimits(fan: i)
         return FanReading(
             id: i,
             actualRPM: try smc.readDouble(FourCC("F\(i)Ac")),
             targetRPM: (try? smc.readDouble(FourCC("F\(i)Tg"))) ?? 0,
-            minRPM: (try? smc.readDouble(FourCC("F\(i)Mn"))) ?? 0,
-            maxRPM: (try? smc.readDouble(FourCC("F\(i)Mx"))) ?? 0,
+            minRPM: limits.minRPM,
+            maxRPM: limits.maxRPM,
             mode: mode
         )
+    }
+
+    /// Returns the cached hardware limits for a fan, reading them only on first successful
+    /// access. Throws when the SMC does not return finite, ordered limits so callers can
+    /// fail closed instead of treating a read failure as a 0 RPM limit.
+    public func fanLimits(fan i: Int) throws -> (minRPM: Double, maxRPM: Double) {
+        if let cached = limitsLock.withLock({ limitsCache[i] }) { return cached }
+        let minRPM = try smc.readDouble(FourCC("F\(i)Mn"))
+        let maxRPM = try smc.readDouble(FourCC("F\(i)Mx"))
+        guard Self.isValidFanLimits(minRPM: minRPM, maxRPM: maxRPM) else {
+            throw SMCError.invalidFanLimits(fan: i, minRPM: minRPM, maxRPM: maxRPM)
+        }
+        let limits = (minRPM: minRPM, maxRPM: maxRPM)
+        limitsLock.withLock { limitsCache[i] = limits }
+        return limits
+    }
+
+    /// Whether a pair of hardware limits is usable for manual control.
+    public static func isValidFanLimits(minRPM: Double, maxRPM: Double) -> Bool {
+        minRPM.isFinite && maxRPM.isFinite && minRPM > 0 && maxRPM >= minRPM
+    }
+
+    /// Validates that a reading can be used for manual control, throwing otherwise.
+    /// Internal so the check can be unit-tested without SMC hardware.
+    static func validatedTarget(fan: Int, rpm: Double, reading: FanReading) throws -> Double {
+        guard isValidFanLimits(minRPM: reading.minRPM, maxRPM: reading.maxRPM) else {
+            throw SMCError.invalidFanLimits(fan: fan, minRPM: reading.minRPM, maxRPM: reading.maxRPM)
+        }
+        guard rpm.isFinite else {
+            throw SMCError.invalidFanLimits(fan: fan, minRPM: reading.minRPM, maxRPM: reading.maxRPM)
+        }
+        return clamp(rpm, reading.minRPM, reading.maxRPM)
     }
 
     /// Whether the firmware currently holds the Ftst flag (it is cleared on wake from sleep).
@@ -122,17 +157,21 @@ public final class FanDriver: @unchecked Sendable {
     }
 
     /// Puts `fan` into manual mode at `rpm`, clamped to the fan's own min/max. Requires root.
+    /// Throws without writing anything when the fan limits are unreadable or invalid, or
+    /// when the requested rpm is not finite. The lock is only held for short SMC write
+    /// sections; mode retry sleeps happen outside the lock.
     public func setManual(fan: Int, rpm: Double) throws {
+        let reading = try readFan(fan)
+        let target = try Self.validatedTarget(fan: fan, rpm: rpm, reading: reading)
         try lock.withLock {
-            let reading = try readFan(fan)
-            let target = clamp(rpm, reading.minRPM, reading.maxRPM)
-
             if strategy.requiresFtstUnlock, !ftstEngaged {
                 try smc.write("Ftst", value: 1)
             }
-            if reading.mode != .manual {
-                try writeModeWithRetry(fan: fan, manual: true)
-            }
+        }
+        if reading.mode != .manual {
+            try writeModeWithRetryLocked(fan: fan, manual: true)
+        }
+        try lock.withLock {
             try smc.write(FourCC("F\(fan)Tg"), value: target)
             manualFans.insert(fan)
         }
@@ -165,8 +204,8 @@ public final class FanDriver: @unchecked Sendable {
         guard !owned.isEmpty else { return }
         try lock.withLock {
             if strategy.requiresFtstUnlock, !ftstEngaged { try smc.write("Ftst", value: 1) }
-            for fan in owned { try writeModeWithRetry(fan: fan, manual: true) }
         }
+        for fan in owned { try writeModeWithRetryLocked(fan: fan, manual: true) }
     }
 
     // MARK: Private
@@ -176,7 +215,10 @@ public final class FanDriver: @unchecked Sendable {
         case .perFanUpper, .perFanLower:
             try smc.write(strategy.modeKey(fan: fan)!, value: manual ? 1 : 0)
         case .forceBitmask:
-            var mask = Int(try smc.readDouble("FS! "))
+            guard fan >= 0, fan < Int.bitWidth, let current = intValue(try smc.readDouble("FS! ")) else {
+                throw SMCError.invalidFanLimits(fan: fan, minRPM: 0, maxRPM: 0)
+            }
+            var mask = current
             if manual { mask |= 1 << fan } else { mask &= ~(1 << fan) }
             try smc.write("FS! ", value: Double(mask))
         case .none:
@@ -184,19 +226,34 @@ public final class FanDriver: @unchecked Sendable {
         }
     }
 
+    /// Writes a mode key under the shared lock. Use for single, non-retrying writes.
+    private func writeModeLocked(fan: Int, manual: Bool) throws {
+        try lock.withLock { try writeMode(fan: fan, manual: manual) }
+    }
+
     /// With Ftst engaged, the firmware may take a moment before it accepts the mode write.
-    private func writeModeWithRetry(fan: Int, manual: Bool, attempts: Int = 20) throws {
+    /// Each attempt holds the lock only for the write and its verification read; the sleep
+    /// between attempts happens outside the lock so other fan operations are not blocked.
+    private func writeModeWithRetryLocked(fan: Int, manual: Bool, attempts: Int = 6) throws {
         var lastError: Error?
-        for _ in 0..<attempts {
+        for attempt in 0..<attempts {
             do {
-                try writeMode(fan: fan, manual: manual)
+                try writeModeLocked(fan: fan, manual: manual)
                 if try readFan(fan).mode == (manual ? .manual : .automatic) { return }
             } catch {
                 lastError = error
             }
-            Thread.sleep(forTimeInterval: 0.1)
+            if attempt + 1 < attempts {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
         }
         throw lastError ?? SMCError.smcResult(key: strategy.modeKey(fan: fan) ?? "F0Md", code: 0xff)
+    }
+
+    /// Backwards-compatible retry entry point. The retry loop itself never holds the lock
+    /// during sleeps; individual writes acquire it briefly via writeModeLocked.
+    private func writeModeWithRetry(fan: Int, manual: Bool, attempts: Int = 6) throws {
+        try writeModeWithRetryLocked(fan: fan, manual: manual, attempts: attempts)
     }
 }
 

@@ -11,6 +11,8 @@ public enum SMCError: Error, Sendable, CustomStringConvertible {
     case sizeMismatch(key: FourCC, expected: Int, got: Int)
     case unsupportedType(key: FourCC, type: FourCC)
     case notPrivileged
+    case invalidDataSize(key: FourCC, size: Int)
+    case invalidFanLimits(fan: Int, minRPM: Double, maxRPM: Double)
 
     public var description: String {
         switch self {
@@ -22,10 +24,41 @@ public enum SMCError: Error, Sendable, CustomStringConvertible {
         case .sizeMismatch(let key, let e, let g): "SMC key \(key) expects \(e) bytes, got \(g)"
         case .unsupportedType(let key, let type): "Cannot encode type \(type) for \(key)"
         case .notPrivileged: "Writing SMC keys requires root"
+        case .invalidDataSize(let key, let size): "SMC key \(key) has invalid data size \(size)"
+        case .invalidFanLimits(let fan, let minRPM, let maxRPM): "Fan \(fan) has invalid RPM limits min=\(minRPM), max=\(maxRPM)"
         }
     }
 }
 
+/// Validates the declared keyInfo size against the 32-byte SMCKeyData buffer and the
+/// bytes callers provide. Returns the declared size when it is in range.
+public func validatedDataSize(key: FourCC, declaredSize: Int, providedSize: Int? = nil) throws -> Int {
+    guard (1...32).contains(declaredSize) else {
+        throw SMCError.invalidDataSize(key: key, size: declaredSize)
+    }
+    if let providedSize {
+        guard providedSize == declaredSize else {
+            throw SMCError.sizeMismatch(key: key, expected: declaredSize, got: providedSize)
+        }
+    }
+    return declaredSize
+}
+
+/// Safely converts a finite SMC double to Int. Returns nil for non-finite or out-of-range
+/// values, and when the value lies outside the supplied range.
+public func intValue(_ value: Double, in range: ClosedRange<Int>? = nil) -> Int? {
+    guard value.isFinite else { return nil }
+    guard let result = Int(exactly: value.rounded(.towardZero)) else { return nil }
+    if let range, !range.contains(result) { return nil }
+    return result
+}
+
+/// Clamps a raw SMC FNum double to the supported fan count range 0...16.
+/// Returns nil when the value is non-finite or outside Int range.
+public func clampedFanCount(_ value: Double) -> Int? {
+    guard let count = intValue(value) else { return nil }
+    return min(max(count, 0), 16)
+}
 /// Connection to the AppleSMC kernel user client.
 ///
 /// Reads work as any user. Writes require root (they are performed by the Helper daemon).
@@ -58,12 +91,12 @@ public final class SMC: @unchecked Sendable {
     public func read(_ key: FourCC) throws -> SMCValue {
         try lock.withLock {
             let info = try unlockedKeyInfo(key)
+            let size = try validatedDataSize(key: key, declaredSize: Int(info.dataSize))
             var input = MHSMCKeyData()
             input.key = key.rawValue
-            input.keyInfo.dataSize = info.dataSize
+            input.keyInfo.dataSize = UInt32(size)
             input.data8 = UInt8(MH_SMC_CMD_READ_BYTES)
             var output = try call(&input, key: key)
-            let size = Int(min(info.dataSize, 32))
             let bytes = withUnsafeBytes(of: &output.bytes) { Array($0.prefix(size)) }
             return SMCValue(key: key, type: FourCC(rawValue: info.dataType), bytes: bytes)
         }
@@ -78,12 +111,10 @@ public final class SMC: @unchecked Sendable {
     public func write(_ key: FourCC, bytes: [UInt8]) throws {
         try lock.withLock {
             let info = try unlockedKeyInfo(key)
-            guard bytes.count == Int(info.dataSize) else {
-                throw SMCError.sizeMismatch(key: key, expected: Int(info.dataSize), got: bytes.count)
-            }
+            let size = try validatedDataSize(key: key, declaredSize: Int(info.dataSize), providedSize: bytes.count)
             var input = MHSMCKeyData()
             input.key = key.rawValue
-            input.keyInfo.dataSize = info.dataSize
+            input.keyInfo.dataSize = UInt32(size)
             input.data8 = UInt8(MH_SMC_CMD_WRITE_BYTES)
             withUnsafeMutableBytes(of: &input.bytes) { buf in
                 for (i, b) in bytes.enumerated() { buf[i] = b }
@@ -108,7 +139,10 @@ public final class SMC: @unchecked Sendable {
 
     /// Number of keys exposed by the SMC (`#KEY`).
     public func keyCount() throws -> Int {
-        Int(try readDouble("#KEY"))
+        guard let count = intValue(try readDouble("#KEY")) else {
+            throw SMCError.unsupportedType(key: "#KEY", type: "flt ")
+        }
+        return count
     }
 
     public func key(at index: Int) throws -> FourCC {

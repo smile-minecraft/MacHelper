@@ -34,7 +34,9 @@ final class PowerObserver: @unchecked Sendable {
         case Self.canSystemSleep:
             IOAllowPowerChange(rootPort, Int(bitPattern: argument))
         case Self.systemWillSleep:
-            onSleep()   // synchronous: fans are back on firmware before we acknowledge
+            // Fire-and-forget on purpose: acknowledging sleep must not wait for the
+            // engine queue to drain. FanControlEngine.willSleep() dispatches async.
+            onSleep()
             IOAllowPowerChange(rootPort, Int(bitPattern: argument))
         case Self.systemHasPoweredOn:
             onWake()
