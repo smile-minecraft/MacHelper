@@ -26,6 +26,9 @@ final class StartupModel {
     private(set) var backgroundGroups: [BackgroundItemGroup] = []
     private(set) var backgroundError: String?
     private(set) var loadingBackground = false
+    /// Single-flight guard for enable/remove edits: a list reload must not race a
+    /// still-running toggle of the same item.
+    private(set) var isEditing = false
     var showDisabledBackground = false
 
     var visibleBackgroundGroups: [BackgroundItemGroup] {
@@ -89,6 +92,9 @@ final class StartupModel {
     }
 
     func setEnabled(_ item: StartupItem, _ enabled: Bool) async {
+        guard !isEditing else { return }
+        isEditing = true
+        defer { isEditing = false }
         message = nil
         do {
             if item.scope.needsHelper {
@@ -105,6 +111,9 @@ final class StartupModel {
     }
 
     func remove(_ item: StartupItem) async {
+        guard !isEditing else { return }
+        isEditing = true
+        defer { isEditing = false }
         message = nil
         do {
             let report = try await Task.detached { try StartupItems.remove(item) }.value
@@ -116,8 +125,9 @@ final class StartupModel {
     }
 
     private func reload() async {
-        loading = false
-        refreshing = false
+        // The edit that triggered this reload holds the editing guard until the reload
+        // finishes, so clearing the load flags here would let a second load slip past
+        // the single-flight guard in load() and race the first read.
         await load(forceRefresh: true)
     }
 

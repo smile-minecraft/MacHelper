@@ -188,6 +188,7 @@ final class AutoCleanModel {
 
     /// Runs one low-risk clean now (in-process, same code path the agent uses).
     func runNow() async {
+        guard !isRunning else { return }
         isRunning = true
         defer { isRunning = false }
         let current = config

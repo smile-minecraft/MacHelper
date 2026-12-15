@@ -648,6 +648,7 @@ struct OptimizeView: View {
                     HStack {
                         Text("Space used by items in the Trash is freed when you empty the Trash.").font(.mhCallout).foregroundStyle(Palette.textMuted)
                         Button("Empty Trash") { Task { await model.emptyTrash() } }
+                            .disabled(model.isEmptyingTrash)
                     }
                 }
                 if !model.taskResults.isEmpty {

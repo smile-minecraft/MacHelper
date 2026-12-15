@@ -46,7 +46,8 @@ struct GeneralSettingsSection: SettingsSection {
     }
 
     private var currentFeatures: FeatureSet? {
-        defaults.data(forKey: FeatureStore.key).flatMap { try? JSONDecoder().decode(FeatureSet.self, from: $0) }
+        guard let data = defaults.data(forKey: FeatureStore.key) else { return nil }
+        return try? JSONDecoder().decode(FeatureSet.self, from: data)
     }
 
     private var payload: GeneralSettingsPayload {
@@ -90,7 +91,9 @@ struct GeneralSettingsSection: SettingsSection {
             defaults.removeObject(forKey: "AppleLanguages")
         }
         if let features = payload.features {
-            defaults.set(try? JSONEncoder().encode(features), forKey: FeatureStore.key)
+            // Encode first, throw on failure: writing nil here would silently delete the key,
+            // and the importer would have no error to roll back from.
+            defaults.set(try JSONEncoder().encode(features), forKey: FeatureStore.key)
         } else {
             defaults.removeObject(forKey: FeatureStore.key)
         }
@@ -236,13 +239,18 @@ struct AlertsSettingsSection: SettingsSection {
 
     var id: String { SettingsCategory.alerts.rawValue }
 
-    private var current: AlertSettings {
-        defaults.data(forKey: AlertCenter.key)
-            .flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) } ?? AlertSettings()
+    private func current() throws -> AlertSettings {
+        guard let data = defaults.data(forKey: AlertCenter.key) else { return AlertSettings() }
+        do { return try JSONDecoder().decode(AlertSettings.self, from: data) }
+        catch {
+            // A stored value that no longer decodes must not be exported as a reset copy:
+            // fail the snapshot so the stored threshold is not silently replaced by defaults.
+            throw SettingsBackupError(message: String(format: String(localized: "Couldn’t read the alert settings: %@"), String(describing: error)))
+        }
     }
 
     func snapshot() throws -> Data {
-        try SettingsBackupJSON.encode(current)
+        try SettingsBackupJSON.encode(current())
     }
 
     func validate(_ data: Data) -> SectionValidation {
@@ -284,20 +292,24 @@ struct FansSettingsSection: SettingsSection {
 
     var id: String { SettingsCategory.fans.rawValue }
 
-    private var current: FanSettingsPayload {
-        FanSettingsPayload(
+    private func current() throws -> FanSettingsPayload {
+        func decode<T: Decodable>(_ type: T.Type, key: String) throws -> T? {
+            guard let data = defaults.data(forKey: key) else { return nil }
+            do { return try JSONDecoder().decode(type, from: data) }
+            catch {
+                throw SettingsBackupError(message: String(format: String(localized: "Couldn’t read the fan settings: %@"), String(describing: error)))
+            }
+        }
+        return FanSettingsPayload(
             autoEnabled: defaults.bool(forKey: FanAutoSwitcher.enabledKey),
-            autoRules: defaults.data(forKey: FanAutoSwitcher.rulesKey)
-                .flatMap { try? JSONDecoder().decode([FanAutoRule].self, from: $0) } ?? [],
-            basePolicy: defaults.data(forKey: FanAutoSwitcher.baseKey)
-                .flatMap { try? JSONDecoder().decode(FanPolicy.self, from: $0) } ?? .automatic,
-            customCurve: defaults.data(forKey: FanControlModel.customCurveKey)
-                .flatMap { try? JSONDecoder().decode([FanCurve.Point].self, from: $0) }
+            autoRules: try decode([FanAutoRule].self, key: FanAutoSwitcher.rulesKey) ?? [],
+            basePolicy: try decode(FanPolicy.self, key: FanAutoSwitcher.baseKey) ?? .automatic,
+            customCurve: try decode([FanCurve.Point].self, key: FanControlModel.customCurveKey)
         )
     }
 
     func snapshot() throws -> Data {
-        let encoded = try SettingsBackupJSON.encode(current)
+        let encoded = try SettingsBackupJSON.encode(current())
         // Normalising through the same validation guarantees that a repeat import is unchanged.
         switch FanSettingsPayload.validated(encoded, hasFans: true) {
         case .valid(let payload):
@@ -394,8 +406,8 @@ struct CleanRulesSettingsSection: SettingsSection {
 
     /// A rule that arrives by import is never preselected by the file. It keeps a selection only
     /// when this Mac already has the identical rule and the user had it preselected here.
-    private func keepingLocalSelection(_ rules: [CleanRule]) -> [CleanRule] {
-        let local = Dictionary(((try? mergedRules()) ?? []).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+    private func keepingLocalSelection(_ rules: [CleanRule]) throws -> [CleanRule] {
+        let local = Dictionary((try mergedRules()).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         return rules.map { rule in
             var incoming = rule
             incoming.selectedByDefault = false
@@ -442,8 +454,10 @@ struct CleanRulesSettingsSection: SettingsSection {
                 // Carry over this Mac's own selection for rules that are already here unchanged,
                 // so an unchanged backup compares equal to the snapshot and a round trip keeps
                 // the selection.
-                let merged = CleanRulesPayload(schemaVersion: decoded.schemaVersion,
-                                               rules: keepingLocalSelection(decoded.rules))
+                let merged: CleanRulesPayload
+                do { merged = CleanRulesPayload(schemaVersion: decoded.schemaVersion,
+                                                  rules: try keepingLocalSelection(decoded.rules)) }
+                catch { return .invalid(String(describing: error)) }
                 if let encoded = try? SettingsBackupJSON.encode(merged) { data = encoded }
             }
             return .valid(SettingsPayload(data: data,
@@ -458,7 +472,7 @@ struct CleanRulesSettingsSection: SettingsSection {
 
     func apply(_ data: Data) throws {
         let payload = try SettingsBackupJSON.decode(CleanRulesPayload.self, from: data)
-        let rules = keepingLocalSelection(payload.rules)
+        let rules = try keepingLocalSelection(payload.rules)
         try writeImportedRules(CleanRulesPayload(schemaVersion: payload.schemaVersion, rules: rules))
         try trashOtherRuleFiles()
     }

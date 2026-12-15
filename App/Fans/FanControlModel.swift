@@ -224,6 +224,9 @@ final class FanControlModel {
 
     @discardableResult
     private func send(_ policy: FanPolicy, recordsUserChoice: Bool = true) async -> Bool {
+        // Model-level re-entry guard: apply/restore must not stack two in-flight sends
+        // that both refresh on completion and overwrite each other's message.
+        guard !isApplying else { return false }
         isApplying = true
         defer { isApplying = false }
         do {

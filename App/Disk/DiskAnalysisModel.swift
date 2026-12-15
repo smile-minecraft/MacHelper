@@ -147,6 +147,9 @@ final class DiskAnalysisModel {
     // Duplicate files (found on request).
     private(set) var duplicates: [DuplicateGroup]?
     private(set) var findingDuplicates = false
+    /// Single-flight guard for `trashCollector()`: the batch runs detached, so a second
+    /// tap must not start another trash pass over the same snapshot.
+    private(set) var isTrashingCollector = false
     /// Why the duplicate list is empty or incomplete: cloud-only files skipped, unreadable files,
     /// or the search not running at all.
     private(set) var duplicatesMessage: String?
@@ -541,10 +544,29 @@ final class DiskAnalysisModel {
 
     /// Largest files under `node`. The filter is applied before ranking, so a matching file is
     /// never dropped just because many larger files fail the filter.
+    /// Memoized largest-files result keyed by (node, revision, limit, filter), so the
+    /// unfiltered list is not re-walked and re-sorted on every View redraw.
+    private var largestFilesCache: (key: LargestFilesKey, result: [DiskNode])?
+
+    private struct LargestFilesKey: Equatable {
+        let node: ObjectIdentifier
+        let revision: Int
+        let limit: Int
+        let filter: FileFilter
+    }
+
     func largestFiles(in node: DiskNode, limit: Int = 100) -> [DiskNode] {
         let filter = fileFilter
-        guard filter.isActive else { return node.largestFiles(limit: limit) }
-        return Array(fileFilterResult(in: node).files.prefix(limit))
+        let key = LargestFilesKey(node: ObjectIdentifier(node), revision: revision, limit: limit, filter: filter)
+        if let cached = largestFilesCache, cached.key == key { return cached.result }
+        let result: [DiskNode]
+        if filter.isActive {
+            result = Array(fileFilterResult(in: node).files.prefix(limit))
+        } else {
+            result = node.largestFiles(limit: limit)
+        }
+        largestFilesCache = (key, result)
+        return result
     }
 
     func findDuplicates() async {
@@ -700,13 +722,22 @@ final class DiskAnalysisModel {
 
     /// Moves everything in the collector to the Trash (with the safety checks and operation log).
     func trashCollector() async {
-        guard !collector.isEmpty, collector.allSatisfy(ScanCacheSafety.isLiveScan) else { return }
-        let items = collector.map { RemovalItem(path: $0.path, source: "analyzer", bytes: $0.size, action: .trash) }
+        guard !isTrashingCollector, !collector.isEmpty, collector.allSatisfy(ScanCacheSafety.isLiveScan) else { return }
+        isTrashingCollector = true
+        defer { isTrashingCollector = false }
+        // Capture the nodes and the root once: the batch runs detached, so anything
+        // collected (or any new scan) in the meantime must not be rewritten afterwards.
+        let capturedNodes = collector
+        guard let capturedRoot = root else { return }
+        let items = capturedNodes.map { RemovalItem(path: $0.path, source: "analyzer", bytes: $0.size, action: .trash) }
         let report = await Task.detached {
             CleanExecutor(safety: .forAnalysis()).execute(items, dryRun: false, command: "analyze")
         }.value
         let done = Set(report.items.filter { $0.result == .trashed }.map(\.path))
-        for node in collector where done.contains(node.path) { node.detachFromTree() }
+        // Apply the outcome only to the captured snapshot, and only while its tree is
+        // still the one on screen; a newer scan owns a different root.
+        guard self.root === capturedRoot else { return }
+        for node in capturedNodes where done.contains(node.path) { node.detachFromTree() }
         collector.removeAll { done.contains($0.path) }
         let failed = report.items.filter { $0.result != .trashed }
         lastMessage = failed.isEmpty
