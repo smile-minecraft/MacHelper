@@ -16,15 +16,15 @@ final class GlobalHotKey {
     /// while `register`/`unregister`/`deinit` mutate the table on it.
     nonisolated private static let actionsLock = NSLock()
 
-    private static func action(for id: UInt32) -> (@Sendable () -> Void)? {
+    nonisolated private static func action(for id: UInt32) -> (@Sendable () -> Void)? {
         actionsLock.withLock { actions[id] }
     }
 
-    private static func setAction(_ action: @escaping @Sendable () -> Void, for id: UInt32) {
+    nonisolated private static func setAction(_ action: @escaping @Sendable () -> Void, for id: UInt32) {
         actionsLock.withLock { actions[id] = action }
     }
 
-    private static func removeAction(for id: UInt32) {
+    nonisolated private static func removeAction(for id: UInt32) {
         actionsLock.withLock { _ = actions.removeValue(forKey: id) }
     }
 
