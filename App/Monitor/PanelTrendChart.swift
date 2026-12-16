@@ -455,7 +455,7 @@ struct PanelCardHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(title).font(.mh(size: 13.5, weight: .bold)).foregroundStyle(Palette.text).fixedSize()
+            Text(title).font(PanelMetrics.titleFont).foregroundStyle(Palette.text).fixedSize()
             if let subtitle {
                 Text(subtitle).font(.mh(size: 10.5)).foregroundStyle(Palette.textFaint).lineLimit(1)
             }

@@ -345,7 +345,8 @@ struct HairlineHeader: View {
 
     var body: some View {
         if insideGlassCard {
-            Text(text).font(.mh(size: 11.5, weight: .semibold)).foregroundStyle(Palette.textMuted)
+            // On a card it is the card's title, drawn like every other card title in the panel.
+            Text(text).font(PanelMetrics.titleFont).foregroundStyle(Palette.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
         } else {
@@ -414,6 +415,9 @@ struct RingGauge: View {
                     .padding(.horizontal, lineWidth + 4)
             }
             .frame(width: size, height: size)
+            // The stroke is centred on the circle, so half of it lies outside `size`. Reserve it,
+            // so the ring keeps its size and still ends where its frame does.
+            .padding(lineWidth / 2)
             Text(caption).font(.mh(size: 12, weight: .medium)).foregroundStyle(Palette.textMuted)
         }
         .accessibilityElement(children: .combine)
@@ -546,6 +550,8 @@ struct SegmentedRing: View {
             Text(value).font(.display(size * 0.22, weight: .bold).monospacedDigit()).foregroundStyle(Palette.text)
         }
         .frame(width: size, height: size)
+        // Half of the centred stroke lies outside `size`; reserve it like `RingGauge` does.
+        .padding(lineWidth / 2)
         .animation(animatesReadings ? Motion.meter(0.4) : nil, value: segments.map(\.0))
     }
 

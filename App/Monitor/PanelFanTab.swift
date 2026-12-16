@@ -14,8 +14,7 @@ struct PanelFanSection: View {
     private var fanModel: FanControlModel { AppModel.shared.fanModel }
 
     var body: some View {
-        let isSoft = ThemeStore.shared.isSoft
-        VStack(alignment: .leading, spacing: isSoft ? 14 : 10) {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
             HairlineHeader(text: "Fans")
             if !store.isActive(.fan) {
                 PanelEmptyState(symbol: "fan.slash", title: "Fan readings are off",
@@ -24,11 +23,11 @@ struct PanelFanSection: View {
                 SkeletonRows(count: 5).padding(.top, 8)
             } else {
                 // Both columns take the taller one's height, so the card edges line up.
-                HStack(alignment: .top, spacing: isSoft ? 12 : 8) {
+                HStack(alignment: .top, spacing: PanelMetrics.cardSpacing) {
                     HottestCard(reading: store.temperatures.max { $0.celsius < $1.celsius })
                         .frame(width: 148)
                         .frame(maxHeight: .infinity)
-                    VStack(spacing: isSoft ? 12 : 8) {
+                    VStack(spacing: PanelMetrics.cardSpacing) {
                         ForEach(store.fans) {
                             FanSpeedCard(fan: $0, count: store.fans.count).frame(maxHeight: .infinity)
                         }
@@ -77,7 +76,7 @@ struct PanelFanSection: View {
     private var maxRPM: Double { store.fans.map(\.maxRPM).max().map { max($0, 1000) } ?? 6000 }
 
     private var trendCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             PanelCardHeader(title: "Speed and temperature") {
                 ChipBar(items: PanelRange.chips, selection: $range)
             }
@@ -92,8 +91,7 @@ struct PanelFanSection: View {
                             secondary: SecondaryAxis(domain: 30...110, format: { "\(Int($0.rounded()))°" }),
                             primaryDomain: 0...maxRPM, height: 160)
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
     }
 
     private var trendSeries: [TrendSeries] {
@@ -143,7 +141,7 @@ private struct FanSpeedCard: View {
             Text("\(Fmt.rpm(fan.minRPM))–\(Fmt.rpm(fan.maxRPM)) rpm")
                 .font(.mh(size: 10).monospacedDigit()).foregroundStyle(Palette.textFaint)
         }
-        .padding(10)
+        .padding(PanelMetrics.cardPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .surface(Palette.base, wash: Theme.violet.opacity(0.12))
         .accessibilityElement(children: .combine)
@@ -186,7 +184,7 @@ private struct HottestCard: View {
                 }
             }
         }
-        .padding(12)
+        .padding(PanelMetrics.cardPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .surface(Palette.base)
         .accessibilityElement(children: .combine)
@@ -293,7 +291,7 @@ private struct FanModeBar: View {
     private var helperReady: Bool { model.helperStatus == .enabled && model.status?.canControl != false }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             PanelCardHeader(title: "Fan mode") {
                 if model.isApplying { ProgressView().controlSize(.mini) }
             }
@@ -314,8 +312,7 @@ private struct FanModeBar: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
     }
 
     private func option(_ choice: Choice, _ title: LocalizedStringKey) -> some View {

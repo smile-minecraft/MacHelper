@@ -35,7 +35,7 @@ struct PanelNetworkTabContent: View {
         // The rate cards always show the live 5-minute sparks. The trend card is the only part that
         // switches to stored history, so a historic range must not blank the cards above it.
         let live = Self.liveRates(for: store)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
             ConnectionCard(model: model)
             rateCards(live: live)
             trendCard(live: range == .live ? live : nil)
@@ -60,7 +60,7 @@ struct PanelNetworkTabContent: View {
         // `maxValue` walks the ring directly, so the peaks never copy the full history first.
         let downPeak = store.history.maxValue(.netIn)
         let upPeak = store.history.maxValue(.netOut)
-        return HStack(spacing: 10) {
+        return HStack(spacing: PanelMetrics.cardSpacing) {
             RateCard(title: "Download", symbol: "arrow.down", color: Theme.blue,
                      value: store.network?.inBytesPerSecond, peak: downPeak, spark: down.map(\.value))
             RateCard(title: "Upload", symbol: "arrow.up", color: Theme.rose,
@@ -72,7 +72,7 @@ struct PanelNetworkTabContent: View {
 
     private func trendCard(live: (down: [ChartPoint], up: [ChartPoint])?) -> some View {
         let series = trendSeries(live: live)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             PanelCardHeader(title: "Traffic", subtitle: "All interfaces") {
                 ChipBar(items: PanelRange.chips, selection: $range)
             }
@@ -82,8 +82,7 @@ struct PanelNetworkTabContent: View {
             }
             PanelTrendChart(series: series, range: range, format: { Fmt.rateLong($0) }, minimumMax: 64 * 1024)
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
     }
 
     private func trendSeries(live: (down: [ChartPoint], up: [ChartPoint])?) -> [TrendSeries] {
@@ -106,7 +105,7 @@ private struct ConnectionCard: View {
     let model: NetworkPanelModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.mh(size: 20, weight: .semibold))
@@ -136,8 +135,7 @@ private struct ConnectionCard: View {
                 }
             }
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
         .accessibilityElement(children: .combine)
     }
 
@@ -251,9 +249,7 @@ private struct RateCard: View {
                 .frame(height: 28)
                 .padding(.top, 2)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surface(Palette.base)
+        .panelSurfaceCard()
         .accessibilityElement(children: .combine)
     }
 }
@@ -270,7 +266,7 @@ struct NetworkTrafficSources: View {
     private static let visibleRows = 6
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             PanelCardHeader(title: "Traffic by app") {
                 ChipBar(items: [(Sort.rate, "Now"), (.download, "Down"), (.upload, "Up"), (.total, "Total")], selection: $sort)
             }
@@ -300,8 +296,7 @@ struct NetworkTrafficSources: View {
                 SkeletonRows(count: 4).padding(.vertical, 4)
             }
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
     }
 
     private var columnHeader: some View {

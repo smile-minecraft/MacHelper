@@ -76,14 +76,14 @@ struct MonitorPanel: View {
                 TabStrip(items: tabs.map { ($0, LocalizedStringKey($0.title)) },
                          icons: Dictionary(uniqueKeysWithValues: PanelPage.allCases.map { ($0, $0.icon) }),
                          selection: resolvedSelection, stacked: tabs.count > 5)
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, PanelMetrics.edge)
                     .padding(.bottom, isSoft ? 2 : 12)
             }
             Group {
                 if scrollable {
                     ScrollView {
                         content
-                            .padding(.horizontal, 20)
+                            .padding(.horizontal, PanelMetrics.edge)
                             .padding(.top, isSoft ? 12 : 0)
                             .padding(.bottom, 16)
                     }
@@ -91,7 +91,7 @@ struct MonitorPanel: View {
                     .frame(height: 600)
                 } else {
                     content
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, PanelMetrics.edge)
                         .padding(.top, isSoft ? 12 : 0)
                         .padding(.bottom, 16)
                 }
@@ -139,7 +139,7 @@ struct MonitorPanel: View {
             IconButton(symbol: "macwindow", help: "Open MacHelper", action: actions.openMain)
             IconButton(symbol: "gearshape", help: "Settings", action: actions.openSettings)
         }
-        .padding(.horizontal, isSoft ? 18 : 14)
+        .padding(.horizontal, PanelMetrics.edge)
         .padding(.top, 12)
         .padding(.bottom, 10)
     }
@@ -200,7 +200,7 @@ struct MonitorPanel: View {
             }
             .buttonStyle(SoftCapsuleButtonStyle())
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, PanelMetrics.edge)
         .padding(.vertical, 8)
         .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
     }
@@ -285,7 +285,7 @@ private struct CPUTab: View {
     let store: MonitorStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
             HStack(alignment: .top) {
                 RingGauge(fraction: (store.cpuCelsius.map { ($0 - 20) / 90 }) ?? 0, value: Fmt.celsius(store.cpuCelsius),
                           caption: "Temperature", color: Series.tempColor(store.cpuCelsius), size: 88, lineWidth: 11)
@@ -296,7 +296,6 @@ private struct CPUTab: View {
                 RingGauge(fraction: min(Host.loadAverages.0 / Double(ProcessInfo.processInfo.activeProcessorCount), 1),
                           value: String(format: "%.2f", Host.loadAverages.0), caption: "Load", color: Theme.cyan, size: 88, lineWidth: 11)
             }
-            .padding(.horizontal, 8).padding(.top, 6)
             .panelCard()
 
             PanelSection(title: "Usage history") {
@@ -354,7 +353,7 @@ private struct GPUTab: View {
     let store: MonitorStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
             let gpuTemp = store.temperatures.filter { $0.category == .gpu }.map(\.celsius).max()
             HStack(alignment: .top) {
                 RingGauge(fraction: (gpuTemp.map { ($0 - 20) / 90 }) ?? 0, value: Fmt.celsius(gpuTemp),
@@ -366,7 +365,6 @@ private struct GPUTab: View {
                 RingGauge(fraction: min((store.power?.gpuWatts ?? 0) / 30, 1), value: Fmt.watts(store.power?.gpuWatts),
                           caption: "Power", color: Theme.amber, size: 88, lineWidth: 11)
             }
-            .padding(.horizontal, 8).padding(.top, 6)
             .panelCard()
             PanelSection(title: "Usage history") {
                 HistoryArea(values: Series.values(store, .gpu), maxValue: 1, color: Theme.violet).equatable().frame(height: 96)
@@ -435,7 +433,7 @@ private struct MemoryTab: View {
     let store: MonitorStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
             if let m = store.memory, m.totalBytes > 0 {
                 let total = Double(m.totalBytes)
                 let app = Double(m.appBytes) / total, wired = Double(m.wiredBytes) / total, comp = Double(m.compressedBytes) / total
@@ -447,7 +445,6 @@ private struct MemoryTab: View {
                                   value: Fmt.percent(Double(m.usedBytes) / total), size: 112, lineWidth: 14)
                     Spacer()
                 }
-                .padding(.top, 6)
                 .panelCard()
 
                 PanelSection(title: "Usage history") {
@@ -544,16 +541,15 @@ struct DiskTabContent: View {
     var chartTint: Color? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
+            VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
                 volumeSection
                 if selection.isMountedSelection {
                     capacitySection
                 }
                 historySection
             }
-            .padding(12)
-            .surface(Palette.base)
+            .panelSurfaceCard()
             activitySection
             // DiskIOSection owns its `.task`; it stops sampling when the page goes away.
             if let appIO {
@@ -697,7 +693,7 @@ struct DiskTabContent: View {
     @ViewBuilder private var capacitySection: some View {
         if let capacity = selection.capacity {
             let used = capacity.usedFraction
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: PanelMetrics.cardPadding) {
                 RingGauge(fraction: used, value: Fmt.percent(used), caption: "Used",
                           color: used > 0.9 ? Theme.rose : Theme.violet, size: 112, lineWidth: 14)
                 VStack(alignment: .leading, spacing: 0) {
@@ -713,9 +709,7 @@ struct DiskTabContent: View {
                                 dot: Theme.violet)
                     KeyValueRow(label: String(localized: "Capacity"), value: Fmt.bytes(capacity.totalBytes))
                 }
-                .padding(.leading, 14)
             }
-            .padding(.top, 6)
         } else {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: selectedDisplayName)
@@ -786,7 +780,7 @@ struct DiskTabContent: View {
 
     private var activitySection: some View {
         let activeRange = range.wrappedValue
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             HStack(alignment: .center, spacing: 8) {
                 Text(verbatim: DiskVolumeSelectionText.activityAllDisks.localized())
                     .font(.mh(size: 13.5, weight: .bold))
@@ -816,8 +810,7 @@ struct DiskTabContent: View {
                 SkeletonRows(count: 5).padding(.top, 4)
             }
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
     }
 
     private func activitySeries(for activeRange: PanelRange) -> [TrendSeries] {
@@ -864,8 +857,8 @@ struct DiskSectionHeader: View {
     var body: some View {
         if insideGlassCard {
             Text(verbatim: text.localized())
-                .font(.mh(size: 11.5, weight: .semibold))
-                .foregroundStyle(Palette.textMuted)
+                .font(PanelMetrics.titleFont)
+                .foregroundStyle(Palette.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
         } else {
@@ -899,7 +892,7 @@ struct BatteryTab: View {
     let store: MonitorStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
             if store.availableModules.contains(.battery) {
                 internalBatterySection
             }
@@ -914,7 +907,9 @@ struct BatteryTab: View {
         } else if let b = store.battery {
             hero(b).panelCard()
             PanelSection {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: PanelMetrics.contentSpacing),
+                                    GridItem(.flexible(), spacing: PanelMetrics.contentSpacing)],
+                          spacing: PanelMetrics.contentSpacing) {
                     BatteryStatTile(title: "Battery health", value: Fmt.percent(b.health),
                                     fraction: b.health, color: healthColor(b.health))
                     BatteryStatTile(title: "Cycle count", value: "\(b.cycleCount)")
@@ -954,7 +949,6 @@ struct BatteryTab: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 4)
         .accessibilityElement(children: .combine)
     }
 
@@ -1258,7 +1252,7 @@ extension View {
     /// Liquid Glass or soft (neumorphic) look. With solid smooth/pixel the section stays flat.
     @ViewBuilder func panelCard() -> some View {
         if ThemeStore.shared.material.isTranslucent || ThemeStore.shared.isSoft {
-            padding(14)
+            padding(PanelMetrics.cardPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.insideGlassCard, true)
                 .surface(Palette.base)
@@ -1275,7 +1269,10 @@ struct PanelSection<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: (ThemeStore.shared.material.isTranslucent || ThemeStore.shared.isSoft) ? 10 : 12) {
+        // Inside a card the title sits as close to its content as the card's other parts do; the
+        // flat look's hairline title brings its own space above.
+        VStack(alignment: .leading, spacing: (ThemeStore.shared.material.isTranslucent || ThemeStore.shared.isSoft)
+               ? PanelMetrics.contentSpacing : 12) {
             if let title { HairlineHeader(text: title) }
             content
         }
