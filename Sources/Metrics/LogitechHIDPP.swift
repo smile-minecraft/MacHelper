@@ -89,6 +89,29 @@ enum LogitechHIDPP {
         )
     }
 
+    /// Root feature（0x0000）function 0x01（getProtocolVersion）的請求 frame：
+    /// params 是 ping byte，裝置會把同一個 byte 原樣放回回覆的 payload[2]。
+    static func protocolVersionFrame(
+        deviceIndex: UInt8,
+        ping: UInt8,
+        swId: UInt8 = HIDppReport.softwareID
+    ) -> Data? {
+        requestFrame(
+            deviceIndex: deviceIndex,
+            featureIndex: 0x00,
+            function: 0x10,
+            swId: swId,
+            params: [ping]
+        )
+    }
+
+    /// getProtocolVersion 回覆的 payload：[major, minor, ping]。
+    /// ping 沒有原樣回傳就回 nil：這筆回覆不能用來判斷裝置身分。
+    static func protocolVersion(from payload: [UInt8], ping: UInt8) -> (major: UInt8, minor: UInt8)? {
+        guard payload.count >= 3, payload[2] == ping else { return nil }
+        return (major: payload[0], minor: payload[1])
+    }
+
     /// 解析回覆。只在 report 的 reportID 是 short/long、deviceIndex 對上、且
     /// featureIndex 與 function|swId 對上時才算 .matched；
     /// 0x8f / 0xff 標記的錯誤回覆會比對 echo 過來的 request ID，確認是給這筆請求的。
@@ -231,13 +254,21 @@ enum HIDppQuery {
     static let sessionDeadline: TimeInterval = 2.5
     /// 接收器背後的裝置槽位。
     static let receiverDeviceIndices: [UInt8] = [1, 2, 3, 4, 5, 6]
+    /// 直連裝置（USB 線直連、不經接收器）的 HID++ device index。它不是接收器的裝置槽位：
+    /// 直連裝置對任何 index 都回同一台裝置，用它才不會把一台裝置算成好幾台。
+    static let directDeviceIndex: UInt8 = 0xFF
+    /// getProtocolVersion 的 ping byte。直連裝置會把同一個 byte 原樣帶回回覆。
+    static let protocolVersionPing: UInt8 = 0x5A
+    /// 認可直連裝置的 protocol major 下限：HID++ 2.0 才回答 root 的 function 1。
+    static let minimumProtocolMajor: UInt8 = 2
 
-    /// 查詢一台接收器背後 device index 1...6 的已連線裝置，回傳電量讀數。
+    /// 查詢所有 Logitech HID++ vendor page 介面：直連裝置查它自己一台，
+    /// 接收器查背後 device index 1...6 的已連線裝置，回傳電量讀數。
     /// `log` 只給測試與實機探測用，正式路徑傳 nil。
     static func queryAll(log: ((String) -> Void)? = nil) -> [AccessoryBatteryReading] {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        // 只匹配 Logitech 的 HID++ 接收器介面：vendor 0x046D、vendor page 0xFF00、usage 0x0001。
-        // 少了 vendor ID 會對其他廠商同 usage 的介面送 HID++ 報告。
+        // 只匹配 Logitech 的 HID++ vendor page 介面：vendor 0x046D、vendor page 0xFF00、usage 0x0001。
+        // 接收器與 USB 線直連的裝置都會中；少了 vendor ID 會對其他廠商同 usage 的介面送 HID++ 報告。
         let matching: CFDictionary = [
             kIOHIDVendorIDKey as String: 0x046D,
             kIOHIDDeviceUsagePageKey as String: 0xFF00,
@@ -305,7 +336,8 @@ enum HIDppQuery {
         )
     }
 
-    /// 一個 vendor page 介面的完整查詢流程：逐一查詢接收器的 device index 1...6，
+    /// 一個 vendor page 介面的完整查詢流程：先用協定層判斷是直連裝置還是接收器，
+    /// 直連裝置只查 device index 0xff 一台，接收器逐一查 1...6，
     /// 把每個 index 的電量、名稱與 kind 組成讀數。
     /// 通道與裝置細節都由呼叫端注入，IOKit 與腳本通道測試共用同一段流程。
     internal static func queryInterface(
@@ -317,6 +349,19 @@ enum HIDppQuery {
         shouldStop: () -> Bool = { false },
         log: ((String) -> Void)? = nil
     ) -> [AccessoryBatteryReading] {
+        // 直連裝置對任何 device index 都回同一台裝置，所以先用協定層判斷，再決定要查幾個 index。
+        let probeChannel = channelForIndex(directDeviceIndex)
+        if isDirectWiredDevice(channel: probeChannel, log: log) {
+            log?("direct-wired device: querying device index 0xff only")
+            guard let deviceReading = reading(
+                channel: probeChannel,
+                deviceIndex: directDeviceIndex,
+                vendorID: vendorID, productID: productID, locationID: locationID,
+                details: details, log: log
+            ) else { return [] }
+            return [deviceReading]
+        }
+
         var readings: [AccessoryBatteryReading] = []
         for index in receiverDeviceIndices {
             if shouldStop() {
@@ -332,6 +377,43 @@ enum HIDppQuery {
             readings.append(deviceReading)
         }
         return readings
+    }
+
+    /// 協定層判斷這個 vendor page 介面後面是「一台直連裝置」還是「接收器」。
+    /// 對 deviceIndex 0xff 送 root 的 getProtocolVersion：直連裝置會把 ping byte 原樣帶回、
+    /// protocol major >= 2；接收器沒有 0xff 這個槽位，回 HID++ 1.0 錯誤（0x8f）或逾時。
+    /// 其餘無法確認的回覆一律當成接收器，維持原本查 1...6 的行為。
+    internal static func isDirectWiredDevice(
+        channel: HIDppChannel,
+        log: ((String) -> Void)? = nil
+    ) -> Bool {
+        let ping = protocolVersionPing
+        guard let reply = channel.sendProtocolVersion(ping) else {
+            log?("0xff: no reply to protocol version probe; treating as receiver")
+            return false
+        }
+        switch reply {
+        case .matched(_, _, let payload):
+            guard let version = LogitechHIDPP.protocolVersion(from: payload, ping: ping) else {
+                log?("0xff: protocol version reply did not echo ping 0x\(String(format: "%02x", ping)); treating as receiver")
+                return false
+            }
+            guard version.major >= minimumProtocolMajor else {
+                log?("0xff: HID++ \(version.major).\(version.minor) is older than 2.0; treating as receiver")
+                return false
+            }
+            log?("0xff: HID++ \(version.major).\(version.minor) answered; treating as direct-wired device")
+            return true
+        case .hidpp10Error(let code):
+            log?("0xff: 1.0 error 0x\(String(format: "%02x", code)) (no device in this slot); treating as receiver")
+            return false
+        case .hidpp20Error(let code):
+            log?("0xff: 2.0 error 0x\(String(format: "%02x", code)); treating as receiver")
+            return false
+        case .unrelated:
+            log?("0xff: unrelated reply to protocol version probe; treating as receiver")
+            return false
+        }
     }
 
     /// 查一個 device index：先取電量（0x1000 → 0x1004），再補名稱與 kind 組成讀數。
@@ -386,6 +468,14 @@ enum HIDppQuery {
                     deviceIndex: deviceIndex, featureIndex: featureIndex, function: function,
                     deadline: deadline, log: log
                 )
+            },
+            sendProtocolVersion: { ping in
+                sendAndWait(
+                    device, box: box,
+                    frame: LogitechHIDPP.protocolVersionFrame(deviceIndex: deviceIndex, ping: ping),
+                    deviceIndex: deviceIndex, featureIndex: 0x00, function: 0x10,
+                    deadline: deadline, log: log
+                )
             }
         )
     }
@@ -409,6 +499,9 @@ enum HIDppQuery {
     internal struct HIDppChannel {
         let sendRootQuery: (UInt16) -> HIDppReply?
         let sendFeatureRequest: (UInt8, UInt8) -> HIDppReply?
+        /// Root feature（0x0000）function 0x01（getProtocolVersion），參數是 ping byte。
+        /// 沒有提供時回 nil，流程會把介面當成接收器（維持原本查 1...6 的行為）。
+        var sendProtocolVersion: (UInt8) -> HIDppReply? = { _ in nil }
     }
 
     private static func queryBatteryStatusFeature(

@@ -237,9 +237,10 @@ import Testing
 
     private func scriptedChannel(
         root: @escaping (UInt16) -> HIDppReply?,
-        featureRequest: @escaping (UInt8, UInt8) -> HIDppReply?
+        featureRequest: @escaping (UInt8, UInt8) -> HIDppReply?,
+        protocolVersion: @escaping (UInt8) -> HIDppReply? = { _ in nil }
     ) -> HIDppQuery.HIDppChannel {
-        HIDppQuery.HIDppChannel(sendRootQuery: root, sendFeatureRequest: featureRequest)
+        HIDppQuery.HIDppChannel(sendRootQuery: root, sendFeatureRequest: featureRequest, sendProtocolVersion: protocolVersion)
     }
 
     // MARK: - 介面查詢流程：直連裝置與接收器（腳本通道驅動 production queryInterface）
@@ -262,6 +263,7 @@ import Testing
 
     /// 直連（USB 線）G502 X LIGHTSPEED（PID 0xc098）的實測位元組：對 0xff 與 1...6 送同一筆請求，
     /// 裝置回完全相同的內容，只有 byte 1 照送進去的 device index 帶回。
+    /// - root getProtocolVersion → `11 idx 00 11 04 02 5a 00 …`（HID++ 4.2，ping byte 原樣回傳）
     /// - root getFeature(0x1004) → `11 idx 00 01 06 00 03 00 …`（feature index 6）
     /// - UNIFIED_BATTERY function 0x10 → 88% recharging
     /// 0x1000 不支援（root 回 feature index 0）。每個 index 都得到 88%，所以沒有 protocol 層
@@ -289,6 +291,12 @@ import Testing
                     )
                 }
                 return .hidpp10Error(code: 0x08)
+            },
+            protocolVersion: { ping in
+                self.scriptedReply(
+                    self.longReply([0x11, deviceIndex, 0x00, 0x11, 0x04, 0x02, ping]),
+                    deviceIndex: deviceIndex, featureIndex: 0x00, function: 0x10
+                )
             }
         )
     }
@@ -299,7 +307,8 @@ import Testing
         guard deviceIndex == 0x01 else {
             return scriptedChannel(
                 root: { _ in .hidpp10Error(code: 0x08) },
-                featureRequest: { _, _ in .hidpp10Error(code: 0x08) }
+                featureRequest: { _, _ in .hidpp10Error(code: 0x08) },
+                protocolVersion: { _ in .hidpp10Error(code: 0x08) }
             )
         }
         return scriptedChannel(
@@ -318,7 +327,8 @@ import Testing
                     return .matched(featureIndex: 0x07, function: 0x10, payload: [0x58, 0x08, 0x01, 0x00])
                 }
                 return .hidpp10Error(code: 0x08)
-            }
+            },
+            protocolVersion: { _ in .hidpp10Error(code: 0x08) }
         )
     }
 
@@ -348,6 +358,46 @@ import Testing
         #expect(readings.map(\.id) == ["hidpp:046d:c547:2113000:1"])
         #expect(readings.map(\.name) == ["Logitech Device 1"])
         #expect(readings.first?.charge == 0.88)
+    }
+
+    /// 直連裝置的讀數 id 固定用 device index 0xff，重複查詢都一樣，合併層不會多出讀數。
+    @Test func directWiredReadingIdentifierIsStable() {
+        func query() -> [String] {
+            HIDppQuery.queryInterface(
+                channelForIndex: { deviceIndex in self.directWiredChannel(deviceIndex: deviceIndex) },
+                vendorID: 0x046d, productID: 0xc098, locationID: 0x02113000,
+                details: { _ in (nil, nil) },
+                log: { _ in }
+            ).map(\.id)
+        }
+        let first = query()
+        #expect(first == ["hidpp:046d:c098:2113000:255"])
+        #expect(query() == first)
+    }
+
+    /// getProtocolVersion 的請求 frame：root feature 0、function 1（byte 3 = 0x11）、ping 放 byte 4。
+    @Test func protocolVersionFrameCarriesPingByte() {
+        let frame = LogitechHIDPP.protocolVersionFrame(deviceIndex: 0xff, ping: 0x5a)
+        #expect(frame.map { Array($0) } == [0x10, 0xff, 0x00, 0x11, 0x5a, 0x00, 0x00])
+    }
+
+    /// 直連判斷：ping 要原樣回傳、protocol major 至少 2；其他情況（1.0 錯誤、逾時、ping 不符）都當接收器。
+    @Test func directWiredDetectionNeedsEchoedPingAndHidpp2() {
+        func probe(_ protocolVersion: @escaping (UInt8) -> HIDppReply?) -> Bool {
+            HIDppQuery.isDirectWiredDevice(
+                channel: scriptedChannel(root: { _ in nil }, featureRequest: { _, _ in nil }, protocolVersion: protocolVersion)
+            )
+        }
+        // 實機位元組：11 idx 00 11 04 02 5a → HID++ 4.2、ping 原樣回傳。
+        #expect(probe { ping in .matched(featureIndex: 0x00, function: 0x10, payload: [0x04, 0x02, ping, 0x00]) })
+        // ping 沒有原樣回傳：這筆回覆不能用來判斷。
+        #expect(!probe { _ in .matched(featureIndex: 0x00, function: 0x10, payload: [0x04, 0x02, 0x00, 0x00]) })
+        // HID++ 1.x 的 protocol major 不足以回答 root function 1。
+        #expect(!probe { ping in .matched(featureIndex: 0x00, function: 0x10, payload: [0x01, 0x00, ping, 0x00]) })
+        // 接收器回 HID++ 1.0 錯誤 0x8f。
+        #expect(!probe { _ in .hidpp10Error(code: 0x08) })
+        // 逾時。
+        #expect(!probe { _ in nil })
     }
 
     // MARK: - Battery Status（feature 0x1000）
