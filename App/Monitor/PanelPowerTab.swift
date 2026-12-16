@@ -11,7 +11,7 @@ struct PanelPowerTab: View {
     @AppStorage("panel.power.range", store: TestHost.defaults) private var range: PanelRange = .live
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ThemeStore.shared.isSoft ? 14 : 10) {
+        VStack(alignment: .leading, spacing: PanelMetrics.cardSpacing) {
             if store.availableModules.contains(.power) {
                 if !store.isActive(.power) {
                     PanelEmptyState(symbol: "bolt.slash", title: "Power readings are off",
@@ -46,7 +46,7 @@ struct PanelPowerTab: View {
         } else {
             String(localized: "Measured")
         }
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             PanelCardHeader(title: "Power history") {
                 ChipBar(items: PanelRange.chips, selection: $range)
             }
@@ -56,8 +56,7 @@ struct PanelPowerTab: View {
             PanelTrendChart(series: series, range: range, format: { Fmt.wattsLong($0) }, minimumMax: 5,
                             stacked: isStacked, stackedTotalTitle: totalTitle)
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
     }
 
     private func trendSeries(systemRail: Bool) -> [TrendSeries] {
@@ -181,10 +180,10 @@ private struct PowerSplitCard: View {
 
     var body: some View {
         let slices = slices
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             HStack(alignment: .firstTextBaseline) {
                 Text(breakdown.hasSystemRail ? "System total" : "Measured")
-                    .font(.mh(size: 13.5, weight: .bold)).foregroundStyle(Palette.text)
+                    .font(PanelMetrics.titleFont).foregroundStyle(Palette.text)
                 Spacer()
                 Text(verbatim: Fmt.wattsLong(breakdown.total))
                     .font(.display(26, weight: .bold).monospacedDigit())
@@ -213,8 +212,7 @@ private struct PowerSplitCard: View {
                 }
             }
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
     }
 
     /// Segments in the rows' order; a tiny part keeps a sliver so it stays visible.

@@ -28,7 +28,7 @@ struct DiskIOSection: View {
     private static let visibleRows = 6
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             PanelCardHeader(title: "Disk I/O by app", subtitle: "Process I/O, not disk throughput")
             if let snapshot = appIO.snapshot {
                 let ranked = Self.ranked(snapshot)
@@ -65,8 +65,7 @@ struct DiskIOSection: View {
                 SkeletonRows(count: 4).padding(.vertical, 4)
             }
         }
-        .padding(12)
-        .surface(Palette.base)
+        .panelSurfaceCard()
         .task { await appIO.run(interval: interval) }
     }
 
