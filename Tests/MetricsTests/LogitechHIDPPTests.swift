@@ -375,10 +375,10 @@ import Testing
         #expect(query() == first)
     }
 
-    /// getProtocolVersion 的請求 frame：root feature 0、function 1（byte 3 = 0x11）、ping 放 byte 4。
+    /// getProtocolVersion 的請求 frame 用實機探測的位元組：`10 ff 00 11 00 00 5a`。
     @Test func protocolVersionFrameCarriesPingByte() {
         let frame = LogitechHIDPP.protocolVersionFrame(deviceIndex: 0xff, ping: 0x5a)
-        #expect(frame.map { Array($0) } == [0x10, 0xff, 0x00, 0x11, 0x5a, 0x00, 0x00])
+        #expect(frame.map { Array($0) } == [0x10, 0xff, 0x00, 0x11, 0x00, 0x00, 0x5a])
     }
 
     /// 直連判斷：ping 要原樣回傳、protocol major 至少 2；其他情況（1.0 錯誤、逾時、ping 不符）都當接收器。

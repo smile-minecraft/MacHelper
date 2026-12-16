@@ -89,8 +89,9 @@ enum LogitechHIDPP {
         )
     }
 
-    /// Root feature（0x0000）function 0x01（getProtocolVersion）的請求 frame：
-    /// params 是 ping byte，裝置會把同一個 byte 原樣放回回覆的 payload[2]。
+    /// Root feature（0x0000）function 0x01（getProtocolVersion）的請求 frame，用實機探測的位元組
+    /// `10 idx 00 11 00 00 5a`：ping byte 是最後一個參數（byte 6），裝置會把它原樣放回
+    /// 回覆的 payload[2]（`11 idx 00 11 04 02 5a …`）。
     static func protocolVersionFrame(
         deviceIndex: UInt8,
         ping: UInt8,
@@ -101,7 +102,7 @@ enum LogitechHIDPP {
             featureIndex: 0x00,
             function: 0x10,
             swId: swId,
-            params: [ping]
+            params: [0x00, 0x00, ping]
         )
     }
 
