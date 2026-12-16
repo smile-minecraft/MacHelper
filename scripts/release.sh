@@ -167,11 +167,12 @@ prepare() {
   cp project.yml "$SAVED_PROJECT"
   restore_version() { cp "$SAVED_PROJECT" project.yml; }
   cleanup_on_exit() {
-    local status=$?
-    if [[ "$status" != 0 || "$ACTION" == build ]]; then
+    local exit_code=$?
+    if [[ "$exit_code" != 0 || "$ACTION" == build ]]; then
       restore_version
     fi
     rm -f "$SAVED_PROJECT"
+    return $exit_code
   }
   trap cleanup_on_exit EXIT
   echo "→ Setting version $VERSION"
