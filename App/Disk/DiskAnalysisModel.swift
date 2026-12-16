@@ -89,12 +89,40 @@ struct HoverInfo: Equatable {
 @MainActor
 @Observable
 final class DiskAnalysisModel {
+    /// What a finished scan leaves for the page besides the tree itself: how it differs from the
+    /// previous scan of the same location, and what is worth pointing out about it.
+    struct OrganisedScan: Sendable {
+        var changes: [ScanSnapshot.Change] = []
+        var changesSince: Date?
+        var insights: SpaceInsights?
+    }
+
+    /// The work between a finished scan and the page showing its results: the comparison with
+    /// the previous scan of the same location, the findings, and the two files that keep the
+    /// result (the snapshot the next scan compares against, and the scan the page opens with
+    /// next time). Runs off the main actor.
+    typealias ScanOrganiser = @Sendable (_ result: ScanResult, _ scannedAt: Date,
+                                         _ cache: ScanResultCache) async -> OrganisedScan
+
+    /// Reads a volume's capacities and its local snapshots. `tmutil` is a process launch of up
+    /// to 15 seconds, so the read is awaited off the main actor.
+    typealias VolumeLoader = @Sendable (_ url: URL) async -> VolumeSummary?
+
     enum Phase: Equatable {
         case idle
         case loadingSavedScan
+        /// The scanner is still walking the location.
         case scanning
+        /// The scan counted its last file and its results are being sorted out. The counters on
+        /// screen are final, so the page says what it is waiting for instead of looking like a
+        /// scan that stopped counting.
+        case finishing
         case done
         case failed(String)
+
+        /// A scan started from this model is running, or the results it produced are still being
+        /// sorted out. They are two steps of one scan, so what waits for a scan waits for both.
+        var isScanning: Bool { self == .scanning || self == .finishing }
     }
 
     enum ChartMode: String, CaseIterable, Identifiable {
@@ -122,6 +150,10 @@ final class DiskAnalysisModel {
     private(set) var focus: DiskNode?
     private(set) var elapsed: TimeInterval = 0
     private(set) var volume: VolumeSummary?
+    /// True while the volume's capacities and snapshots are being read. `tmutil` can take up to
+    /// 15 seconds, so the page shows the scan's results first and fills these in when they
+    /// arrive; until then it says nothing about the volume rather than that it could not be read.
+    private(set) var isReadingVolume = false
     /// When the tree on screen came from a saved scan, the time that scan was taken. Nil for a live scan.
     private(set) var restoredAt: Date?
     /// Volume the current live scan ran on, and whether its root was that volume's mount point.
@@ -169,6 +201,8 @@ final class DiskAnalysisModel {
     /// the whole scan.
     @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private let cache: ScanResultCache
+    @ObservationIgnored private let volumeLoader: VolumeLoader
+    @ObservationIgnored private let organiser: ScanOrganiser
     @ObservationIgnored private var restoreGeneration = 0
 
     /// Restoring a saved scan parses a multi-megabyte JSON tree and rebuilds every node. Keep
@@ -199,12 +233,21 @@ final class DiskAnalysisModel {
     private static let volumeCacheLimit = 8
 
     /// `cache` is where saved scans are read and written; tests pass one in a temporary directory
-    /// so they never touch the person's own saved scans.
-    init(cache: ScanResultCache = ScanResultCache()) {
+    /// so they never touch the person's own saved scans. `volumeLoader` and `organiser` are the
+    /// parts of a scan that are not the scanning itself: tests replace them to make a slow,
+    /// failing or held-back part happen when they need it, without reading this Mac's volumes or
+    /// writing its saved scans.
+    init(cache: ScanResultCache = ScanResultCache(),
+         volumeLoader: @escaping VolumeLoader = { url in VolumeSummary.load(for: url) },
+         organiser: @escaping ScanOrganiser = DiskAnalysisModel.organise) {
         self.cache = cache
+        self.volumeLoader = volumeLoader
+        self.organiser = organiser
         let available = ScanTarget.available()
         targets = available
-        let saved = UserDefaults.standard.string(forKey: Self.lastScanTargetKey)
+        // The last location scanned is remembered; while tests run this is their throwaway
+        // suite, so a test's scan never writes the person's preferences.
+        let saved = TestHost.defaults.string(forKey: Self.lastScanTargetKey)
         target = available.first { $0.id == saved } ?? available[0]
     }
 
@@ -361,17 +404,42 @@ final class DiskAnalysisModel {
         } else {
             volume = nil
         }
+        readVolume(for: url, key: key)
+    }
+
+    /// Reads a volume's capacities and local snapshots off the main actor and applies them when
+    /// they arrive: the read starts a process and can take 15 seconds, which no page waits for.
+    ///
+    /// `scan` is the scan this read follows, when it follows one. The read then also records
+    /// which volume that scan measured and whether it covered the whole volume, and a read that
+    /// outlived its scan is dropped instead of describing what is on screen now.
+    private func readVolume(for url: URL, key: String,
+                            after scan: (scanner: DiskScanner, rootPath: String)? = nil) {
+        // The `--snapshot-demo` run draws made-up data and never reads this Mac's volumes.
+        guard !DemoData.snapshot else { return }
         volumeReadGeneration += 1
         let generation = volumeReadGeneration
+        let loader = volumeLoader
+        isReadingVolume = true
         Task.detached(priority: .userInitiated) { [weak self] in
-            let summary = VolumeSummary.load(for: url)
+            let summary = await loader(url)
             await MainActor.run {
-                guard let self, self.volumeReadGeneration == generation, self.target.url == url else { return }
-                guard let summary else { return }
-                self.volume = summary
-                self.storeVolume(summary, for: key)
-                PageLoadProbe.mark(.disk, "volume")
-                PageLoadProbe.mark(.disk, "volume-refresh")
+                // Only the newest read may write the figures: a slow, older one lost the race.
+                guard let self, self.volumeReadGeneration == generation else { return }
+                self.isReadingVolume = false
+                if let scan, self.scanner !== scan.scanner { return }
+                guard self.target.url == url else { return }
+                if let summary {
+                    self.volume = summary
+                    self.storeVolume(summary, for: key)
+                    PageLoadProbe.mark(.disk, "volume")
+                    PageLoadProbe.mark(.disk, "volume-refresh")
+                }
+                guard let scan else { return }
+                // A read that came back empty leaves both unknown, which is how the page
+                // already says a volume cannot be read.
+                self.scanVolumeIdentifier = summary?.identifier
+                self.scanCoversVolume = summary?.mountPath == scan.rootPath
             }
         }
     }
@@ -387,6 +455,7 @@ final class DiskAnalysisModel {
 
     private func resetDisplay() {
         restoredAt = nil
+        isReadingVolume = false
         scanVolumeIdentifier = nil
         scanCoversVolume = false
         scanIsComplete = false
@@ -451,46 +520,41 @@ final class DiskAnalysisModel {
                 self.progress = self.readout.progress
             }
         }
+        let organiser = organiser
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 let result = try scanner.scan(url)
-                var changes: [ScanSnapshot.Change] = []
-                var since: Date?
-                var insights: SpaceInsights?
+                var organised = OrganisedScan()
                 var restored: CachedTree?
                 if !result.cancelled {
-                    // The saved scan is only replaced by a completed one; a cancelled scan keeps
-                    // whatever was saved before it.
-                    let scannedAt = Date()
-                    let snapshot = ScanSnapshot(root: result.root, date: scannedAt)
-                    let previous = ScanSnapshot.load(root: snapshot.root)
-                    if let previous {
-                        changes = snapshot.changes(since: previous)
-                        since = previous.date
+                    // The scanner is done; what is left is sorting out what it found, which on a
+                    // volume with millions of files takes as long again as a quick scan. The page
+                    // says so and shows the figures the scan reached, instead of looking like a
+                    // scan that stopped counting.
+                    let stillCurrent = await MainActor.run { () -> Bool in
+                        guard let self, self.scanner === scanner else { return false }
+                        self.phase = .finishing
+                        self.readout.update(result.progress)
+                        self.progress = self.readout.progress
+                        self.elapsed = result.elapsed
+                        return true
                     }
-                    insights = SpaceInsights.find(in: result.root, previous: previous, now: scannedAt)
-                    try? snapshot.save()
-                    try? cache.save(result: result, scannedAt: scannedAt)
-                    restored = CachedTree(scannedAt: scannedAt, elapsed: result.elapsed,
-                                          progress: result.progress, tree: result.root, insights: insights)
+                    if stillCurrent {
+                        // The saved scan is only replaced by a completed one; a cancelled scan
+                        // keeps whatever was saved before it.
+                        let scannedAt = Date()
+                        organised = await organiser(result, scannedAt, cache)
+                        restored = CachedTree(scannedAt: scannedAt, elapsed: result.elapsed,
+                                              progress: result.progress, tree: result.root,
+                                              insights: organised.insights)
+                    }
                 }
-                // Read the volume after the scan rather than reusing the figures from its start,
-                // so the comparison describes the disk as the scan left it. A process launch, so
-                // it stays off the main actor.
-                let volumeInfo = VolumeSummary.load(for: url)
                 await MainActor.run {
                     guard let self, self.scanner === scanner else { return }
                     if let restored {
                         self.treeCache[treeKey] = restored
                         self.evictTreeCache(keeping: treeKey)
                     }
-                    if let volumeInfo {
-                        self.volumeReadGeneration += 1
-                        self.volume = volumeInfo
-                        self.storeVolume(volumeInfo, for: url.path)
-                    }
-                    self.scanVolumeIdentifier = volumeInfo?.identifier
-                    self.scanCoversVolume = volumeInfo?.mountPath == result.root.path
                     self.scanIsComplete = !result.cancelled
                     self.root = result.root
                     self.focus = result.root
@@ -498,14 +562,18 @@ final class DiskAnalysisModel {
                     self.progress = self.readout.progress
                     self.elapsed = result.elapsed
                     self.phase = result.cancelled ? .idle : .done
-                    self.changes = changes
-                    self.changesSince = since
-                    self.setInsights(insights, root: result.root)
+                    self.changes = organised.changes
+                    self.changesSince = organised.changesSince
+                    self.setInsights(organised.insights, root: result.root)
                     self.revision += 1
                     if !result.cancelled {
-                        UserDefaults.standard.set(targetID, forKey: Self.lastScanTargetKey)
+                        TestHost.defaults.set(targetID, forKey: Self.lastScanTargetKey)
                         PageLoadProbe.mark(.disk, "content")
                     }
+                    // The volume is read after the scan rather than reusing the figures from its
+                    // start, so the comparison describes the disk as the scan left it. It stays
+                    // off the main actor and the page is up before it lands.
+                    self.readVolume(for: url, key: url.path, after: (scanner, result.root.path))
                 }
             } catch is MaterializeProtectionError {
                 await MainActor.run {
@@ -519,6 +587,25 @@ final class DiskAnalysisModel {
                 }
             }
         }
+    }
+
+    /// The work between a finished scan and the page showing its results: how the tree differs
+    /// from the previous scan of the same location, what is worth pointing out about it, and the
+    /// two files that keep the result. Runs off the main actor while the page says it is
+    /// finishing up.
+    nonisolated static func organise(_ result: ScanResult, scannedAt: Date,
+                                     cache: ScanResultCache) async -> OrganisedScan {
+        let snapshot = ScanSnapshot(root: result.root, date: scannedAt)
+        let previous = ScanSnapshot.load(root: snapshot.root)
+        var organised = OrganisedScan()
+        if let previous {
+            organised.changes = snapshot.changes(since: previous)
+            organised.changesSince = previous.date
+        }
+        organised.insights = SpaceInsights.find(in: result.root, previous: previous, now: scannedAt)
+        try? snapshot.save()
+        try? cache.save(result: result, scannedAt: scannedAt)
+        return organised
     }
 
     /// The conditions currently set for the largest-files list and the charts.
@@ -682,7 +769,7 @@ final class DiskAnalysisModel {
         progressTask = nil
         scanner?.cancel()
         scanner = nil
-        if phase == .scanning || phase == .loadingSavedScan { phase = .idle }
+        if phase.isScanning || phase == .loadingSavedScan { phase = .idle }
     }
 
     // MARK: Navigation

@@ -45613,6 +45613,15 @@
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "这个 cask 可能需要 Homebrew 使用管理员权限。若是如此，请在终端运行：brew uninstall --cask %@" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "這個 cask 可能需要 Homebrew 使用管理員權限。若是如此，請在終端機執行：brew uninstall --cask %@" } }
       }
+    },
+    "Organizing the results…": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Organizando los resultados…" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "結果を整理中…" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "결과를 정리하는 중…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "正在整理结果…" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在整理結果…" } }
+      }
     }
   },
   "version": "1.0"

@@ -84,7 +84,9 @@ struct DiskAnalysisView: View {
 
     /// The page's scan button and its stop twin. ⌘R runs the scan (Refresh in the Actions menu).
     private var pageCommands: PageCommands {
-        if model.phase == .scanning {
+        // A scan that has stopped counting is still a scan: its results are being sorted out
+        // and the stop button is what abandons it.
+        if model.phase.isScanning {
             return PageCommands(primary: PageCommand(id: "stop", title: "Stop", systemImage: "stop.circle") {
                 model.cancel()
             })
@@ -131,7 +133,7 @@ struct DiskAnalysisView: View {
             }
             .labelsHidden()
             .frame(width: 220)
-            .disabled(model.phase == .scanning)
+            .disabled(model.phase.isScanning)
 
             Spacer()
 
@@ -166,18 +168,37 @@ struct DiskAnalysisView: View {
                 }
             }
         case .scanning:
-            VStack(spacing: 14) {
-                ScanningArt(art: "px.empty.scan")
+            scanInProgress {
                 Text("Scanned \(model.progress.files.formatted()) files · \(Fmt.bytes(Int64(clamping: model.progress.bytes)))")
                     .font(.mhCallout).monospacedDigit().foregroundStyle(Palette.textMuted)
-                ProgressView().controlSize(.small)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The scanner has finished and its results are being sorted out: comparing them with the
+        // previous scan, finding what is worth pointing out, saving the copy the next open shows.
+        // On a large volume that takes as long again as a quick scan, so the page says what it is
+        // waiting for rather than showing a scan that stopped counting under a turning magnifier.
+        case .finishing:
+            scanInProgress {
+                Text("Organizing the results…")
+                    .font(.mhCallout).foregroundStyle(Palette.textMuted)
+                Text("Scanned \(model.progress.files.formatted()) files · \(Fmt.bytes(Int64(clamping: model.progress.bytes)))")
+                    .font(.mhCaption).monospacedDigit().foregroundStyle(Palette.textFaint)
+            }
         case .failed(let message):
             ContentUnavailableView("Scan Failed", systemImage: "exclamationmark.triangle", description: Text(message))
         default:
             if let focus = model.focus { results(focus) }
         }
+    }
+
+    /// The page while a scan is running and while its results are being sorted out: the art, the
+    /// line that says which of the two is happening, and the spinner.
+    private func scanInProgress<Line: View>(@ViewBuilder line: () -> Line) -> some View {
+        VStack(spacing: 14) {
+            ScanningArt(art: "px.empty.scan")
+            line()
+            ProgressView().controlSize(.small)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func results(_ focus: DiskNode) -> some View {
@@ -449,7 +470,12 @@ struct DiskAnalysisView: View {
             case .incompleteScan:
                 Text("The scan stopped before it finished, so its total can't be compared with the volume.")
             case .volumeUnavailable:
-                Text("The volume's capacity couldn't be read, so the scan total can't be compared with it.")
+                // The figures are still being read: the page shows the scan's results first and
+                // the capacities follow. Only a read that came back empty is worth saying out
+                // loud, which is the same note a volume that cannot be read always got.
+                if !model.isReadingVolume {
+                    Text("The volume's capacity couldn't be read, so the scan total can't be compared with it.")
+                }
             case .differentVolume:
                 Text("The scan and the disk figures belong to different volumes, so they can't be compared.")
             }
