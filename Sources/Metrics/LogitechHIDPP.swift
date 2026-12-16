@@ -229,6 +229,8 @@ enum LogitechHIDPP {
 enum HIDppQuery {
     static let requestTimeout: TimeInterval = 0.2
     static let sessionDeadline: TimeInterval = 2.5
+    /// 接收器背後的裝置槽位。
+    static let receiverDeviceIndices: [UInt8] = [1, 2, 3, 4, 5, 6]
 
     /// 查詢一台接收器背後 device index 1...6 的已連線裝置，回傳電量讀數。
     /// `log` 只給測試與實機探測用，正式路徑傳 nil。
@@ -288,36 +290,89 @@ enum HIDppQuery {
         let locationID = property(device, kIOHIDLocationIDKey) as? Int
         let deadline = Date().addingTimeInterval(sessionDeadline)
 
+        return queryInterface(
+            channelForIndex: { deviceIndex in
+                channel(device, box: box, deviceIndex: deviceIndex, deadline: deadline, log: log)
+            },
+            vendorID: vendorID,
+            productID: productID,
+            locationID: locationID,
+            details: { deviceIndex in
+                queryDeviceDetails(device, box: box, deviceIndex: deviceIndex, deadline: deadline, log: log)
+            },
+            shouldStop: { Date() >= deadline },
+            log: log
+        )
+    }
+
+    /// 一個 vendor page 介面的完整查詢流程：逐一查詢接收器的 device index 1...6，
+    /// 把每個 index 的電量、名稱與 kind 組成讀數。
+    /// 通道與裝置細節都由呼叫端注入，IOKit 與腳本通道測試共用同一段流程。
+    internal static func queryInterface(
+        channelForIndex: (UInt8) -> HIDppChannel,
+        vendorID: Int,
+        productID: Int,
+        locationID: Int?,
+        details: (UInt8) -> (name: String?, kind: AccessoryBatteryReading.Kind?),
+        shouldStop: () -> Bool = { false },
+        log: ((String) -> Void)? = nil
+    ) -> [AccessoryBatteryReading] {
         var readings: [AccessoryBatteryReading] = []
-        for index in 1 ... 6 {
-            if Date() >= deadline {
+        for index in receiverDeviceIndices {
+            if shouldStop() {
                 log?("session deadline reached; stopping at index \(index)")
                 break
             }
-            guard let reading = queryDevice(
-                device, box: box, deviceIndex: UInt8(index),
+            guard let deviceReading = reading(
+                channel: channelForIndex(index),
+                deviceIndex: index,
                 vendorID: vendorID, productID: productID, locationID: locationID,
-                deadline: deadline, log: log
+                details: details, log: log
             ) else { continue }
-            readings.append(reading)
+            readings.append(deviceReading)
         }
         return readings
     }
 
-    private static func queryDevice(
-        _ device: IOHIDDevice,
-        box: ReplyBox,
+    /// 查一個 device index：先取電量（0x1000 → 0x1004），再補名稱與 kind 組成讀數。
+    /// 依序試 0x1000（BATTERY_STATUS，舊介面）與 0x1004（UNIFIED_BATTERY，
+    /// 只有在上面拿不到真實百分比時才用）。root 回覆 bytes[2] 永遠是 0，
+    /// 找到的 feature index 在 payload[0]。
+    private static func reading(
+        channel: HIDppChannel,
         deviceIndex: UInt8,
         vendorID: Int,
         productID: Int,
         locationID: Int?,
-        deadline: Date,
+        details: (UInt8) -> (name: String?, kind: AccessoryBatteryReading.Kind?),
         log: ((String) -> Void)?
     ) -> AccessoryBatteryReading? {
-        // 依序試 0x1000（BATTERY_STATUS，舊介面）與 0x1004（UNIFIED_BATTERY，
-        // 只有在上面拿不到真實百分比時才用）。root 回覆 bytes[2] 永遠是 0，
-        // 找到的 feature index 在 payload[0]。
-        let channel = HIDppChannel(
+        guard let battery = batteryReading(channel: channel, deviceIndex: deviceIndex, log: log) else { return nil }
+
+        // 名稱與 kind 都是展示用的加分資訊；失敗不影響電量讀數。
+        let deviceDetails = details(deviceIndex)
+        let kind = deviceDetails.kind
+            ?? deviceDetails.name.flatMap(LogitechHIDPP.kindFromName)
+            ?? .other
+        log?("idx \(deviceIndex): \(deviceDetails.name ?? "?") level \(battery.level) status \(String(describing: battery.status)) kind \(kind.rawValue)")
+        return LogitechHIDPP.makeReading(
+            deviceIndex: deviceIndex,
+            name: deviceDetails.name,
+            kind: kind,
+            battery: battery,
+            vendorID: vendorID, productID: productID, locationID: locationID
+        )
+    }
+
+    /// 一個 device index 的 IOHIDDevice 通道：送請求並等待對應回覆。
+    private static func channel(
+        _ device: IOHIDDevice,
+        box: ReplyBox,
+        deviceIndex: UInt8,
+        deadline: Date,
+        log: ((String) -> Void)?
+    ) -> HIDppChannel {
+        HIDppChannel(
             sendRootQuery: { feature in
                 sendAndWait(
                     device, box: box, frame: LogitechHIDPP.rootQueryFrame(deviceIndex: deviceIndex, feature: feature),
@@ -332,21 +387,6 @@ enum HIDppQuery {
                     deadline: deadline, log: log
                 )
             }
-        )
-        guard let battery = batteryReading(channel: channel, deviceIndex: deviceIndex, log: log) else { return nil }
-
-        // 名稱與 kind 都是展示用的加分資訊；失敗不影響電量讀數。
-        let details = queryDeviceDetails(device, box: box, deviceIndex: deviceIndex, deadline: deadline, log: log)
-        let kind = details.kind
-            ?? details.name.flatMap(LogitechHIDPP.kindFromName)
-            ?? .other
-        log?("idx \(deviceIndex): \(details.name ?? "?") level \(battery.level) status \(String(describing: battery.status)) kind \(kind.rawValue)")
-        return LogitechHIDPP.makeReading(
-            deviceIndex: deviceIndex,
-            name: details.name,
-            kind: kind,
-            battery: battery,
-            vendorID: vendorID, productID: productID, locationID: locationID
         )
     }
 
