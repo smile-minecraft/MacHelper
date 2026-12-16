@@ -45622,6 +45622,51 @@
         "zh-Hans": { "stringUnit": { "state": "translated", "value": "正在整理结果…" } },
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "正在整理結果…" } }
       }
+    },
+    "Couldn’t read the alert settings: %@": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "No se pudieron leer los ajustes de alertas: %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "通知の設定を読み取れませんでした: %@" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "알림 설정을 읽을 수 없음: %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法读取通知设置：%@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法讀取通知設定：%@" } }
+      }
+    },
+    "Couldn’t read the fan settings: %@": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "No se pudieron leer los ajustes de los ventiladores: %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ファンの設定を読み取れませんでした: %@" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "팬 설정을 읽을 수 없음: %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法读取风扇设置：%@" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法讀取風扇設定：%@" } }
+      }
+    },
+    "The Trash rule is missing, so the Trash wasn’t emptied.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Falta la regla de la Papelera, así que no se vació la Papelera." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ゴミ箱のルールが見つからないため、ゴミ箱を空にしませんでした。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "휴지통 규칙이 없어 휴지통을 비우지 않았습니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "找不到废纸篓规则，因此没有清空废纸篓。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "找不到垃圾桶規則，所以沒有清空垃圾桶。" } }
+      }
+    },
+    "The cleaning rules couldn’t be loaded (%@), so the Trash wasn’t emptied.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "No se pudieron cargar las reglas de limpieza (%@), así que no se vació la Papelera." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "クリーンルールを読み込めなかったため（%@）、ゴミ箱を空にしませんでした。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "정리 규칙을 불러올 수 없어(%@) 휴지통을 비우지 않았습니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法加载清理规则（%@），因此没有清空废纸篓。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法載入清理規則（%@），所以沒有清空垃圾桶。" } }
+      }
+    },
+    "This file is too large to be a MacHelper settings file. Nothing was changed.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Este archivo es demasiado grande para ser un archivo de ajustes de MacHelper. No se cambió nada." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "このファイルは大きすぎるため、MacHelper の設定ファイルではありません。何も変更されていません。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 파일은 너무 커서 MacHelper 설정 파일이 아닙니다. 아무것도 변경되지 않았습니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这个文件太大，不是 MacHelper 的设置文件。没有更改任何设置。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這個檔案太大，不是 MacHelper 的設定檔。沒有變更任何設定。" } }
+      }
     }
   },
   "version": "1.0"
