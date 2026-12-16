@@ -10,28 +10,26 @@ final class MetricSources: @unchecked Sendable {
     let smc: SMC?
     let cpu = CPUSampler()
     let power: PowerSampler?
-    let hid = HIDTemperatureSensors()
+    let hid: HIDTemperatureSensors?
     let network = NetworkSampler()
     let disk = DiskSampler()
     let accessories = AccessoryBatterySampler()
     let fans: FanDriver?
-    private let keyLock = NSLock()
-    private var discoveredKeys: [FourCC]?
+    /// The SMC temperature keys, from the same provider the background recorder reads.
+    private let temperatureKeys: SMCTemperatureKeys
 
     /// Walking the SMC key table is slow, so it happens on first use, which is a sample taken
     /// off the main actor. On Apple Silicon `isAvailable` never needs it because HID exists.
-    var smcTemperatureKeys: [FourCC] {
-        keyLock.withLock {
-            if let discoveredKeys { return discoveredKeys }
-            let keys = smc.map { SMCTemperatures.discoverKeys($0) } ?? []
-            discoveredKeys = keys
-            return keys
-        }
-    }
+    /// The provider retries an incomplete answer, so a first walk that came back empty or
+    /// without a GPU key no longer sticks for the rest of the process.
+    var smcTemperatureKeys: [FourCC] { temperatureKeys.keys }
 
     init() {
         let smc = try? SMC()
+        let hid = HIDTemperatureSensors()
         self.smc = smc
+        self.hid = hid
+        temperatureKeys = SMCTemperatureKeys.live(smc: smc, hid: hid)
         power = PowerSampler(smc: smc)
         fans = smc.map { FanDriver(smc: $0) }
         // HID is preferred when it works; when it does not, both writers fall back to the

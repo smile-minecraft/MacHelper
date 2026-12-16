@@ -14,14 +14,16 @@ struct MonitorHardwareSampler {
     private let hid = HIDTemperatureSensors()
     private let fanDriver: FanDriver?
     private let power: PowerSampler?
-    private let temperatureKeys: [FourCC]
+    private let temperatureKeys: SMCTemperatureKeys
     private let lastReadings = LastReadings()
 
     init() {
         fanDriver = smc.map { FanDriver(smc: $0) }
         // Either source is enough: IOReport on Apple Silicon, the SMC `PSTR` rail on Intel.
         power = PowerSampler(smc: smc)
-        temperatureKeys = smc.map { SMCTemperatures.discoverKeys($0) } ?? []
+        // The same provider the app uses: a walk that fails, comes back empty or misses the GPU
+        // keys is retried with a growing pause instead of freezing for the life of the recorder.
+        temperatureKeys = SMCTemperatureKeys.live(smc: smc, hid: hid)
     }
 
     func sample(_ module: String) -> [String: Double] {
@@ -80,9 +82,9 @@ struct MonitorHardwareSampler {
         }
     }
 
-    /// HID when it exposes sensors, otherwise the SMC keys the app also discovers.
+    /// HID when it exposes sensors, otherwise the SMC keys the app also reads.
     private func temperatureReadings() -> [TemperatureReading]? {
-        TemperatureSources.readings(hid: hid, smc: smc, smcKeys: temperatureKeys)
+        TemperatureSources.readings(hid: hid, smc: smc, smcKeys: temperatureKeys.keys)
     }
 }
 

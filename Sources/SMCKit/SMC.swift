@@ -155,8 +155,20 @@ public final class SMC: @unchecked Sendable {
         }
     }
 
+    /// Every key the SMC exposes.
+    ///
+    /// An index the SMC rejects is skipped instead of failing the whole walk: one transient
+    /// rejection used to discard every key read before it, which left callers with an empty
+    /// table they could not tell apart from a machine with no keys.
     public func allKeys() throws -> [FourCC] {
-        try (0..<keyCount()).map { try key(at: $0) }
+        let count = try keyCount()
+        return Self.keyTable(count: count) { try key(at: $0) }
+    }
+
+    /// The keys at `0..<count`, skipping the indices `keyAt` rejects. Extracted so the skip rule
+    /// can be tested without an SMC.
+    static func keyTable(count: Int, keyAt: (Int) throws -> FourCC) -> [FourCC] {
+        (0..<max(0, count)).compactMap { try? keyAt($0) }
     }
 
     // MARK: Private

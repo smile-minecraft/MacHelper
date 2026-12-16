@@ -153,8 +153,11 @@ public enum SMCTemperatures {
     }
 
     /// All `T…` keys that currently decode to a plausible temperature.
-    public static func discoverKeys(_ smc: SMC) -> [FourCC] {
-        guard let keys = try? smc.allKeys() else { return [] }
+    ///
+    /// Throws when the SMC key table itself cannot be walked, so a caller that retries can tell
+    /// "this machine has no temperature keys" apart from "the walk failed".
+    public static func discoverKeysThrowing(_ smc: SMC) throws -> [FourCC] {
+        let keys = try smc.allKeys()
         return keys.filter { key in
             guard key.description.hasPrefix("T"),
                   let info = try? smc.keyInfo(key),
@@ -163,6 +166,12 @@ public enum SMCTemperatures {
             else { return false }
             return v > 5 && v < 130
         }
+    }
+
+    /// All `T…` keys that currently decode to a plausible temperature, or an empty list when the
+    /// key table cannot be walked.
+    public static func discoverKeys(_ smc: SMC) -> [FourCC] {
+        (try? discoverKeysThrowing(smc)) ?? []
     }
 
     public static func category(for key: FourCC) -> TemperatureReading.Category {
