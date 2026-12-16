@@ -105,15 +105,16 @@ public final class DiskScanner: @unchecked Sendable {
     private let options: ScanOptions
     private let lock = NSLock()
     private var counters = ScanProgress(files: 0, directories: 0, bytes: 0, unreadableDirectories: 0)
-    private var seenHardLinks = Set<UInt64>()
-    private var seenClones = Set<UInt64>()
     /// Files whose shared storage still needs counting. Workers only collect these;
     /// allocation happens in scanProtected after all workers finish, in path order,
     /// so the same directory always attributes shared blocks identically.
-    private var pendingShared: [PendingShared] = []
+    private var pendingShared: [SharedFile] = []
     private var cancelled = false
     /// Test seam: replaces the low-level directory attribute read for instances that set it.
     var directoryEnumeration: ((Int32, UnsafeMutablePointer<MHDirEntry>, Int32) -> Int32)? = nil
+    /// Test seam: receives the shared files a scan collected, just before they are attributed, so a
+    /// test can replay the attribution under a different ordering.
+    var sharedFilesObserver: (([SharedFile]) -> Void)? = nil
 
     public init(options: ScanOptions = ScanOptions()) { self.options = options }
 
@@ -229,6 +230,8 @@ public final class DiskScanner: @unchecked Sendable {
         var files = 0
         var bytes: UInt64 = 0
         // Files whose storage may be shared (hard links, APFS clones); resolved under the global lock.
+        // `path` is the directory's own path, the value `node.path` returns, so a shared file's full
+        // path costs one concatenation here instead of a recursive walk inside the sort.
         var shared: [SharedFile] = []
         let enumerate = directoryEnumeration ?? mh_read_dir_entries
 
@@ -283,7 +286,8 @@ public final class DiskScanner: @unchecked Sendable {
 
                 if e.linkCount > 1 {
                     shared.append(SharedFile(kind: .hardLink, key: UInt64(UInt32(bitPattern: e.devID)) << 40 ^ e.fileID,
-                                             full: alloc, unshared: 0, node: keep, dir: node, name: name))
+                                             full: alloc, unshared: 0, node: keep, dir: node, name: name,
+                                             sortKey: path + "/" + name))
                 } else if e.cloneRefCount > 1, e.cloneID != 0 {
                     // The private size is not in the directory listing (asking for it there
                     // doubles the listing cost), so read it for the files that share blocks.
@@ -300,7 +304,8 @@ public final class DiskScanner: @unchecked Sendable {
                     // its allocation is the safe answer: never report less than is really used.
                     let unshared = status == 0 ? min(privateSize, alloc) : alloc
                     shared.append(SharedFile(kind: .clone, key: e.cloneID, full: alloc,
-                                             unshared: unshared, node: keep, dir: node, name: name))
+                                             unshared: unshared, node: keep, dir: node, name: name,
+                                             sortKey: path + "/" + name))
                 } else {
                     record(alloc, keep: keep, in: node)
                     bytes += alloc
@@ -310,7 +315,7 @@ public final class DiskScanner: @unchecked Sendable {
 
         // Workers only collect shared files; ownership is decided later in one thread.
         lock.withLock {
-            pendingShared.append(contentsOf: shared.map { PendingShared(file: $0) })
+            pendingShared.append(contentsOf: shared)
             counters.files += files
             counters.directories += 1
             counters.bytes += bytes
@@ -325,29 +330,54 @@ public final class DiskScanner: @unchecked Sendable {
     /// scans of the same tree always attribute the same directory sizes.
     private func resolveSharedFilesDeterministically() {
         lock.lock()
-        let pending = pendingShared
+        let files = pendingShared
         lock.unlock()
-        guard !pending.isEmpty else { return }
-        let ordered = pending.sorted { a, b in
-            let ka = a.file.dir.path + "/" + a.file.name
-            let kb = b.file.dir.path + "/" + b.file.name
-            if ka != kb { return ka < kb }
-            if a.file.kind == .hardLink, b.file.kind == .clone { return true }
-            if a.file.kind == .clone, b.file.kind == .hardLink { return false }
-            return a.file.key < b.file.key
-        }
+        guard !files.isEmpty else { return }
+        sharedFilesObserver?(files)
+        let counted = Self.sharedAttribution(files: files)
         var extraBytes: UInt64 = 0
         lock.withLock {
-            for item in ordered {
-                let f = item.file
-                let first = f.kind == .hardLink ? seenHardLinks.insert(f.key).inserted : seenClones.insert(f.key).inserted
-                let counted = first ? f.full : (f.kind == .hardLink ? 0 : f.unshared)
-                record(counted, keep: f.node, in: f.dir)
-                extraBytes += counted
+            for (f, size) in zip(files, counted) {
+                record(size, keep: f.node, in: f.dir)
+                extraBytes += size
             }
             counters.bytes += extraBytes
             pendingShared = []
         }
+    }
+
+    /// Orders collected shared files by their full path and returns, for every file in `files`, the
+    /// bytes it contributes to the directory it was found in: the first file of a hard link, or of
+    /// an APFS clone family, counts its full allocation, later hard links count 0 and later clones
+    /// their private bytes.
+    ///
+    /// The order is the one the comparator always used — the full path string decides, ties go to
+    /// the hard link before the clone and then to the smaller key — so a directory whose name
+    /// extends another one with a character below "/" ("a-1" sorts before "a/") still decides
+    /// ownership the same way. What changed is only when the path is built: once per file, by the
+    /// worker that already holds its directory's path, instead of twice per comparison.
+    static func sharedAttribution(files: [SharedFile]) -> [UInt64] {
+        guard !files.isEmpty else { return [] }
+        var order = Array(files.indices)
+        order.sort { i, j in
+            let a = files[i], b = files[j]
+            // One comparison settles almost every pair: the two < checks are the strict order
+            // of String, so equal keys fall through to the tie-breaks exactly as != then < did.
+            if a.sortKey < b.sortKey { return true }
+            if b.sortKey < a.sortKey { return false }
+            if a.kind == .hardLink, b.kind == .clone { return true }
+            if a.kind == .clone, b.kind == .hardLink { return false }
+            return a.key < b.key
+        }
+        var counted = [UInt64](repeating: 0, count: files.count)
+        var seenHardLinks = Set<UInt64>()
+        var seenClones = Set<UInt64>()
+        for i in order {
+            let f = files[i]
+            let first = f.kind == .hardLink ? seenHardLinks.insert(f.key).inserted : seenClones.insert(f.key).inserted
+            counted[i] = first ? f.full : (f.kind == .hardLink ? 0 : f.unshared)
+        }
+        return counted
     }
 
     private func record(_ size: UInt64, keep: DiskNode?, in dir: DiskNode) {
@@ -360,7 +390,8 @@ public final class DiskScanner: @unchecked Sendable {
     }
 }
 
-private struct SharedFile {
+/// A shared file collected by a worker, attributed later in deterministic path order.
+struct SharedFile {
     enum Kind { case hardLink, clone }
     let kind: Kind
     let key: UInt64
@@ -369,11 +400,10 @@ private struct SharedFile {
     let node: DiskNode?
     let dir: DiskNode
     let name: String
-}
-
-/// A shared file collected by a worker, attributed later in deterministic path order.
-private struct PendingShared {
-    let file: SharedFile
+    /// The file's full path, `dir.path + "/" + name`, built once by the worker that found it.
+    /// Ownership is decided by sorting on this string, so it has to stay byte-for-byte what the
+    /// comparator used to rebuild for every comparison.
+    let sortKey: String
 }
 
 /// Shared stack of directories to read. `take()` blocks until work is available and returns nil
