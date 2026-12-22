@@ -5,13 +5,13 @@
 <h1 align="center">MacHelper</h1>
 
 <p align="center">
-  <b>macOS 14 以降向けネイティブ Swift 製メニューバーシステムモニタ、ファン制御、クリーナー、ディスク分析 & AI 対応 CLI（Apple Silicon 主対応、Intel は実験的）。</b>
+  <b>macOS 14 以降の Apple Silicon・Intel Mac 向けネイティブ Swift 製メニューバーシステムモニタ、ファン制御、クリーナー、ディスク分析 & AI 対応 CLI。</b>
 </p>
 
 <p align="center">
   <a href="https://github.com/smile-minecraft/MacHelper/releases/latest"><img src="https://img.shields.io/github/v/release/smile-minecraft/MacHelper?label=Release&color=5b8def" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-1f2430" alt="macOS 14+">
-  <img src="https://img.shields.io/badge/Platform-Apple%20Silicon%20%7C%20Intel%20(experimental)-1f2430" alt="Apple Silicon 主対応、Intel は実験的（実機未検証）">
+  <img src="https://img.shields.io/badge/Universal-Apple%20Silicon%20%26%20Intel-1f2430" alt="Universal (Apple Silicon & Intel)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-4cc38a" alt="MIT license"></a>
   <a href="https://smile-minecraft.github.io/MacHelper/"><img src="https://img.shields.io/badge/Website-Docs-5b8def" alt="Webサイトとドキュメント"></a>
 </p>
@@ -41,7 +41,7 @@
 
 ---
 
-MacHelper は、macOS 14 以降の Mac 向けにネイティブ Swift で開発された、無料・MIT ライセンスのメニューバー App および CLI ツールです。主な対応・テスト対象は Apple Silicon です。ユニバーサルバイナリのため Intel Mac にもインストールできますが、開発者が Intel Mac を所有しておらず実機テストを行っていないため、Intel 対応は実験的です。システムモニタ、ファンコントロール、キャッシュとジャンクのクリーン、ディスク容量の分析、App のアンインストール、起動項目管理、Homebrew アップデート、通知、システム調整、USB-C ケーブル診断、そしてリアクションするスライムマスコットを 1 つにまとめています。
+MacHelper は、macOS 14 以降の Apple Silicon および Intel Mac 向けにネイティブ Swift で開発された、無料・MIT ライセンスのメニューバー App および CLI ツールです。システムモニタ、ファンコントロール、キャッシュとジャンクのクリーン、ディスク容量の分析、App のアンインストール、起動項目管理、Homebrew アップデート、通知、システム調整、USB-C ケーブル診断、そしてリアクションするスライムマスコットを 1 つにまとめています。
 
 同梱の `machelper` CLI は `--json` 出力に対応し、個人情報マスク済みのワンショット診断レポート（`machelper report --json`）を生成できるほか、Claude Code や Codex などの AI コーディングアシスタント向けビルトインスキルも導入できます。ファイルを変更するコマンドはすべてまずプレビューを行い、`--yes` を渡すまで何も変更しません。
 
@@ -157,7 +157,7 @@ root Helper を有効にしている場合は、先に **設定 → Helper → H
 
 - **ローカルファースト。** MacHelper が測定・スキャン・保存するデータは Mac 内に留まります。アカウントもクラウド同期もバックグラウンド追跡もありません。
 - **このバージョンではテレメトリなし。** 現在テレメトリの受信先はなく、このバージョンは利用統計や診断データを一切送信せず、設定にもテレメトリのスイッチはありません。ソースコードには匿名テレメトリモジュール（`Sources/Telemetry`）が含まれていますが、無効のままです（`MHTelemetryEndpointURL` は空）。将来的に追加される場合はデフォルトでオフとし、リリースノートで告知します。
-- **ネットワーク接続。** デフォルトでは 4 時間ごとに Sparkle が GitHub Pages の appcast（`https://smile-minecraft.github.io/MacHelper/appcast.xml`）を読み込んでアップデートを確認します（**設定 → 一般 → アップデートを自動的に確認** でオフにできます）。その他の通信はユーザーの操作時のみ行われます：アップデート本体とリリースノートのダウンロード、Homebrew の確認・更新・アンインストール（`brew` 経由）、および `brew.sh` や **ヘルプ → Report a Problem…** などのリンクを開いたときです。
+- **ネットワーク接続。** デフォルトでは 4 時間ごとに Sparkle が GitHub Pages の appcast（`https://smile-minecraft.github.io/MacHelper/appcast.xml`）を読み込んでアップデートを確認します（**設定 → 一般 → アップデートを自動的に確認** でオフにできます）。その他の通信はユーザーの操作時のみ行われます：アップデート本体とリリースノートのダウンロード、Homebrew の確認・更新・アンインストール（`brew` 経由）、および `brew.sh` や **ヘルプ → 問題を報告…** などのリンクを開いたときです。
 
 ## 初回起動
 
@@ -228,14 +228,14 @@ MacHelper をインストールして Helper（初回起動時に案内）を設
 `machelper uninstall "App 名"` を実行して設定、キャッシュ、コンテナ、ログイン項目、Homebrew zap 一致項目をプレビューし、`--yes` を付けてゴミ箱へ移動します。`machelper uninstall --orphans` で削除済み App の残骸も探せます。
 
 **Intel Mac や古い macOS でも動作しますか？**
-macOS 14 以降向けのユニバーサルバイナリとして配布されるため Intel Mac にもインストールできますが、開発者は Intel Mac を所有しておらず実機でのテストは行っていません。Intel 対応は実験的であり、主な対応・テスト対象は Apple Silicon です。Intel Mac ではファン制御はデフォルトでオフになっているため、書き込むには **ファン** ウィンドウで **Experimental fan control** をオンにしてください。Apple Silicon 専用の消費電力内訳（CPU、GPU、メモリレール別）は Intel では利用できません。macOS 13 以前は非対応です。
+macOS 14 以降を搭載した Intel Mac はユニバーサルバイナリでサポートされています。Intel Mac では SMC の温度、ファン制御、システム全体消費電力が動作し、Apple Silicon 専用の消費電力内訳（CPU、GPU、メモリレール別）は利用できません。macOS 13 以前は非対応です。
 
 **MacHelper はどのようなデータを収集しますか？**
 収集しません。現在テレメトリの受信先はなく、このバージョンは利用統計を送信せず、設定にもテレメトリのスイッチはありません。ソースコードには無効状態の匿名テレメトリモジュールがありますが、将来導入される場合はデフォルトでオフにし、リリースノートで告知します。ネットワーク通信は Sparkle のアップデート確認（**設定 → 一般** でオフ可能）と、アップデートのダウンロードや Homebrew コマンド実行などユーザー操作時のみ行われます。
 
 ## ソースからのビルド
 
-必要なもの：macOS 14 以降の Mac（Apple Silicon でテスト済み。Intel はユニバーサルビルドですが実機未テスト）、Xcode 26 以降、[XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）。`make` を実行するとすべてのターゲット一覧が表示されます。
+必要なもの：Mac（Apple Silicon または Intel）、Xcode 26 以降、[XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）。`make` を実行するとすべてのターゲット一覧が表示されます。
 
 ```sh
 make setup      # ツール確認、Sparkle のダウンロード、MacHelper.xcodeproj の生成
@@ -306,7 +306,7 @@ CI（`.github/workflows/ci.yml`）はすべてのプッシュとプルリクエ�
 
 ## 問題の報告
 
-- **不具合報告と機能要望：** App 内の **ヘルプ → Report a Problem…** を選ぶとバージョン情報が入力済みの GitHub issue が開きます。[GitHub Issues](https://github.com/smile-minecraft/MacHelper/issues) から直接作成することもできます。
+- **不具合報告と機能要望：** App 内の **ヘルプ → 問題を報告…** を選ぶとバージョン情報が入力済みの GitHub issue が開きます。[GitHub Issues](https://github.com/smile-minecraft/MacHelper/issues) から直接作成することもできます。
 - **セキュリティ脆弱性：** 公開 issue は作成せず、リポジトリの **Security** タブにある GitHub の private vulnerability reporting を使用してください。詳細は [SECURITY.md](SECURITY.md) を参照してください。
 
 ## ライセンス
@@ -315,4 +315,4 @@ MIT — [LICENSE](LICENSE) を参照してください。
 
 ### サードパーティ製ライセンスと謝辞
 
-MacHelper は [GRDB.swift](https://github.com/groue/GRDB.swift)、[Sparkle](https://github.com/sparkle-project/Sparkle)、[swift-argument-parser](https://github.com/apple/swift-argument-parser)、および [Cubic 11](App/Resources/Fonts/Cubic_11-OFL.txt) フォント（SIL Open Font License 1.1）を使用しています。ライセンス全文は App 内の **ヘルプ → Acknowledgements** で確認できます。
+MacHelper は [GRDB.swift](https://github.com/groue/GRDB.swift)、[Sparkle](https://github.com/sparkle-project/Sparkle)、[swift-argument-parser](https://github.com/apple/swift-argument-parser)、および [Cubic 11](App/Resources/Fonts/Cubic_11-OFL.txt) フォント（SIL Open Font License 1.1）を使用しています。ライセンス全文は App 内の **ヘルプ → ライセンス情報** で確認できます。

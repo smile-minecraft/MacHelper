@@ -5,13 +5,13 @@
 <h1 align="center">MacHelper</h1>
 
 <p align="center">
-  <b>Native Swift menu bar monitor, fan controller, cleaner, disk analyzer, and AI-ready CLI for macOS 14+ (Apple Silicon; Intel experimental).</b>
+  <b>Native Swift menu bar monitor, fan controller, cleaner, disk analyzer, and AI-ready CLI for macOS 14+ on Apple Silicon and Intel.</b>
 </p>
 
 <p align="center">
   <a href="https://github.com/smile-minecraft/MacHelper/releases/latest"><img src="https://img.shields.io/github/v/release/smile-minecraft/MacHelper?label=Release&color=5b8def" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-1f2430" alt="macOS 14 or later">
-  <img src="https://img.shields.io/badge/Platform-Apple%20Silicon%20%7C%20Intel%20(experimental)-1f2430" alt="Apple Silicon primary; Intel experimental (untested on hardware)">
+  <img src="https://img.shields.io/badge/Universal-Apple%20Silicon%20%26%20Intel-1f2430" alt="Universal (Apple Silicon & Intel)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-4cc38a" alt="MIT license"></a>
   <a href="https://smile-minecraft.github.io/MacHelper/"><img src="https://img.shields.io/badge/Website-Docs-5b8def" alt="Website and documentation"></a>
 </p>
@@ -41,7 +41,7 @@
 
 ---
 
-MacHelper is a free, MIT-licensed menu bar app and CLI written in native Swift for macOS 14 or later. Apple Silicon is the primary and tested platform; releases ship as universal binaries that can install on Intel Macs, though Intel support is experimental because it has not been tested on real Intel hardware. It brings together a system monitor, fan control, a cache and junk cleaner, a disk space analyzer, an app uninstaller, startup-item management, Homebrew updates, alerts, system tweaks, USB-C cable diagnostics, and a reactive slime mascot.
+MacHelper is a free, MIT-licensed menu bar app and CLI written in native Swift for Apple Silicon and Intel Macs running macOS 14 or later. It brings together a system monitor, fan control, a cache and junk cleaner, a disk space analyzer, an app uninstaller, startup-item management, Homebrew updates, alerts, system tweaks, USB-C cable diagnostics, and a reactive slime mascot.
 
 The bundled `machelper` CLI speaks `--json`, generates a redacted one-shot diagnostic report (`machelper report --json`), and installs built-in skills for AI coding assistants such as Claude Code and Codex. Any command that modifies files previews first and changes nothing until you pass `--yes`.
 
@@ -228,14 +228,14 @@ Install via `brew install --cask smile-minecraft/tap/machelper`, run `machelper 
 Run `machelper uninstall "App Name"` to preview preferences, caches, containers, launch agents, and Homebrew zap matches, then add `--yes` to move them to the Trash. Run `machelper uninstall --orphans` to locate leftovers from apps already removed.
 
 **Does it work on Intel Macs or older macOS?**
-MacHelper ships as a universal build for macOS 14 or later, so it installs on Intel Macs, but the developer does not have an Intel Mac and has never tested it on real Intel hardware. Treat Intel support as experimental; Apple Silicon is the primary and tested platform. On Intel Macs, fan control is off by default — open the **Fans** window and turn on **Experimental fan control** if you want MacHelper to write fan speeds. Apple-Silicon-only power breakdown (per CPU, GPU, and memory rail) is unavailable on Intel. macOS 13 and earlier are not supported.
+Intel Macs running macOS 14 or later are supported via Universal binaries. SMC temperatures, fan control, and total system power work on Intel; the Apple-Silicon-only power breakdown (per CPU, GPU, and memory rail) is unavailable on Intel. macOS 13 and earlier are not supported.
 
 **What data does MacHelper collect?**
 None. There is no telemetry receiver, this release sends no usage statistics, and there is no telemetry toggle in Settings. The source code contains an unenabled anonymous telemetry module; if it is ever turned on in a future release, it will be off by default and announced in the release notes. MacHelper only connects to the network for Sparkle update checks (which can be disabled in **Settings → General**) and for actions you trigger, such as downloading updates or running Homebrew commands.
 
 ## Building
 
-Requirements: a Mac running macOS 14 or later (Apple Silicon is tested; Intel builds are universal but untested on real Intel hardware), Xcode 26 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). Run `make` to list all targets.
+Requirements: a Mac (Apple Silicon or Intel), Xcode 26 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). Run `make` to list all targets.
 
 ```sh
 make setup      # check tools, download Sparkle, generate MacHelper.xcodeproj

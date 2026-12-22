@@ -5,13 +5,13 @@
 <h1 align="center">MacHelper</h1>
 
 <p align="center">
-  <b>原生 Swift 打造的選單列系統監控、風扇控制、清理、磁碟分析與 AI 就緒 CLI 工具，支援 macOS 14+（主要支援 Apple Silicon，Intel 為實驗性）。</b>
+  <b>原生 Swift 打造的選單列系統監控、風扇控制、清理、磁碟分析與 AI 就緒 CLI 工具，支援 macOS 14+ 的 Apple Silicon 與 Intel Mac。</b>
 </p>
 
 <p align="center">
   <a href="https://github.com/smile-minecraft/MacHelper/releases/latest"><img src="https://img.shields.io/github/v/release/smile-minecraft/MacHelper?label=Release&color=5b8def" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-1f2430" alt="macOS 14+">
-  <img src="https://img.shields.io/badge/Platform-Apple%20Silicon%20%7C%20Intel%20(experimental)-1f2430" alt="主要支援 Apple Silicon，Intel 為實驗性（未經實機測試）">
+  <img src="https://img.shields.io/badge/Universal-Apple%20Silicon%20%26%20Intel-1f2430" alt="Universal (Apple Silicon & Intel)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-4cc38a" alt="MIT license"></a>
   <a href="https://smile-minecraft.github.io/MacHelper/"><img src="https://img.shields.io/badge/Website-Docs-5b8def" alt="官方網站與說明文件"></a>
 </p>
@@ -41,7 +41,7 @@
 
 ---
 
-MacHelper 是免費、以 MIT 授權開源的選單列 App 與 CLI 工具，使用原生 Swift 撰寫，適用於搭載 macOS 14 或以上版本的 Mac。主要支援與測試對象為 Apple Silicon；發布版本提供 Universal 執行檔，可安裝在 Intel Mac 上，但由於開發者沒有 Intel Mac，未經實機測試，Intel 支援屬於實驗性。它整合了系統監控、風扇控制、快取與垃圾清理、磁碟空間分析、App 解除安裝、啟動項目管理、Homebrew 更新、警示通知、系統調整、USB-C 線材診斷，以及會即時互動的史萊姆吉祥物。
+MacHelper 是免費、以 MIT 授權開源的選單列 App 與 CLI 工具，使用原生 Swift 撰寫，適用於搭載 macOS 14 或以上版本的 Apple Silicon 與 Intel Mac。它整合了系統監控、風扇控制、快取與垃圾清理、磁碟空間分析、App 解除安裝、啟動項目管理、Homebrew 更新、警示通知、系統調整、USB-C 線材診斷，以及會即時互動的史萊姆吉祥物。
 
 隨附的 `machelper` CLI 支援 `--json` 輸出、可一鍵產生去識別化診斷報告（`machelper report --json`），並能為 Claude Code、Codex 等 AI 程式助理安裝內建技能。所有會異動檔案的指令預設只做預覽，除非明確加上 `--yes`，否則不會改變任何內容。
 
@@ -157,7 +157,7 @@ brew install --cask smile-minecraft/tap/machelper
 
 - **本機優先。** MacHelper 所量測、掃描與儲存的資料都留在你的 Mac 上。沒有帳號、沒有雲端同步，也沒有背景追蹤。
 - **這個版本不含遙測。** 目前沒有任何遙測接收端，這個版本不會送出任何使用統計或診斷資料，設定中也沒有遙測開關。原始碼中保留了匿名遙測模組（`Sources/Telemetry`），但並未啟用（`MHTelemetryEndpointURL` 為空值）。若未來版本啟用遙測，會預設關閉並在版本說明中公告。
-- **網路連線。** MacHelper 預設每 4 小時會透過 Sparkle 讀取 GitHub Pages 上的 appcast（`https://smile-minecraft.github.io/MacHelper/appcast.xml`）來檢查更新，可在 **設定 → 一般 → 自動檢查更新** 關閉。其餘網路連線皆由使用者主動觸發：下載更新檔與更新說明、執行 Homebrew 更新／升級／解除安裝（透過 `brew`），或點擊外部連結（例如 `brew.sh` 與 **輔助說明 → Report a Problem…**）。
+- **網路連線。** MacHelper 預設每 4 小時會透過 Sparkle 讀取 GitHub Pages 上的 appcast（`https://smile-minecraft.github.io/MacHelper/appcast.xml`）來檢查更新，可在 **設定 → 一般 → 自動檢查更新** 關閉。其餘網路連線皆由使用者主動觸發：下載更新檔與更新說明、執行 Homebrew 更新／升級／解除安裝（透過 `brew`），或點擊外部連結（例如 `brew.sh` 與 **輔助說明 → 回報問題…**）。
 
 ## 第一次打開
 
@@ -228,14 +228,14 @@ MacHelper 目前仍處於 `0.x` 階段，CLI 輸出欄位與備份格式仍可�
 執行 `machelper uninstall "App 名稱"` 預覽偏好設定、快取、容器、啟動項目與 Homebrew zap 項目，接著加上 `--yes` 移至垃圾桶。執行 `machelper uninstall --orphans` 可找出已移除 App 的遺留檔案。
 
 **支援 Intel Mac 或較舊的 macOS 嗎？**
-MacHelper 提供支援 macOS 14 或以上版本的 Universal 執行檔，可以安裝在 Intel Mac 上；但開發者沒有 Intel Mac，從未實機測試，因此 Intel 支援屬於實驗性，主要支援與測試對象是 Apple Silicon。在 Intel Mac 上，風扇控制預設關閉，需先在 **風扇** 視窗自行開啟 **Experimental fan control** 才會寫入風扇轉速。僅限 Apple Silicon 的功耗細項（依 CPU、GPU 與記憶體電源軌拆分）在 Intel 上無法使用。不支援 macOS 13 及更早版本。
+搭載 macOS 14 或以上版本的 Intel Mac 透過 Universal 二進位檔獲得支援。SMC 溫度、風扇控制與系統總功耗可在 Intel 上運作；僅限 Apple Silicon 的功耗細項（依 CPU、GPU 與記憶體電源軌拆分）在 Intel 上無法使用。不支援 macOS 13 及更早版本。
 
 **MacHelper 會收集什麼資料？**
 不會收集任何資料。目前沒有遙測接收端，這個版本不送出任何使用統計，設定裡也沒有遙測開關。原始碼中雖有匿名遙測模組但未啟用；若未來加入，會預設關閉並在版本說明公告。MacHelper 只會為了 Sparkle 更新檢查（可在 **設定 → 一般** 關閉）與你主動觸發的操作（例如下載更新或執行 Homebrew 指令）而連線網路。
 
 ## 從原始碼建置
 
-需求：搭載 macOS 14 或以上版本的 Mac（Apple Silicon 經實機測試；Intel 提供 Universal 建置但未經實機測試）、Xcode 26 或以上版本，以及 [XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）。執行 `make` 可列出所有目標。
+需求：Mac（Apple Silicon 或 Intel）、Xcode 26 或以上版本，以及 [XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）。執行 `make` 可列出所有目標。
 
 ```sh
 make setup      # 檢查工具、下載 Sparkle、產生 MacHelper.xcodeproj
@@ -306,7 +306,7 @@ CI（`.github/workflows/ci.yml`）會在每次 push 與 pull request 時執行�
 
 ## 回報問題
 
-- **錯誤回報與功能建議：** 在 App 內選擇 **輔助說明 → Report a Problem…**，即可開啟已填好版本資訊的 GitHub issue；也可以直接前往 [GitHub Issues](https://github.com/smile-minecraft/MacHelper/issues) 回報。
+- **錯誤回報與功能建議：** 在 App 內選擇 **輔助說明 → 回報問題…**，即可開啟已填好版本資訊的 GitHub issue；也可以直接前往 [GitHub Issues](https://github.com/smile-minecraft/MacHelper/issues) 回報。
 - **安全漏洞：** 請勿開啟公開 issue。請使用 GitHub 儲存庫 **Security** 分頁的 private vulnerability reporting 通報，詳情請見 [SECURITY.md](SECURITY.md)。
 
 ## 授權
@@ -315,4 +315,4 @@ MIT — 詳見 [LICENSE](LICENSE)。
 
 ### 第三方授權與致謝
 
-MacHelper 使用了 [GRDB.swift](https://github.com/groue/GRDB.swift)、[Sparkle](https://github.com/sparkle-project/Sparkle)、[swift-argument-parser](https://github.com/apple/swift-argument-parser) 與 [Cubic 11](App/Resources/Fonts/Cubic_11-OFL.txt) 字型（SIL Open Font License 1.1）。完整授權全文可於 App 的 **輔助說明 → Acknowledgements** 查看。
+MacHelper 使用了 [GRDB.swift](https://github.com/groue/GRDB.swift)、[Sparkle](https://github.com/sparkle-project/Sparkle)、[swift-argument-parser](https://github.com/apple/swift-argument-parser) 與 [Cubic 11](App/Resources/Fonts/Cubic_11-OFL.txt) 字型（SIL Open Font License 1.1）。完整授權全文可於 App 的 **輔助說明 → 授權聲明** 查看。
