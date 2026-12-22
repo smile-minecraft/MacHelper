@@ -37,6 +37,9 @@ final class FanControlEngine: @unchecked Sendable {
     private var lastTick = Date()
     private var safetyTripped = false
     private var asleep = false
+    /// Set by `retireForOrphan()`. Once retired the engine never commands a fan again: the policy
+    /// loop is stopped and the XPC entry point refuses new policies.
+    private var retired = false
     private var lastError: String?
     private var lastControlCelsius: Double?
     private var lastHottest: Double?
@@ -44,7 +47,9 @@ final class FanControlEngine: @unchecked Sendable {
     private var nextReleaseRetryAt: Date?
     private var lowPowerTickDueAt: Date?
 
-    private static let policyURL = URL(fileURLWithPath: "/Library/Application Support/MacHelper/fan-policy.json")
+    /// The one file the Helper persists its policy to. The orphan cleanup deletes exactly this
+    /// file and nothing else.
+    static let policyURL = URL(fileURLWithPath: "/Library/Application Support/MacHelper/fan-policy.json")
 
     init(driver: FanDriver) {
         self.driver = driver
@@ -78,6 +83,9 @@ final class FanControlEngine: @unchecked Sendable {
     func apply(_ newPolicy: FanPolicy) throws {
         let validated = try newPolicy.validated()
         try queue.sync {
+            guard !retired else {
+                throw FanPolicyError.invalid("the helper is shutting down")
+            }
             guard driver.strategy.canControl || validated.mode == .automatic else {
                 throw FanPolicyError.invalid("this Mac's fans cannot be controlled (\(driver.strategy))")
             }
@@ -137,6 +145,9 @@ final class FanControlEngine: @unchecked Sendable {
     // MARK: Control loop (queue only)
 
     private func tick() {
+        // A retired engine has handed the fans back for good; only `retireForOrphan()` touches
+        // them from here on, so a wake or a late timer tick cannot take them back.
+        guard !retired else { return }
         guard !asleep else { return }
         let now = Date()
         // Automatic mode with nothing commanded needs only occasional liveness checks:
@@ -342,6 +353,43 @@ final class FanControlEngine: @unchecked Sendable {
             controllers.removeAll()
             rescheduleTimerLocked()
         }
+    }
+
+    // MARK: Orphan shutdown
+
+    /// Retires the engine for good: stops the policy loop and hands every fan back to the firmware.
+    ///
+    /// Called by `OrphanMonitor` once it is sure the app is gone. Idempotent and safe to call
+    /// again while a release is failing: the retirement is latched, so a retry keeps the engine
+    /// from taking the fans back in between. Returns true only when every fan is confirmed out of
+    /// manual mode; the caller must not delete anything or exit on false.
+    func retireForOrphan() -> Bool {
+        queue.sync {
+            if !retired {
+                retired = true
+                policy = .automatic
+                controllers.removeAll()
+                lowPowerTickDueAt = nil
+                timer?.cancel()
+                timer = nil
+                engineLog.notice("Retiring the fan policy: handing every fan to firmware")
+            }
+            // Retried on every call, not only the first: a fan whose release failed is still in
+            // `commanded`, and `restoreAllAutomatic` is a best-effort sweep that also catches a
+            // fan the firmware left in manual mode outside our tracking.
+            driver.restoreAllAutomatic()
+            for fan in commanded.keys.sorted() { _ = release(fan: fan) }
+            return fansAreAutomaticLocked()
+        }
+    }
+
+    /// True when the Helper holds no fan and the SMC agrees every fan is under firmware control.
+    /// A fan that could not be read is not evidence of anything, so a short read fails closed.
+    private func fansAreAutomaticLocked() -> Bool {
+        guard commanded.isEmpty else { return false }
+        let readings = driver.readFans()
+        guard readings.count == driver.strategy.fanCount else { return false }
+        return readings.allSatisfy { $0.mode == .automatic }
     }
 
     // MARK: Persistence

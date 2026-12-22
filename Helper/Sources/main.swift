@@ -40,6 +40,11 @@ engine.start()
 let powerObserver = PowerObserver(onSleep: { engine.willSleep() }, onWake: { engine.didWake() })
 powerObserver.start(queue: DispatchQueue(label: "com.machelper.helper.power"))
 
+// Orphan watch: if the app this helper belongs to is gone for good, hand the fans back and exit.
+// Nil (and monitoring off) when the helper is not running from inside an app bundle.
+let orphanMonitor = OrphanMonitor(engine: engine)
+orphanMonitor?.start()
+
 let delegate = ListenerDelegate(driver: driver, engine: engine, clientRequirement: { ClientVerifier.requirement() })
 let listener = NSXPCListener(machServiceName: HelperConstants.machServiceName)
 listener.delegate = delegate
