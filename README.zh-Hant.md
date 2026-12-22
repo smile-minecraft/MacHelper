@@ -28,11 +28,13 @@
 <p align="center">
   <a href="#為什麼選擇-machelper">為什麼選擇 MacHelper</a> ·
   <a href="#安裝">安裝</a> ·
+  <a href="#移除">移除</a> ·
   <a href="#功能">功能</a> ·
-  <a href="#隱私與遙測">隱私</a> ·
+  <a href="#隱私">隱私</a> ·
   <a href="#第一次打開">第一次打開</a> ·
   <a href="#命令列">CLI</a> ·
   <a href="#搭配-ai-agent-使用">AI Agent</a> ·
+  <a href="#相容性">相容性</a> ·
   <a href="#常見問題">常見問題</a> ·
   <a href="#從原始碼建置">建置開發</a>
 </p>
@@ -66,6 +68,13 @@ brew install --cask smile-minecraft/tap/machelper
 
 **自動更新：** MacHelper 會在背景檢查新版本，並在側邊欄、選單列面板與設定中顯示 **更新到 x.y.z** 按鈕。在你主動點擊前不會下載或安裝任何更新。更新內容會依照你選定的 App 語言顯示。
 
+### 移除
+
+- **Homebrew：** 執行 `brew uninstall --cask machelper`。若要連同設定、快取、記錄檔與歷史記錄一併清除，請加上 `--zap`（`brew uninstall --cask --zap machelper`）。
+- **手動安裝：** 將 **MacHelper** 拖進垃圾桶。
+
+若已啟用 root Helper，可以先在 **設定 → Helper → 關閉 Helper** 將它關閉。App 移除後，Helper 會在幾分鐘內將風扇交還系統自動控制、清除自己的設定並自行結束。
+
 ## 功能
 
 ### 介面導覽
@@ -80,7 +89,7 @@ brew install --cask smile-minecraft/tap/machelper
   <img src="docs/images/overview.png" width="860" alt="MacHelper 概覽視窗：顯示像素史萊姆吉祥物、健康分數 96、八個即時指標磚與高佔用 App">
 </p>
 
-選單列彈出面板將遙測資訊分成 CPU、GPU、記憶體、SSD、網路與功耗分頁（在支援的 Mac 上還會顯示電池與已連線的配件），底部則提供風扇控制與常用工具的快速捷徑：
+選單列彈出面板將監控讀數分成 CPU、GPU、記憶體、SSD、網路與功耗分頁（在支援的 Mac 上還會顯示電池與已連線的配件），底部則提供風扇控制與常用工具的快速捷徑：
 
 <table>
   <tr>
@@ -144,11 +153,11 @@ brew install --cask smile-minecraft/tap/machelper
 | **主題與材質** | 支援淺色、深色或跟隨系統外觀；純色（Solid）、霧面（Frosted）或液態玻璃（Liquid Glass）表面材質；Instrument 與像素復古（Pixel Retro）預設主題；支援匯入 VS Code 主題；各介面皆經對比度檢查確保清晰可讀。 |
 | **多國語言** | 支援六種介面語言：英文、繁體中文、簡體中文、日文、韓文與西班牙文，可在 **設定 → 一般 → 語言** 獨立於 macOS 指定。 |
 
-## 隱私與遙測
+## 隱私
 
-- **預設本機優先（Local-first）。** MacHelper 所量測、掃描與儲存的一切資料都留在你的 Mac 上。沒有帳號、沒有雲端同步，也沒有背景追蹤。除了檢查更新外，除非你主動開啟遙測，否則不會發出任何網路請求。
-- **可選遙測（預設關閉）。** 你可以在 **設定 → 一般 → 隱私權與診斷** 自願開啟，分享匿名使用次數與粗略效能診斷（App 版本、macOS 版本、晶片系列與去識別化功能計數器）。
-- **零敏感資料。** 絕不收集任何檔案路徑、程序名稱、磁碟內容、主機名稱或個人識別資訊。資料送出前可在設定內預覽確切的 JSON 負載內容，且關閉遙測會立即清除匿名識別碼與任何排隊中的事件。
+- **本機優先。** MacHelper 所量測、掃描與儲存的資料都留在你的 Mac 上。沒有帳號、沒有雲端同步，也沒有背景追蹤。
+- **這個版本不含遙測。** 目前沒有任何遙測接收端，這個版本不會送出任何使用統計或診斷資料，設定中也沒有遙測開關。原始碼中保留了匿名遙測模組（`Sources/Telemetry`），但並未啟用（`MHTelemetryEndpointURL` 為空值）。若未來版本啟用遙測，會預設關閉並在版本說明中公告。
+- **網路連線。** MacHelper 預設每 4 小時會透過 Sparkle 讀取 GitHub Pages 上的 appcast（`https://smile-minecraft.github.io/MacHelper/appcast.xml`）來檢查更新，可在 **設定 → 一般 → 自動檢查更新** 關閉。其餘網路連線皆由使用者主動觸發：下載更新檔與更新說明、執行 Homebrew 更新／升級／解除安裝（透過 `brew`），或點擊外部連結（例如 `brew.sh` 與 **輔助說明 → 回報問題…**）。
 
 ## 第一次打開
 
@@ -192,6 +201,15 @@ machelper clean --json                   # 預覽清理；加上 --yes 前先向
 
 給語言模型閱讀的友善索引位於 [llms.txt](llms.txt)。
 
+## 相容性
+
+MacHelper 目前仍處於 `0.x` 階段，CLI 輸出欄位與備份格式仍可能隨版本調整。
+
+自 `1.0` 起，專案承諾：
+
+- **CLI JSON 輸出：** 在同一個 `schemaVersion` 內，欄位只會增加，不會移除或改名。
+- **設定備份：** 較新版本可以匯入較舊版本匯出的設定備份。
+
 ## 常見問題
 
 **有沒有免費開源、可以取代 CleanMyMac 或 iStat Menus 的工具？**
@@ -213,7 +231,7 @@ machelper clean --json                   # 預覽清理；加上 --yes 前先向
 搭載 macOS 14 或以上版本的 Intel Mac 透過 Universal 二進位檔獲得支援。SMC 溫度、風扇控制與系統總功耗可在 Intel 上運作；僅限 Apple Silicon 的功耗細項（依 CPU、GPU 與記憶體電源軌拆分）在 Intel 上無法使用。不支援 macOS 13 及更早版本。
 
 **MacHelper 會收集什麼資料？**
-預設情況下，除了檢查更新之外不會有任何資料離開你的 Mac。若你在 **設定 → 一般 → 隱私權與診斷** 主動開啟遙測，MacHelper 只會傳送嚴格匿名的使用次數與粗略效能診斷（App 版本、macOS 版本、晶片系列），不包含任何檔案路徑、程序名稱或個人識別資訊。你可以隨時預覽確切的 JSON 負載內容並關閉。
+不會收集任何資料。目前沒有遙測接收端，這個版本不送出任何使用統計，設定裡也沒有遙測開關。原始碼中雖有匿名遙測模組但未啟用；若未來加入，會預設關閉並在版本說明公告。MacHelper 只會為了 Sparkle 更新檢查（可在 **設定 → 一般** 關閉）與你主動觸發的操作（例如下載更新或執行 Homebrew 指令）而連線網路。
 
 ## 從原始碼建置
 
@@ -286,6 +304,15 @@ CI（`.github/workflows/ci.yml`）會在每次 push 與 pull request 時執行�
 
 </details>
 
+## 回報問題
+
+- **錯誤回報與功能建議：** 在 App 內選擇 **輔助說明 → 回報問題…**，即可開啟已填好版本資訊的 GitHub issue；也可以直接前往 [GitHub Issues](https://github.com/smile-minecraft/MacHelper/issues) 回報。
+- **安全漏洞：** 請勿開啟公開 issue。請使用 GitHub 儲存庫 **Security** 分頁的 private vulnerability reporting 通報，詳情請見 [SECURITY.md](SECURITY.md)。
+
 ## 授權
 
 MIT — 詳見 [LICENSE](LICENSE)。
+
+### 第三方授權與致謝
+
+MacHelper 使用了 [GRDB.swift](https://github.com/groue/GRDB.swift)、[Sparkle](https://github.com/sparkle-project/Sparkle)、[swift-argument-parser](https://github.com/apple/swift-argument-parser) 與 [Cubic 11](App/Resources/Fonts/Cubic_11-OFL.txt) 字型（SIL Open Font License 1.1）。完整授權全文可於 App 的 **輔助說明 → 授權聲明** 查看。
