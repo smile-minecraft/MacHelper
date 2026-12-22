@@ -131,9 +131,9 @@ final class MemoryWatch {
     /// doing.
     static let sampleTolerance: TimeInterval = 12
     /// Files kept in the log folder; older ones are deleted as a new one is written.
-    static let fileLimit = 10
+    nonisolated static let fileLimit = 10
     /// Samples a file carries: the last two hours at one sample a minute.
-    static let fileSampleLimit = 120
+    nonisolated static let fileSampleLimit = 120
 
     private var detector = MemoryGrowthDetector()
     private var timer: Timer?
