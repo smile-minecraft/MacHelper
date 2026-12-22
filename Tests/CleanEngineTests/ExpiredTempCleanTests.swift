@@ -520,10 +520,10 @@ import Testing
     }
 
     @Test func parseOpenFilesOutputKeepsNewlinesAndRejectsGarbage() {
-        let bytes: [UInt8] = Array("p181\0".utf8) + [0x0A] + Array("fcwd\0".utf8) + Array("n/tmp/a\nb\0".utf8) + [0x0A] + Array("ftxt\0".utf8)
-        #expect(ExpiredTempClean.parseOpenFilesOutput(Data(bytes)) == ["/tmp/a\nb"])
+        let output = Data("p181\0\nfcwd\0n/tmp/a\nb\0\nftxt\0".utf8)
+        #expect(ExpiredTempClean.parseOpenFilesOutput(output) == ["/tmp/a\nb"])
 
-        let raw = Data("p1\0".utf8) + Array("n/x y\0".utf8)
+        let raw = Data("p1\0n/x y\0".utf8)
         #expect(ExpiredTempClean.parseOpenFilesOutput(raw) == ["/x y"])
 
         #expect(ExpiredTempClean.parseOpenFilesOutput(Data([0x0A, 0x0A])) == [])

@@ -45,9 +45,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .build
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
+          # The compatibility job runs the same tests on other runner labels, and every one of
+          # them reports runner.os as macOS, so the architecture keeps the caches apart.
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
           restore-keys: |
-            spm-${{ runner.os }}-
+            spm-${{ runner.os }}-${{ runner.arch }}-
       - name: Run Swift package tests
         run: scripts/ci/run-tests.sh --package-only
 
@@ -132,7 +134,7 @@ jobs:
       - name: Build the universal app (ad-hoc signed)
         run: |
           make build CONFIGURATION=Release \
-            XCODEBUILD_FLAGS="-clonedSourcePackagesDirPath build/SourcePackages COMPILER_INDEX_STORE_ENABLE=NO -destination 'generic/platform=macOS' ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
+            XCODEBUILD_FLAGS="-clonedSourcePackagesDirPath build/SourcePackages COMPILER_INDEX_STORE_ENABLE=NO SWIFT_EMIT_LOC_STRINGS=YES -destination 'generic/platform=macOS' ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
       - name: Verify universal binaries
         run: |
           app="build/Build/Products/Release/MacHelper.app"
@@ -146,6 +148,61 @@ jobs:
             echo "$(basename "$bin"): $archs"
             [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
           done
+      # `make build` puts its derived data in build/, where check.py looks by default, and its
+      # glob covers the Objects-normal directory of each architecture in the universal build.
+      - name: Check that every string is translated
+        run: python3 scripts/l10n/check.py
       - name: Show the build log
         if: failure()
         run: tail -80 build/xcodebuild-Release.log || true
+
+  compatibility:
+    name: Compatibility (${{ matrix.name }})
+    # Same tests on the two older runner labels: package tests plus a CLI smoke test. Failures
+    # that only happen on the older system or on Intel are real and get fixed, not skipped.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS 15 Apple silicon
+            runner: macos-15
+          - name: macOS 15 Intel
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Select newest stable Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Cache SwiftPM build artifacts
+        uses: actions/cache@v4
+        with:
+          path: .build
+          # runner.os is macOS on every runner label, so the label and the architecture are what
+          # keep each runner's cache separate from the others.
+          key: spm-${{ matrix.runner }}-${{ runner.arch }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
+          restore-keys: |
+            spm-${{ matrix.runner }}-${{ runner.arch }}-
+      - name: Run Swift package tests
+        run: scripts/ci/run-tests.sh --package-only
+      - name: Build the CLI and check its JSON on this system
+        run: |
+          # The package's executable product is `machelper` (see Package.swift).
+          swift build --product machelper
+          bin="$(swift build --product machelper --show-bin-path)/machelper"
+          mkdir -p build
+          code=0
+          "$bin" status --json > build/cli-status.json || code=$?
+          echo "machelper status --json exited with $code"
+          python3 - <<'PY'
+          import json, sys
+          with open("build/cli-status.json", encoding="utf-8") as handle:
+              status = json.load(handle)
+          if "schemaVersion" not in status:
+              sys.exit("status --json printed JSON without a schemaVersion field")
+          print("schemaVersion:", status["schemaVersion"])
+          PY
+          exit "$code"
