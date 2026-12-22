@@ -7,7 +7,7 @@ MacHelper 在 App 被移除後會交還風扇並清理背景 Helper，隱藏沒�
 ### 隱私與輔助說明
 - **沒有接收端點時隱藏遙測開關**：本版沒有接收遙測的伺服器，設定裡的遙測開關先前打開也不會送出任何資料。現在未設定接收網址時不會顯示該開關，也不會排入任何事件，導覽畫面的說明文字也已同步更正。
 - **回報問題…**：於輔助說明選單新增，會開啟 GitHub issue 頁面並預先填入 App 版本、build 編號、macOS 版本與晶片家族，不含其他資料。
-- **授權聲明**：於輔助說明選單新增，可直接在本機 App 內檢視 GRDB、Sparkle、swift-argument-parser 與 Cubic 11 字型的授權全文。
+- **授權聲明**：於輔助說明選單新增，可直接在 App 內檢視 GRDB、Sparkle、swift-argument-parser 與 Cubic 11 字型的授權全文。
 - **安全政策與問題範本**：新增 `SECURITY.md` 與 GitHub issue 範本。
 
 ### 清理
