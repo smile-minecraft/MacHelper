@@ -134,7 +134,7 @@ jobs:
       - name: Build the universal app (ad-hoc signed)
         run: |
           make build CONFIGURATION=Release \
-            XCODEBUILD_FLAGS="-clonedSourcePackagesDirPath build/SourcePackages COMPILER_INDEX_STORE_ENABLE=NO -destination 'generic/platform=macOS' ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
+            XCODEBUILD_FLAGS="-clonedSourcePackagesDirPath build/SourcePackages COMPILER_INDEX_STORE_ENABLE=NO SWIFT_EMIT_LOC_STRINGS=YES -destination 'generic/platform=macOS' ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER="
       - name: Verify universal binaries
         run: |
           app="build/Build/Products/Release/MacHelper.app"

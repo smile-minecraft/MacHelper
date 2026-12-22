@@ -5,9 +5,19 @@ import glob, json, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DERIVED_DATA = os.environ.get('DERIVED_DATA', 'build')
 B = os.path.join(ROOT, DERIVED_DATA, 'Build/Intermediates.noindex')
-TARGETS = {'App/Resources/Localizable.xcstrings': B + '/MacHelper.build/Release/MacHelper.build/Objects-normal/*/*.stringsdata',
-           'Sources/CleanEngine/Localizable.xcstrings': B + '/MacHelperKit.build/Release/CleanEngine-t.build/Objects-normal/*/*.stringsdata',
-           'Sources/Diagnostics/Localizable.xcstrings': B + '/MacHelperKit.build/Release/Diagnostics-t.build/Objects-normal/*/*.stringsdata'}
+TARGETS = {
+    'App/Resources/Localizable.xcstrings': [
+        B + '/MacHelper.build/Release/MacHelper.build/Objects-normal/*/*.stringsdata',
+    ],
+    'Sources/CleanEngine/Localizable.xcstrings': [
+        B + '/MacHelperKit.build/Release/CleanEngine-t.build/Objects-normal/*/*.stringsdata',
+        B + '/MacHelperKit.build/Release/CleanEngine.build/Objects-normal/*/*.stringsdata',
+    ],
+    'Sources/Diagnostics/Localizable.xcstrings': [
+        B + '/MacHelperKit.build/Release/Diagnostics-t.build/Objects-normal/*/*.stringsdata',
+        B + '/MacHelperKit.build/Release/Diagnostics.build/Objects-normal/*/*.stringsdata',
+    ],
+}
 LANGS = ['zh-Hant', 'zh-Hans', 'ja', 'ko', 'es']
 TRIVIAL = re.compile(r'^[\s%@lldf°·:：()/–-]*( ?(rpm|°C|W|s))?$|^(App|CPU|GPU|GB)$')
 PLACEHOLDER = re.compile(r'%(?:\d+\$)?(hh|h|ll|l|q|z|t|j)?([@dDiuUxXoOfFeEgGcCsSpaA])')
@@ -22,14 +32,18 @@ def placeholders(text):
 # change verify its own catalog without reading the shared Localizable.xcstrings.
 ONLY = os.environ.get('L10N_ONLY', '')
 ok = True
-for cat, pattern in TARGETS.items():
+for cat, patterns in TARGETS.items():
     if ONLY and ONLY not in cat:
         continue
     used = set()
-    found = glob.glob(pattern)
+    found = sorted({path for pattern in patterns for path in glob.glob(pattern)})
     if not found:
-        print(f'ERROR: {cat}: no .stringsdata files matched {pattern}: run a Release build into '
+        joined = ', '.join(patterns)
+        print(f'ERROR: {cat}: no .stringsdata files matched [{joined}]: run a Release build into '
               f'{os.path.join(ROOT, DERIVED_DATA)} or point DERIVED_DATA at its derived data', file=sys.stderr)
+        kit_dir = os.path.join(B, 'MacHelperKit.build/Release')
+        if os.path.isdir(kit_dir):
+            print(f'  MacHelperKit.build/Release entries: {sorted(os.listdir(kit_dir))}', file=sys.stderr)
         ok = False
     for f in found:
         for table, entries in json.load(open(f)).get('tables', {}).items():
