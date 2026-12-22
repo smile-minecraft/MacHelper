@@ -69,6 +69,9 @@ notarize() {
 }
 
 # The Homebrew cask for this release, for a tap repository (homebrew-tap/Casks/machelper.rb).
+# The Helper's label stays out of `uninstall launchctl`: `brew upgrade` runs uninstall too, so
+# removing the registration would drop the Helper the replacing copy needs; once the app is gone
+# the Helper returns the fans and exits by itself.
 write_cask() {
   cat <<CASK
 cask "machelper" do
@@ -91,7 +94,8 @@ cask "machelper" do
             ],
             quit:      "com.machelper.MacHelper"
 
-  zap trash: [
+  zap delete: "/Library/Application Support/MacHelper",
+      trash:  [
     "~/Library/Application Support/MacHelper",
     "~/Library/Caches/com.machelper.MacHelper",
     "~/Library/HTTPStorages/com.machelper.MacHelper",
@@ -146,11 +150,89 @@ TAPREADME
   echo "  brew install --cask smile-minecraft/tap/machelper now installs $VERSION"
 }
 
+# The changed paths in $1 that .github/workflows/ci.yml does not ignore: an empty answer means a
+# commit touching only these paths starts no CI run at all.
+ci_unignored_paths() {
+  python3 - "$1" <<'PY'
+import fnmatch, sys
+
+globs, in_on, in_list = [], False, False
+for raw in open(".github/workflows/ci.yml", encoding="utf-8"):
+    line = raw.rstrip("\n")
+    if not line.strip() or line.lstrip().startswith("#"):
+        continue
+    if not line[0].isspace():
+        in_on, in_list = line.startswith("on:"), False
+        continue
+    if not in_on:
+        continue
+    item = line.strip()
+    if item.startswith("paths-ignore:"):
+        in_list = True
+    elif item.startswith("-"):
+        if in_list:
+            globs.append(item[1:].strip().strip("'\""))
+    else:
+        in_list = False
+
+kept = [path for path in sys.argv[1].splitlines()
+        if path.strip() and not any(fnmatch.fnmatch(path, glob) for glob in globs)]
+print("\n".join(kept))
+PY
+}
+
+# A release is cut from a commit CI has already passed. A commit that touches only paths-ignore
+# files starts no run, so the newest first-parent ancestor with a run stands in for it, as long as
+# every file changed since that ancestor is ignored too.
+check_head_ci() {
+  if [[ "${SKIP_CI_CHECK:-0}" == 1 ]]; then
+    echo "⚠️  SKIP_CI_CHECK=1: the CI result on HEAD is NOT checked. Only do this when the run is known to be green." >&2
+    return 0
+  fi
+  echo "→ Checking that CI passed on HEAD"
+  git fetch -q origin main || fail "Couldn't fetch origin main."
+  local head origin_head
+  head="$(git rev-parse HEAD)"
+  origin_head="$(git rev-parse origin/main)"
+  [[ "$head" == "$origin_head" ]] \
+    || fail "HEAD ($(git rev-parse --short "$head")) is not origin/main ($(git rev-parse --short "$origin_head")): release the commit that is pushed."
+
+  local commit="$head" hops=0 run
+  while true; do
+    run="$(gh run list --workflow CI --branch main --commit "$commit" --limit 1 \
+      --json status,conclusion,url --jq '.[0] // empty | [.status, .conclusion, .url] | @tsv')" \
+      || fail "gh run list failed for $(git rev-parse --short "$commit"); is gh installed and logged in?"
+    [[ -z "$run" ]] || break
+    (( hops < 30 )) || fail "No CI run for $(git rev-parse --short "$head") or any of its 30 first-parent ancestors."
+    commit="$(git rev-parse "$commit^")" || fail "Ran out of history looking for a CI run."
+    hops=$((hops + 1))
+  done
+
+  local state conclusion url rest
+  state="${run%%$'\t'*}"
+  rest="${run#*$'\t'}"
+  conclusion="${rest%%$'\t'*}"
+  url="${rest#*$'\t'}"
+  [[ "$state" == completed ]] || fail "CI for $(git rev-parse --short "$commit") is $state, not finished: $url"
+  [[ "$conclusion" == success ]] || fail "CI for $(git rev-parse --short "$commit") ended as $conclusion: $url"
+  if [[ "$commit" != "$head" ]]; then
+    local changed unignored
+    changed="$(git diff --name-only "$commit".."$head")"
+    unignored="$(ci_unignored_paths "$changed")" || fail "Couldn't compare the commits since the last CI run."
+    [[ -z "$unignored" ]] \
+      || fail "CI last ran on $(git rev-parse --short "$commit") and the commits since then touch files it builds: ${unignored//$'\n'/ }"
+    echo "  HEAD $(git rev-parse --short "$head") only touches ignored paths; CI passed on $(git rev-parse --short "$commit")"
+  fi
+  echo "  CI: $url"
+}
+
 prepare() {
   if [[ "$ACTION" == prepare ]]; then
     [[ "$(git branch --show-current)" == main ]] || fail "Switch to main first."
     [[ -z "$(git status --porcelain)" ]] || fail "The working tree has uncommitted changes; commit or stash them first."
     git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && fail "Tag $TAG already exists."
+    # The tests below run on this Mac; they say nothing about what CI found on main.
+    check_head_ci
   fi
   [[ -n "$(release_notes)" ]] || fail "CHANGELOG.md has no \"## [$VERSION]\" section."
   # The in-app update window shows the notes in the app's language (see scripts/sparkle/appcast.sh).
@@ -180,7 +262,20 @@ prepare() {
   grep -q "MARKETING_VERSION: \"$VERSION\"" project.yml || fail "Couldn't set MARKETING_VERSION in project.yml."
 
   echo "→ Running tests"
-  swift test --quiet > build/release-tests.log 2>&1 || { tail -30 build/release-tests.log; restore_version; fail "Tests failed (log: build/release-tests.log)."; }
+  # The app tests build MacHelper.app, which links the Sparkle framework project.yml points at.
+  scripts/sparkle/fetch.sh || { restore_version; fail "Couldn't fetch Sparkle."; }
+  mkdir -p build
+  if [[ "$ACTION" == build ]]; then
+    # A trial build runs the package tests only.
+    swift test --quiet > build/release-tests.log 2>&1 \
+      || { tail -30 build/release-tests.log; restore_version; fail "Tests failed (log: build/release-tests.log)."; }
+  else
+    # A release runs the package tests and the app tests, like CI does. run-tests.sh builds into
+    # build/ while the release build below uses build/release/DerivedData, so neither covers the
+    # other's output.
+    scripts/ci/run-tests.sh > build/release-tests.log 2>&1 \
+      || { tail -40 build/release-tests.log; restore_version; fail "Tests failed (log: build/release-tests.log)."; }
+  fi
 
   signing_identity
   echo "  signing as: $SIGN_IDENTITY"
@@ -195,7 +290,6 @@ prepare() {
   echo "→ Building $VERSION ($BUILD_NUMBER)"
   rm -rf "$OUT"
   mkdir -p "$OUT"
-  scripts/sparkle/fetch.sh
   xcodegen generate --quiet
   local log="$OUT/xcodebuild.log"
   # A clean build in its own folder, signed with Developer ID and a secure timestamp (both needed
@@ -212,6 +306,13 @@ prepare() {
     restore_version
     fail "Build failed (log: $log)."
   fi
+  # The strings this build extracted are the ones that ship, so they must all be translated.
+  echo "→ Checking translations"
+  DERIVED_DATA=build/release/DerivedData python3 scripts/l10n/check.py || {
+    restore_version
+    fail "Untranslated strings or an untranslated key (see the list above)."
+  }
+
   local app=build/release/DerivedData/Build/Products/Release/MacHelper.app
 
   # Sparkle's release archive is signed for distribution, but its nested XPC services

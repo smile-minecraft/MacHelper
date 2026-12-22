@@ -28,7 +28,8 @@ for cat, pattern in TARGETS.items():
     used = set()
     found = glob.glob(pattern)
     if not found:
-        print(f'ERROR: {cat}: no .stringsdata files matched {pattern} (was the Release build run?)', file=sys.stderr)
+        print(f'ERROR: {cat}: no .stringsdata files matched {pattern}: run a Release build into '
+              f'{os.path.join(ROOT, DERIVED_DATA)} or point DERIVED_DATA at its derived data', file=sys.stderr)
         ok = False
     for f in found:
         for table, entries in json.load(open(f)).get('tables', {}).items():
