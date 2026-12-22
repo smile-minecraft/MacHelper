@@ -490,12 +490,12 @@ private func profilerJSON(_ body: String) -> Data { Data(body.utf8) }
         }
         defer { releasePool() }
         // Wait until the pool stops handing out new threads: no worker started in 200 ms. That
-        // is the saturated state the deadline has to survive.
+        // is the saturated state the deadline has to survive. None may start at all when other
+        // tests already hold the pool, which is the same state.
         var startedWorkers = 0
         while startedWorkers < queued, running.wait(timeout: .now() + 0.2) == .success {
             startedWorkers += 1
         }
-        #expect(startedWorkers > 0, "the pool started blocked workers")
 
         let started = Date()
         let data = AccessoryBatterySampler.runSystemProfiler(
