@@ -27,8 +27,10 @@ enum SubprocessRunner {
 
     /// Runs `argv` (element 0 is the executable) capturing stdout and stderr separately.
     /// When `mergeStderr` is true both streams share one pipe and land in `stdout`, which is
-    /// what `MaintenanceRunner.exec` has always returned to its caller.
-    static func run(_ argv: [String], timeout: TimeInterval, mergeStderr: Bool = false) -> Result {
+    /// what `MaintenanceRunner.exec` has always returned to its caller. `onRunCreated` hands the
+    /// run's bookkeeping to a caller that wants to watch its lifetime; production passes nothing.
+    static func run(_ argv: [String], timeout: TimeInterval, mergeStderr: Bool = false,
+                    onRunCreated: ((SubprocessRun) -> Void)? = nil) -> Result {
         guard let executable = argv.first,
               FileManager.default.isExecutableFile(atPath: executable) else {
             return Result(status: -1, stdout: Data(), stderr: Data(), timedOut: false,
@@ -52,6 +54,7 @@ enum SubprocessRunner {
                           launchError: "\(error)")
         }
         let run = SubprocessRun(pid: process.processIdentifier)
+        onRunCreated?(run)
         // The reaper tells the reader when the tool itself has ended, without waiting for an
         // end-of-file the tool may never produce because a helper of its own holds the write end.
         let reaper = Thread {
@@ -151,7 +154,11 @@ enum SubprocessRunner {
 /// The state one subprocess run shares between its reader, its reaper thread and its watchdog.
 /// Everything sits behind one lock: the reader asks whether the tool is gone while the reaper
 /// sets it, and a late signal must never land on a pid that has already been reaped.
-private final class SubprocessRun: @unchecked Sendable {
+///
+/// The run holds the watchdog and SIGKILL work items, and each item's closure holds the run:
+/// the pair is a cycle until `markExited` drops the stored items. Internal rather than private
+/// only so a test can hold one weakly and watch a finished run being released.
+final class SubprocessRun: @unchecked Sendable {
     let pid: pid_t
     private let lock = NSLock()
     private var exited = false
@@ -190,24 +197,38 @@ private final class SubprocessRun: @unchecked Sendable {
         timedOut = true
     }
 
-    func store(watchdog: DispatchWorkItem) {
+    /// Keeps the watchdog while the run may still need it. A watchdog that arrives after the
+    /// exit is cancelled and dropped instead: the run it captured is over, and its timer must
+    /// not outlive the pid it would have signalled.
+    func store(watchdog item: DispatchWorkItem) {
         lock.lock()
-        watchdog_ = watchdog
+        let abandoned = exited
+        if !abandoned { watchdog_ = item }
         lock.unlock()
+        if abandoned { item.cancel() }
     }
 
-    func store(killer: DispatchWorkItem) {
+    /// Keeps the SIGKILL follow-up while the run may still need it, on the same terms as
+    /// `store(watchdog:)`: refused once the tool has ended.
+    func store(killer item: DispatchWorkItem) {
         lock.lock()
-        killer_ = killer
+        let abandoned = exited
+        if !abandoned { killer_ = item }
         lock.unlock()
+        if abandoned { item.cancel() }
     }
 
-    /// Ends the run's bookkeeping and cancels the watchdog and the SIGKILL follow-up, so no
-    /// timer outlives the process whose pid it would signal.
+    /// Ends the run's bookkeeping, cancels the watchdog and the SIGKILL follow-up and drops both,
+    /// so no timer outlives the process whose pid it would signal. Dropping them is what ends the
+    /// cycle between the run and its work items (each item's closure captures the run): cancelling
+    /// alone leaves the pair holding each other, and every run would stay alive for the life of
+    /// the process that executed it.
     func markExited() {
         lock.lock()
         exited = true
         let pending = [watchdog_, killer_].compactMap { $0 }
+        watchdog_ = nil
+        killer_ = nil
         lock.unlock()
         pending.forEach { $0.cancel() }
     }

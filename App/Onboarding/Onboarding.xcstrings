@@ -1437,37 +1437,37 @@
         }
       }
     },
-    "Local-first privacy: scans, history and reports stay on your Mac. Optional anonymous telemetry can be reviewed in Settings anytime.": {
+    "Local-first privacy: scans, history and reports stay on your Mac.": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Privacidad local: los análisis, el historial y los informes se quedan en tu Mac. La telemetría anónima opcional se puede revisar en Ajustes cuando quieras."
+            "value": "Privacidad local: los análisis, el historial y los informes se quedan en tu Mac."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ローカル優先のプライバシー：スキャン、履歴、レポートはすべてこの Mac に保存されます。任意の匿名テレメトリは「設定」でいつでも確認できます。"
+            "value": "ローカル優先のプライバシー：スキャン、履歴、レポートはすべてこの Mac に保存されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "로컬 우선 개인정보 보호: 스캔, 기록, 보고서는 Mac에만 남습니다. 선택 사항인 익명 원격 측정은 설정에서 언제든 확인할 수 있습니다."
+            "value": "로컬 우선 개인정보 보호: 스캔, 기록, 보고서는 Mac에만 남습니다."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本机优先的隐私：扫描、历史记录和报告都留在你的 Mac 上。可选的匿名遥测数据随时可以在“设置”中查看。"
+            "value": "本机优先的隐私：扫描、历史记录和报告都留在你的 Mac 上。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "本機優先的隱私：掃描、歷史記錄和報告都留在你的 Mac 上。可選的匿名遙測資料隨時可以在「設定」中檢視。"
+            "value": "本機優先的隱私：掃描、歷史記錄和報告都留在你的 Mac 上。"
           }
         }
       }

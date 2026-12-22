@@ -135,6 +135,8 @@ struct AutoCleanCommand: ParsableCommand {
           machelper autoclean --status          # show settings and last result
           machelper autoclean --run-if-due      # what the scheduled background agent calls
           machelper autoclean --now             # run immediately
+        Only one clean runs at a time: a cross-process lock beside the settings keeps a scheduled
+        check and a manual run apart, and a check that finds another clean in flight skips this round.
         """
     )
 
@@ -150,41 +152,55 @@ struct AutoCleanCommand: ParsableCommand {
     var status = false
 
     func run() throws {
-        var config = AutoClean.load()
-        let shouldRun = now || (runIfDue && config.isDue())
-        guard shouldRun else {
+        let config = AutoClean.load()
+        guard now || runIfDue else {
+            // Nothing asked to run: report the settings and the last result, as before.
+            if output.json { return try reportNotRun(config) }
+            return printStatus(config)
+        }
+        // `--run-if-due` (what the background agent calls) and `--now` (a person at the terminal)
+        // take the same cross-process claim, so two cleans never overlap: the one that cannot take
+        // it cleans nothing and ends normally. A claim that cannot be taken at all throws, so the
+        // command fails instead of cleaning without it.
+        switch try AutoClean.runIfDue(now: Date(), regardlessOfSchedule: now) {
+        case .alreadyClaimed:
+            if output.json { return try reportNotRun(config) }
+            return Output.line("Another auto clean is already running; this check cleaned nothing.")
+        case .notDue(let current):
+            // A plain `--run-if-due` that is not due stays silent, as it always has.
+            if output.json { return try reportNotRun(current) }
+            if status || !runIfDue { printStatus(current) }
+        case .ran(let fresh, let report, let tasks):
             if output.json {
-                struct Out: Encodable { let schemaVersion = 1; let ran = false; let config: AutoCleanConfig; let due: Bool }
-                try Output.json(Out(config: config, due: config.isDue()))
-            } else if status || !runIfDue {
-                Output.line("Auto clean: \(config.enabled ? "on, \(config.frequency.rawValue)" : "off")\(config.trashInstead == true ? ", to Trash" : config.permanent ? ", permanent" : ", low-risk items deleted directly")")
-                if let last = config.lastRun {
-                    Output.line("Last run: \(last.formatted()) — \(config.lastItemCount) items, trashed \(Output.bytes(config.lastTrashedBytes)), deleted \(Output.bytes(config.lastFreedBytes))")
-                } else {
-                    Output.line("Never run.")
-                }
-                Output.line("Maintenance: \(config.enabledMaintenanceTasks.isEmpty ? "none" : config.enabledMaintenanceTasks.joined(separator: ", "))")
-                Output.line("Expired temp clean: \(config.tempClean == true ? (config.trashInstead == true && !config.permanent ? "on (to the Trash)" : "on (deleted directly, freeing space)") : "off")")
-                for t in config.lastTasks ?? [] { Output.line("  last \(t.id): \(t.ok ? "ok" : "failed")") }
-                if let e = config.lastError { Output.line("Last error: \(e)") }
-                if let next = config.nextRun { Output.line("Next run: \(next.formatted())") }
+                struct Out: Encodable { let schemaVersion = 1; let ran = true; let config: AutoCleanConfig; let report: CleanReport; let tasks: [TaskOutcome] }
+                try Output.json(Out(config: fresh, report: report, tasks: tasks))
+            } else {
+                Output.line("Auto clean: \(fresh.lastItemCount) items, trashed \(Output.bytes(report.trashedBytes)), deleted \(Output.bytes(report.freedBytes)).")
+                for t in tasks { Output.line("  \(t.id): \(t.ok ? "ok" : "failed — \(t.output.suffix(200))")") }
             }
-            return
+            throw reportExit(report)
         }
-        let (_, report, tasks) = AutoClean.run(config: config, rules: try RuleSet.load())
-        // Another process (the app) may have edited the schedule while the clean ran.
-        // Re-read the file and only overwrite the run-result fields, so those edits survive.
-        var fresh = AutoClean.load()
-        AutoClean.record(report, tasks: tasks, into: &fresh)
-        config = fresh
-        try AutoClean.save(fresh)
-        if output.json {
-            struct Out: Encodable { let schemaVersion = 1; let ran = true; let config: AutoCleanConfig; let report: CleanReport; let tasks: [TaskOutcome] }
-            try Output.json(Out(config: config, report: report, tasks: tasks))
+    }
+
+    /// The `ran: false` document. "Not due" and "another clean holds the claim" answer with the
+    /// same fields, so anything reading `ran`, `config` and `due` keeps working.
+    private func reportNotRun(_ config: AutoCleanConfig) throws {
+        struct Out: Encodable { let schemaVersion = 1; let ran = false; let config: AutoCleanConfig; let due: Bool }
+        try Output.json(Out(config: config, due: config.isDue()))
+    }
+
+    /// Settings and last result, in the same lines this command has always printed.
+    private func printStatus(_ config: AutoCleanConfig) {
+        Output.line("Auto clean: \(config.enabled ? "on, \(config.frequency.rawValue)" : "off")\(config.trashInstead == true ? ", to Trash" : config.permanent ? ", permanent" : ", low-risk items deleted directly")")
+        if let last = config.lastRun {
+            Output.line("Last run: \(last.formatted()) — \(config.lastItemCount) items, trashed \(Output.bytes(config.lastTrashedBytes)), deleted \(Output.bytes(config.lastFreedBytes))")
         } else {
-            Output.line("Auto clean: \(config.lastItemCount) items, trashed \(Output.bytes(report.trashedBytes)), deleted \(Output.bytes(report.freedBytes)).")
-            for t in tasks { Output.line("  \(t.id): \(t.ok ? "ok" : "failed — \(t.output.suffix(200))")") }
+            Output.line("Never run.")
         }
-        throw reportExit(report)
+        Output.line("Maintenance: \(config.enabledMaintenanceTasks.isEmpty ? "none" : config.enabledMaintenanceTasks.joined(separator: ", "))")
+        Output.line("Expired temp clean: \(config.tempClean == true ? (config.trashInstead == true && !config.permanent ? "on (to the Trash)" : "on (deleted directly, freeing space)") : "off")")
+        for t in config.lastTasks ?? [] { Output.line("  last \(t.id): \(t.ok ? "ok" : "failed")") }
+        if let e = config.lastError { Output.line("Last error: \(e)") }
+        if let next = config.nextRun { Output.line("Next run: \(next.formatted())") }
     }
 }

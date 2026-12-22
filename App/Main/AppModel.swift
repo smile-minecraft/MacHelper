@@ -130,6 +130,12 @@ final class AppModel {
                 base: URLSessionTelemetryTransport(endpointResolver: { preferences.configuredEndpoint })))
     }()
 
+    /// Whether this build can transmit telemetry; see `TelemetryAvailability`.
+    ///
+    /// Read where the answer is used instead of stored once, so a developer endpoint override
+    /// written while the app runs is respected without a relaunch.
+    var isTelemetryAvailable: Bool { TelemetryAvailability().isAvailable }
+
     var section: AppSection = .overview {
         didSet {
             // Restored scan trees are large; keep only the location on screen once the page closes.
@@ -184,7 +190,9 @@ final class AppModel {
         // the overview instead, so the window still opens.
         let section = section.isVisible ? section : .overview
         self.section = section
-        if !TelemetryRuntime.isNonProduction() {
+        // A build with no endpoint never queues a section view, even when an older preference still
+        // says telemetry is on: nothing could send it and the switch is not shown anywhere.
+        if !TelemetryRuntime.isNonProduction(), isTelemetryAvailable {
             Task { await telemetry.recordSectionView(section.rawValue) }
         }
         if Self.dockMode != .never {

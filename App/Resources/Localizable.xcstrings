@@ -268,6 +268,33 @@
         "zh-Hant": { "stringUnit": { "state": "translated", "value": "MacHelper 只會要求你正在使用的功能所需的權限。每一列都說明它能做什麼、沒有它會少什麼，以及它絕不讀取什麼。" } }
       }
     },
+    "Acknowledgements": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Licencias de terceros" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ライセンス情報" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "라이선스 정보" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "授权声明" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "授權聲明" } }
+      }
+    },
+    "Report a Problem…": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "Informar de un problema…" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "問題を報告…" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "문제 신고…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "报告问题…" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "回報問題…" } }
+      }
+    },
+    "The licence notices are missing from this build. Reinstalling MacHelper restores them.": {
+      "localizations": {
+        "es": { "stringUnit": { "state": "translated", "value": "A esta versión le faltan las licencias. Vuelve a instalar MacHelper para restaurarlas." } },
+        "ja": { "stringUnit": { "state": "translated", "value": "このビルドにはライセンス情報が含まれていません。MacHelper を再インストールすると復元されます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 빌드에는 라이선스 정보가 없습니다. MacHelper를 다시 설치하면 복원됩니다." } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "此版本缺少授权声明文件。重新安装 MacHelper 即可恢复。" } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這個組建缺少授權聲明檔案。重新安裝 MacHelper 即可恢復。" } }
+      }
+    },
     "Needed for your setup": {
       "localizations": {
         "es": { "stringUnit": { "state": "translated", "value": "Necesarios para tu configuración" } },
@@ -3863,6 +3890,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "清理已選的 %@？"
+          }
+        }
+      }
+    },
+    "Another auto clean is already running.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya se está ejecutando otra limpieza automática."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の自動クリーンがすでに実行中です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 자동 정리가 이미 실행 중입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个自动清理正在运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一個自動清理正在執行中。"
           }
         }
       }

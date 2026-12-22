@@ -127,4 +127,40 @@ private func app(_ name: String, _ id: String, path: String? = nil, team: String
         #expect(LeftoverFinder.isUUID("0AFD3042-43E7-465B-99C7-6BC3AC77863D"))
         #expect(!LeftoverFinder.isUUID("com.foo.app"))
     }
+
+    /// Folders macOS and Apple frameworks own in ~/Library: deleting anything under them takes
+    /// the person's data or the system's own state, so none may ever be treated as a leftover.
+    /// The skip list is built from the top-level listings of `/System/Library`, `/Library` and
+    /// `~/Library` on macOS 27.2, plus the names an earlier list kept for protection; one set of
+    /// representatives per source stands in for the whole list here.
+    @Test func appleOwnedLibraryFoldersAreProtected() {
+        let fromSystemLibrary = ["AWD", "Address Book Plug-Ins", "Desktop Pictures", "Keychain", "Keychains",
+                                 "PreferenceBundles", "Receipts", "Security", "Trial", "User Template"]
+        let fromLibrary = ["Apple", "AppStore", "CoreAnalytics", "Developer", "KernelCollections", "Updates",
+                           "WebServer"]
+        let fromUserLibrary = ["Biome", "CloudStorage", "ContainerManager", "Daemon Containers", "Group Containers",
+                               "IntelligencePlatform", "Mail", "Messages", "Metadata", "Mobile Documents", "Photos",
+                               "Safari", "SafariSafeBrowsing", "Saved Searches", "iTunes", "org.swift.swiftpm"]
+        // Protected by an earlier version of the list, but absent from the macOS 27.2 listings.
+        let keptFromEarlierList = ["DataAccess", "Keyboard", "Managed Preferences", "MobileDevice", "Python",
+                                   "SafariSandboxBroker", "ScreenRecordings", "Staging"]
+        let h = MacHelperPaths.home.path
+        for name in fromSystemLibrary + fromLibrary + fromUserLibrary + keptFromEarlierList {
+            #expect(LeftoverFinder.skipLibraryFolders.contains(name), "\(name) belongs to macOS, not to an app")
+            #expect(RemovalArea(path: h + "/Library/\(name)") == nil, "\(name) must never be removable")
+        }
+    }
+
+    /// Names a third-party app leaves in ~/Library stay removable: the skip list holds Apple's
+    /// folders only, so it can never block an uninstall or offer one of them for removal.
+    @Test func thirdPartyLibraryFoldersStayRemovable() {
+        let thirdParty = ["Figma", "Slack", "Notion", "Discord", "Steam", "Zed", "Raycast", "Alfred",
+                          "Bartender", "Pixelmator", "com.example.App", "Nous Research"]
+        let h = MacHelperPaths.home.path
+        for name in thirdParty {
+            #expect(!LeftoverFinder.skipLibraryFolders.contains(name), "\(name) is not a macOS folder")
+            #expect(!LeftoverFinder.standardLibraryFolders.contains(name), "\(name) is not a standard folder")
+            #expect(RemovalArea(path: h + "/Library/\(name)") == .libraryRoot, "\(name) should stay removable")
+        }
+    }
 }

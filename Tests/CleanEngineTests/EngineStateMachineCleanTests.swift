@@ -15,13 +15,38 @@ import Testing
         #expect(failure == nil, "\(failure ?? "")")
     }
 
-    @Test func overlappingDueChecksCanBothRun() {
-        withKnownIssue("Two launches can both observe isDue before either records. Claiming the run belongs to the CLI, outside this change.") {
-            var config = AutoCleanConfig()
-            config.enabled = true
-            let now = Date(timeIntervalSince1970: 1_700_000_000)
-            #expect(!(config.isDue(now: now) && config.isDue(now: now)))
+    @Test func aRecordedRunEndsTheDueWindow() throws {
+        // Two checks of one due config, one after the other: the first cleans and records the run,
+        // and the second finds the interval unpassed and cleans nothing. Checks that overlap in
+        // time are covered by `AutoCleanClaimTests`, which holds one inside a clean while the
+        // other arrives.
+        let t = try TempDir()
+        let configURL = t.url.appending(path: "autoclean.json")
+        var config = AutoCleanConfig()
+        config.enabled = true
+        config.frequency = .hourly
+        try AutoClean.save(config, to: configURL)
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        var runs = 0
+        let clean: (AutoCleanConfig, [CleanRule]) -> (CleanReport, [TaskOutcome]) = { _, _ in
+            runs += 1
+            return (CleanReport(schemaVersion: 1, dryRun: false, items: []), [])
         }
+        let rules: () throws -> [CleanRule] = { [] }
+
+        guard case .ran(let recorded, _, _) = try AutoClean.runIfDue(configURL: configURL, now: now, rules: rules, clean: clean) else {
+            Issue.record("the first due check should have cleaned")
+            return
+        }
+        #expect(runs == 1)
+        #expect(recorded.lastRun == now)
+
+        let second = try AutoClean.runIfDue(configURL: configURL, now: now.addingTimeInterval(60), rules: rules, clean: clean)
+        if case .notDue = second {} else {
+            Issue.record("the second check inside the interval should not have cleaned")
+        }
+        #expect(runs == 1, "one clean for two checks of the same due window")
     }
 
     @Test func protectedTempNamesIgnoreCase() {

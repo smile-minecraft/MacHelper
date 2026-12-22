@@ -195,9 +195,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         // One-shot export modes quit when they finish; they skip the session services below.
         if runOneShotLaunchMode(CommandLine.arguments) { return }
-        // Telemetry runs only in a normal user session. Snapshot, measurement and self-test
-        // invocations are diagnostic tools and must never queue or transmit an event.
-        if !TelemetryRuntime.isNonProduction() {
+        // Telemetry runs only in a normal user session of a build that has somewhere to send it.
+        // Snapshot, measurement and self-test invocations are diagnostic tools and must never queue
+        // or transmit an event, and a build without an endpoint cannot send one at all: its switch
+        // is hidden, so an opt-in left over from another build must not start the client either.
+        if !TelemetryRuntime.isNonProduction(), app.isTelemetryAvailable {
             let client = app.telemetry
             Task.detached(priority: .utility) {
                 guard await client.isEnabled else { return }
@@ -222,6 +224,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             self.app.hasVisibleMainWindow = AppModel.mainWindowIsVisible()
         }
         startHeartbeat()
+        // The memory watch reads the app's own footprint once a minute and writes a diagnostic
+        // file only when it runs away. Snapshot, measurement, one-shot and self-test launches are
+        // not a session and neither is a unit-test host: none of them may leave a file behind.
+        if !Self.isNonSessionLaunch(CommandLine.arguments), !TelemetryRuntime.isNonProduction(),
+           !TestHost.isRunningTests {
+            MemoryWatch.shared.start()
+        }
         // Verify the Helper over XPC after launch (and after any update), repair it when
         // safe, and alert the user when it cannot be fixed. Snapshot, measurement and CLI
         // runs are short-lived and must not touch a real Helper.

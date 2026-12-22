@@ -192,10 +192,17 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
                           timeout: profilerTimeout)
     }
 
-    /// Runs a short-lived helper with a hard deadline. Reading stdout happens on its own queue
-    /// so a full pipe cannot wedge the child; on timeout the child is terminated (SIGKILL if
-    /// it ignores SIGTERM) and the read end is closed so a grandchild inheriting the pipe
-    /// cannot keep the reader blocked forever.
+    /// Runs a short-lived helper with a hard deadline. Draining stdout and waiting for the exit
+    /// each run on a thread of their own, never on the global dispatch pool: a full pipe cannot
+    /// wedge the child, and a crowded pool (parallel tests, a busy app) is not what decides
+    /// whether the child's end is noticed. On timeout the child is terminated (SIGKILL if it
+    /// ignores SIGTERM) and the read end is closed so a grandchild inheriting the pipe cannot
+    /// keep the reader blocked forever.
+    ///
+    /// Time bound, readable from the code below: the caller waits at most `timeout`, then 2 s for
+    /// the exit after SIGTERM and 2 s after SIGKILL, and the reader has left by `timeout` + 0.5 s
+    /// (its deadline) + one 100 ms poll slice — a worst case of `timeout` + 4.1 s, and a child
+    /// that exits in time costs its own lifetime plus that bounded drain.
     static func runSystemProfiler(executable: URL, arguments: [String], timeout: TimeInterval) -> Data? {
         let process = Process()
         process.executableURL = executable
@@ -211,31 +218,36 @@ public final class AccessoryBatterySampler: @unchecked Sendable {
             return nil
         }
 
-        // 先非同步讀完 stdout，再等待結束。直接 wait 再讀，pipe 滿了會讓子行程卡住。
+        let run = ProfilerRun(pid: process.processIdentifier)
+        // 先讀完 stdout，再等待結束。直接 wait 再讀，pipe 滿了會讓子行程卡住。
+        // The reader polls in short slices and stops at the end of the output, at its own
+        // deadline, or once the child is gone, so it always leaves and closes the read end.
         let dataBox = MutableDataBox()
         let readDone = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .utility).async {
-            dataBox.set(stdout.fileHandleForReading.readDataToEndOfFile())
+        let reader = Thread {
+            dataBox.set(run.drain(stdout.fileHandleForReading, deadline: .now() + timeout + 0.5) ?? Data())
             readDone.signal()
         }
+        reader.name = "accessory-profiler stdout"
+        reader.start()
 
-        // Bound the wait with a semaphore: Process.waitUntilExit() has no timeout variant,
-        // and a hung child must not block this queue (or the sampler) forever.
-        let exitDone = DispatchSemaphore(value: 0)
-        DispatchQueue.global(qos: .utility).async {
+        // Process.waitUntilExit() has no timeout variant; the reaper's own thread reports the
+        // exit, so the deadline below is observed whatever the global dispatch pool is doing.
+        let reaper = Thread {
             process.waitUntilExit()
-            exitDone.signal()
+            run.markExited()
         }
-        let exited = exitDone.wait(timeout: .now() + timeout) == .success
-        guard exited else {
+        reaper.name = "accessory-profiler exit"
+        reaper.start()
+
+        guard run.waitForExit(timeout: timeout) else {
             // Deadline hit: terminate, escalate to SIGKILL if the child ignores it, then wait
-            // for the reader so a grandchild holding the pipe cannot hang us after kill.
+            // for the reader so a grandchild holding the pipe cannot outlive the call.
             process.terminate()
-            if exitDone.wait(timeout: .now() + 2) != .success {
-                kill(process.processIdentifier, SIGKILL)
-                _ = exitDone.wait(timeout: .now() + 2)
+            if !run.waitForExit(timeout: 2) {
+                kill(run.pid, SIGKILL)
+                _ = run.waitForExit(timeout: 2)
             }
-            try? stdout.fileHandleForReading.close()
             _ = readDone.wait(timeout: .now() + 2)
             return nil
         }
@@ -516,4 +528,66 @@ private final class MutableDataBox: @unchecked Sendable {
     private var storage = Data()
     var value: Data { lock.withLock { storage } }
     func set(_ data: Data) { lock.withLock { storage = data } }
+}
+
+/// What one `system_profiler` run shares between its reader and its reaper: whether the child
+/// has ended, and a semaphore that reports it. The wait stays on the calling thread, so no
+/// dispatch worker is needed to observe the child's end.
+private final class ProfilerRun: @unchecked Sendable {
+    let pid: pid_t
+    private let lock = NSLock()
+    private var exited = false
+    private let exitedSignal = DispatchSemaphore(value: 0)
+
+    init(pid: pid_t) { self.pid = pid }
+
+    var hasExited: Bool { lock.withLock { exited } }
+
+    /// Called on the reaper thread once `waitUntilExit` has returned.
+    func markExited() {
+        lock.withLock { exited = true }
+        exitedSignal.signal()
+    }
+
+    /// Waits at most `timeout` for the exit. A signal that arrives before the wait is kept by
+    /// the semaphore, so an early exit is never missed.
+    func waitForExit(timeout: TimeInterval) -> Bool {
+        if exitedSignal.wait(timeout: .now() + timeout) == .success { return true }
+        return hasExited
+    }
+
+    /// Reads the child's stdout in 100 ms poll slices: stops at the end of the output, when the
+    /// child is gone and nothing more arrives, or at `deadline` (nil: what was read is not the
+    /// whole answer). The read end is closed on the way out, so no descriptor outlives the run.
+    func drain(_ handle: FileHandle, deadline: DispatchTime) -> Data? {
+        let fd = handle.fileDescriptor
+        defer { try? handle.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&descriptor, 1, 100)
+            if ready < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            if ready == 0 {
+                // Nothing arrived for 100 ms. Everything a finished child printed has already
+                // been read; only a helper of its own could still hold the write end open.
+                if hasExited { break }
+                if DispatchTime.now() >= deadline { return nil }
+                continue
+            }
+            let count = buffer.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
+            if count > 0 {
+                data.append(contentsOf: buffer[0..<count])
+                if DispatchTime.now() >= deadline { return nil }
+                continue
+            }
+            if count == 0 { break }                                // every writer is gone
+            if errno == EINTR || errno == EAGAIN { continue }
+            break
+        }
+        return data
+    }
 }

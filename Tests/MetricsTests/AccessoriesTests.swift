@@ -467,6 +467,46 @@ private func profilerJSON(_ body: String) -> Data { Data(body.utf8) }
         #expect(Date().timeIntervalSince(started) < 5, "deadline bounds the wait")
     }
 
+    @Test func systemProfilerHonorsDeadlineWithTheGlobalPoolSaturated() {
+        // Holds every thread the global pool hands out for utility work: each block parks on the
+        // gate without burning CPU, so anything that has to run there (the old wait and read
+        // closures) cannot run at all until the gate is signalled below.
+        let gate = DispatchSemaphore(value: 0)
+        let running = DispatchSemaphore(value: 0)
+        let queued = 80
+        for _ in 0..<queued {
+            DispatchQueue.global(qos: .utility).async {
+                running.signal()
+                gate.wait()
+            }
+        }
+        // The gate is opened again right after the profiler call, and on the way out too, so
+        // the pool is held for one call only and is released whatever the assertions say.
+        var released = false
+        func releasePool() {
+            guard !released else { return }
+            released = true
+            for _ in 0..<queued { gate.signal() }
+        }
+        defer { releasePool() }
+        // Wait until the pool stops handing out new threads: no worker started in 200 ms. That
+        // is the saturated state the deadline has to survive. None may start at all when other
+        // tests already hold the pool, which is the same state.
+        var startedWorkers = 0
+        while startedWorkers < queued, running.wait(timeout: .now() + 0.2) == .success {
+            startedWorkers += 1
+        }
+
+        let started = Date()
+        let data = AccessoryBatterySampler.runSystemProfiler(
+            executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["10"], timeout: 0.5)
+        let elapsed = Date().timeIntervalSince(started)
+        releasePool()
+
+        #expect(data == nil, "timed-out child yields no data")
+        #expect(elapsed < 5, "deadline bounds the wait with the global pool busy, took \(elapsed)s")
+    }
+
     // MARK: - 新電量來源的合併
 
     @Test func newSourcesAreMergedWithExistingOnes() {

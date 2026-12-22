@@ -543,7 +543,7 @@ struct OnboardingAgentStep: View {
 
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "lock.shield").foregroundStyle(Theme.mint)
-                Text(onboardingText("Local-first privacy: scans, history and reports stay on your Mac. Optional anonymous telemetry can be reviewed in Settings anytime."))
+                Text(onboardingText("Local-first privacy: scans, history and reports stay on your Mac."))
                     .font(.mhCaption).foregroundStyle(Palette.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }

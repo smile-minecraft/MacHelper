@@ -27,7 +27,9 @@ struct DiskIOSectionTests {
         window.setFrame(NSRect(x: -10_000, y: -10_000, width: 320, height: 240), display: false)
         defer { window.close() }
 
-        try await waitUntil(timeout: 3) { probe.count >= 2 && model.snapshot != nil }
+        // Condition polling that returns the moment both samples and the snapshot are in place;
+        // 30 s is only the safety ceiling for a crowded machine, not the wait.
+        try await waitUntil(timeout: 30) { probe.count >= 2 && model.snapshot != nil }
         #expect(model.snapshot != nil)
 
         window.contentViewController = nil

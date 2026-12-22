@@ -28,11 +28,13 @@
 <p align="center">
   <a href="#为什么选择-machelper">为什么选择 MacHelper</a> ·
   <a href="#安装">安装</a> ·
+  <a href="#卸载">卸载</a> ·
   <a href="#功能">功能</a> ·
-  <a href="#隐私与遥测">隐私</a> ·
+  <a href="#隐私">隐私</a> ·
   <a href="#首次打开">首次打开</a> ·
   <a href="#命令行">CLI</a> ·
   <a href="#搭配-ai-agent-使用">AI Agent</a> ·
+  <a href="#兼容性">兼容性</a> ·
   <a href="#常见问题">常见问题</a> ·
   <a href="#从源代码构建">构建开发</a>
 </p>
@@ -66,6 +68,13 @@ brew install --cask smile-minecraft/tap/machelper
 
 **自动更新：** MacHelper 会在后台检查新版本，并在侧边栏、菜单栏面板和设置中显示 **更新到 x.y.z** 按钮。在你点击前不会下载或安装任何更新。更新内容会以你选定的 App 语言显示。
 
+### 卸载
+
+- **Homebrew：** 运行 `brew uninstall --cask machelper`。加上 `--zap`（`brew uninstall --cask --zap machelper`）可一并删除设置、缓存、日志和历史记录。
+- **手动安装：** 将 **MacHelper** 拖入废纸篓。
+
+如果已启用 root Helper，可以先在 **设置 → Helper → 关闭 Helper** 中将其关闭。App 移除后，Helper 会在几分钟内将风扇交还系统自动控制、清除自身设置并自行退出。
+
 ## 功能
 
 ### 界面导览
@@ -80,7 +89,7 @@ brew install --cask smile-minecraft/tap/machelper
   <img src="docs/images/overview.png" width="860" alt="MacHelper 概览窗口：显示像素史莱姆吉祥物、健康分数 96、八个实时指标磁贴与最耗资源的 App">
 </p>
 
-菜单栏弹出面板将遥测数据拆分为 CPU、GPU、内存、SSD、网络和功耗标签页（在支持的 Mac 上还会显示电池与已连接配件），底部提供风扇控制和常用工具的快捷入口：
+菜单栏弹出面板将监控读数拆分为 CPU、GPU、内存、SSD、网络和功耗标签页（在支持的 Mac 上还会显示电池与已连接配件），底部提供风扇控制和常用工具的快捷入口：
 
 <table>
   <tr>
@@ -144,11 +153,11 @@ brew install --cask smile-minecraft/tap/machelper
 | **主题与材质** | 支持浅色、深色或跟随系统外观；纯色（Solid）、磨砂（Frosted）或液态玻璃（Liquid Glass）表面材质；Instrument 与像素复古（Pixel Retro）预设；支持导入 VS Code 主题；各表面均经对比度校验确保可读性。 |
 | **多语言** | 支持六种界面语言：英文、繁体中文、简体中文、日文、韩文与西班牙文，可在 **设置 → 通用 → 语言** 中独立于 macOS 指定。 |
 
-## 隐私与遥测
+## 隐私
 
-- **默认本地优先（Local-first）。** MacHelper 测量、扫描和保存的所有数据都留在你的 Mac 上。没有账号、没有云端同步，也没有后台追踪。除检查更新外，除非你打开遥测，否则不会发起任何网络请求。
-- **可选遥测（默认关闭）。** 你可以在 **设置 → 通用 → 隐私与诊断** 中选择加入，分享匿名功能使用次数与粗粒度性能诊断（App 版本、macOS 版本、芯片系列及匿名计数）。
-- **零敏感数据。** 绝不采集任何文件路径、进程名称、磁盘内容、主机名或个人身份标识。发送前可在设置中预览完整的 JSON 数据载荷，关闭遥测后会立即清除匿名标识符和任何队列中的事件。
+- **本地优先。** MacHelper 测量、扫描和保存的数据都留在你的 Mac 上。没有账号、没有云端同步，也没有后台追踪。
+- **此版本不包含遥测。** 目前没有任何遥测接收端，此版本不会发送任何使用统计或诊断数据，设置中也没有遥测开关。源代码中包含匿名遥测模块（`Sources/Telemetry`），但未启用（`MHTelemetryEndpointURL` 为空）。如果未来版本启用遥测，将默认关闭并在版本说明中公告。
+- **网络连接。** MacHelper 默认每 4 小时通过 Sparkle 读取 GitHub Pages 上的 appcast（`https://smile-minecraft.github.io/MacHelper/appcast.xml`）来检查更新，可在 **设置 → 通用 → 自动检查更新** 中关闭。其他网络连接仅在你主动触发时发生：下载更新和更新说明、执行 Homebrew 更新／升级／卸载操作（通过 `brew`），或点击外部链接（例如 `brew.sh` 和 **帮助 → 报告问题…**）。
 
 ## 首次打开
 
@@ -192,6 +201,15 @@ machelper clean --json                   # 预览清理；加上 --yes 前先与
 
 面向语言模型的友好索引位于 [llms.txt](llms.txt)。
 
+## 兼容性
+
+MacHelper 目前仍处于 `0.x` 阶段，CLI 输出字段与备份格式可能会随版本调整。
+
+从 `1.0` 起，项目承诺：
+
+- **CLI JSON 输出：** 在同一个 `schemaVersion` 内，字段只会增加，不会移除或改名。
+- **设置备份：** 较新版本可以导入较旧版本导出的设置备份。
+
 ## 常见问题
 
 **有没有免费开源、可替代 CleanMyMac 或 iStat Menus 的工具？**
@@ -213,7 +231,7 @@ machelper clean --json                   # 预览清理；加上 --yes 前先与
 通过 Universal 二进制文件支持运行 macOS 14 或更高版本的 Intel Mac。SMC 温度、风扇控制与系统总功耗可在 Intel 上使用；仅限 Apple Silicon 的功耗明细（按 CPU、GPU 与内存供电轨拆分）在 Intel 上不可用。不支持 macOS 13 及更早版本。
 
 **MacHelper 会收集什么数据？**
-默认情况下，除检查更新外不会有任何数据离开你的 Mac。如果你在 **设置 → 通用 → 隐私与诊断** 中选择加入，MacHelper 只会发送严格匿名的使用计数与粗粒度性能诊断（App 版本、macOS 版本、芯片系列），不包含任何文件路径、进程名或个人标识符。你可以随时预览精确的 JSON 载荷并关闭。
+不收集任何数据。目前没有遥测接收端，此版本不发送任何使用统计，设置里也没有遥测开关。源代码中虽有匿名遥测模块但未启用；若未来加入，将默认关闭并在版本说明中公告。MacHelper 仅在 Sparkle 检查更新（可在 **设置 → 通用** 中关闭）以及你主动触发操作（例如下载更新或运行 Homebrew 命令）时联网。
 
 ## 从源代码构建
 
@@ -286,6 +304,15 @@ CI（`.github/workflows/ci.yml`）会在每次 push 和 pull request 时运行�
 
 </details>
 
+## 报告问题
+
+- **缺陷报告与功能建议：** 在 App 内选择 **帮助 → 报告问题…**，即可打开已预填版本信息的 GitHub issue；也可直接前往 [GitHub Issues](https://github.com/smile-minecraft/MacHelper/issues) 提交。
+- **安全漏洞：** 请勿提交公开 issue。请通过 GitHub 仓库 **Security** 标签页的 private vulnerability reporting 报告，详情请参阅 [SECURITY.md](SECURITY.md)。
+
 ## 许可证
 
 MIT — 详见 [LICENSE](LICENSE)。
+
+### 第三方许可证与致谢
+
+MacHelper 使用了 [GRDB.swift](https://github.com/groue/GRDB.swift)、[Sparkle](https://github.com/sparkle-project/Sparkle)、[swift-argument-parser](https://github.com/apple/swift-argument-parser) 以及 [Cubic 11](App/Resources/Fonts/Cubic_11-OFL.txt) 字体（SIL Open Font License 1.1）。完整许可证全文可在 App 的 **帮助 → 授权声明** 中查看。

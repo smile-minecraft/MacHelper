@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Scheduled low-risk cleaning. The app edits this config and registers a LaunchAgent that runs
@@ -87,6 +88,12 @@ public enum AutoClean {
         try encoder.encode(config).write(to: url, options: .atomic)
     }
 
+    /// Where the clean claim lives: beside the config file, so a config moved somewhere else (a
+    /// test's temporary folder) carries its lock with it and the real one is never touched.
+    public static func lockURL(for configURL: URL = AutoClean.configURL) -> URL {
+        URL(fileURLWithPath: configURL.path + ".lock")
+    }
+
     /// Maintenance tasks scheduled cleaning may run: low risk, user level, safe to repeat, and
     /// nothing lost that the system doesn't rebuild. Anything else needs a person to choose it.
     public static let maintenanceTaskIDs = ["quicklook.reset", "simulators.unavailable"]
@@ -128,6 +135,54 @@ public enum AutoClean {
         return (plan, CleanReport(schemaVersion: report.schemaVersion, dryRun: false, items: items), outcomes)
     }
 
+    /// What one guarded scheduled-clean attempt did.
+    public enum GuardedRun {
+        /// Another process held the claim: nothing was read, cleaned or recorded.
+        case alreadyClaimed
+        /// The config is disabled, or its interval has not passed: nothing ran.
+        case notDue(AutoCleanConfig)
+        /// The clean ran under the claim and its result was written to the config file.
+        case ran(config: AutoCleanConfig, report: CleanReport, tasks: [TaskOutcome])
+    }
+
+    /// Runs the scheduled clean at most once across processes.
+    ///
+    /// The claim (an exclusive, non-blocking `flock` on `lockURL(for:)`) is held across the whole
+    /// decision: the config is read only after the claim is taken, the run happens under it, and
+    /// the result is written back before it is released. A check that judged `isDue` on a config
+    /// read before the lock would be looking at the snapshot the process now holding the lock is
+    /// about to replace, which is how two checks both used to see `isDue` true.
+    ///
+    /// Throws when the claim cannot be taken for a reason other than another holder (an unwritable
+    /// or missing folder): a clean that cannot be claimed must not run either.
+    ///
+    /// `rules` and `clean` are parameters so a test can drive the whole sequence against a
+    /// temporary folder without scanning the real home. `regardlessOfSchedule` is `--now`: it still
+    /// takes the claim, so a person cleaning by hand cannot collide with the background agent.
+    public static func runIfDue(configURL: URL = AutoClean.configURL,
+                                now: Date = Date(),
+                                regardlessOfSchedule: Bool = false,
+                                rules: () throws -> [CleanRule] = { try RuleSet.load() },
+                                clean: (AutoCleanConfig, [CleanRule]) -> (CleanReport, [TaskOutcome]) = { config, rules in
+                                    let (_, report, tasks) = AutoClean.run(config: config, rules: rules)
+                                    return (report, tasks)
+                                }) throws -> GuardedRun {
+        try FileManager.default.createDirectory(at: configURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        guard let claim = try AutoCleanClaim.acquire(at: lockURL(for: configURL)) else { return .alreadyClaimed }
+        defer { claim.release() }
+        let config = load(from: configURL)
+        guard regardlessOfSchedule || config.isDue(now: now) else { return .notDue(config) }
+        let loadedRules = try rules()
+        let (report, tasks) = clean(config, loadedRules)
+        // Another process (the app) may have edited the schedule while the clean ran.
+        // Re-read the file and only overwrite the run-result fields, so those edits survive.
+        var fresh = load(from: configURL)
+        record(report, tasks: tasks, into: &fresh, at: now)
+        try save(fresh, to: configURL)
+        return .ran(config: fresh, report: report, tasks: tasks)
+    }
+
     public static func runMaintenance(config: AutoCleanConfig, catalog: [MaintenanceTask] = MaintenanceCatalog.all,
                                       isAvailable: (MaintenanceTask) -> Bool = { $0.isAvailable },
                                       runTask: (MaintenanceTask) -> TaskOutcome) -> [TaskOutcome] {
@@ -151,4 +206,66 @@ public enum AutoClean {
         }
         config.lastError = errors.isEmpty ? nil : errors.joined(separator: "\n")
     }
+}
+
+/// Failures from the scheduled clean's cross-process claim.
+public enum AutoCleanLockError: Error, LocalizedError, Equatable {
+    /// The lock file could not be opened or locked, so the clean cannot be claimed.
+    case lockUnavailable(path: String, code: Int32)
+
+    public var errorDescription: String? {
+        switch self {
+        case .lockUnavailable(let path, let code):
+            "Couldn’t claim \(path) for auto clean (errno \(code)). Nothing was cleaned; check that its folder is writable."
+        }
+    }
+}
+
+/// A held claim on the scheduled clean: an exclusive `flock` on a lock file beside the auto-clean
+/// config, taken without waiting.
+///
+/// The claim is how two `machelper autoclean` processes — the background agent's `--run-if-due`
+/// check and a person's `--now` — agree that only one clean runs at a time. A caller that cannot
+/// take the claim runs nothing this round and says so instead of queueing behind the holder. The
+/// kernel drops the lock if the holder dies, so a crashed clean cannot wedge the schedule, and the
+/// descriptor is opened `O_CLOEXEC` so a subprocess the clean spawns never inherits the lock and
+/// keeps it held past the clean that owns it.
+public final class AutoCleanClaim: @unchecked Sendable {
+    private let lock = NSLock()
+    private var descriptor: Int32
+
+    private init(descriptor: Int32) { self.descriptor = descriptor }
+
+    /// Takes the claim, or returns nil when another process already holds it.
+    ///
+    /// Throws when the lock file cannot be opened or locked for any other reason (a read-only
+    /// folder, a path that is not a file): the caller must then not clean. A claim that cannot be
+    /// taken is never permission to run.
+    public static func acquire(at url: URL) throws -> AutoCleanClaim? {
+        let descriptor = open(url.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else {
+            throw AutoCleanLockError.lockUnavailable(path: url.path, code: errno)
+        }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            let code = errno
+            close(descriptor)
+            if code == EWOULDBLOCK || code == EAGAIN { return nil }
+            throw AutoCleanLockError.lockUnavailable(path: url.path, code: code)
+        }
+        return AutoCleanClaim(descriptor: descriptor)
+    }
+
+    /// Drops the claim. Safe to call more than once. The lock file itself stays: unlinking it
+    /// would let a third process create a fresh file and lock that beside the one still held.
+    public func release() {
+        lock.lock()
+        let descriptor = self.descriptor
+        self.descriptor = -1
+        lock.unlock()
+        guard descriptor >= 0 else { return }
+        _ = flock(descriptor, LOCK_UN)
+        _ = close(descriptor)
+    }
+
+    deinit { release() }
 }
