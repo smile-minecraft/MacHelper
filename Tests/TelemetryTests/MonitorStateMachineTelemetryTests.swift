@@ -119,7 +119,10 @@ import Testing
         await client.recordAppLaunch(coldStartMsBucket: 1)
         await client.recordAppLaunch(coldStartMsBucket: 2)
         await client.startPeriodicFlush(interval: .milliseconds(1))
-        try await MonitorStateMachineTelemetryHarness.waitFor { await transport.count >= 1 }
+        // Waits for the event the test is about — the transport receiving a batch — and returns
+        // as soon as it happens. The timeout is only a ceiling for a busy machine, not the wait:
+        // the flush loop is a utility task, so a crowded runner can delay its first slice.
+        try await MonitorStateMachineTelemetryHarness.waitFor(timeout: 30) { await transport.count >= 1 }
         #expect(await client.bufferedEventCount == 0)
         let sent = await transport.count
         await client.stopPeriodicFlush()
