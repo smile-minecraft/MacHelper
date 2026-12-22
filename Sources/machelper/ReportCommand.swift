@@ -45,7 +45,7 @@ struct Report: ParsableCommand {
         guard ["text", "markdown", "json"].contains(format) else {
             throw ValidationError("--format must be text, markdown or json")
         }
-        guard let seconds = Stats.parse(range), [3600, 86_400, 7 * 86_400].contains(seconds) else {
+        guard let seconds = Stats.parse(range), [3600, 86_400, 604_800].contains(seconds) else {
             throw ValidationError("--range must be 1h, 24h or 7d")
         }
         let chosen = sections.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
