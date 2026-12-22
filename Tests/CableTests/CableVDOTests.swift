@@ -27,8 +27,12 @@ import Testing
     /// Active Cable VDO1: HW 1, FW 2, VDO version 1.3, Type-C plug, EPR, both ends
     /// active, 50 V, 5 A, VBUS through the cable, SOP'' controller, USB4 Gen3.
     private func activeCableVDO1() -> UInt32 {
-        (1 << 28) | (2 << 24) | (3 << 21) | (2 << 18) | (1 << 17) | (3 << 13) | (3 << 11)
-            | (3 << 9) | (2 << 5) | (1 << 4) | (1 << 3) | 3
+        // A typed list instead of one long expression: older compilers give up type-checking that.
+        let fields: [UInt32] = [
+            1 << 28, 2 << 24, 3 << 21, 2 << 18, 1 << 17, 3 << 13, 3 << 11,
+            3 << 9, 2 << 5, 1 << 4, 1 << 3, 3,
+        ]
+        return fields.reduce(0, |)
     }
 
     /// Active Cable VDO2: 70 °C operating, 80 °C shutdown, copper, re-timer, USB4,
@@ -154,7 +158,8 @@ import Testing
         // VDO2 (PD 3.3 Table 6.48): optical (bit 10), re-timer (bit 9), USB4
         // supported (bit 8 clear), USB2/USB3 supported (bits 5/4 clear), two lanes
         // (bit 3), USB4 asymmetric mode (bit 1), Gen2+ (bit 0).
-        let vdo2: UInt32 = (1 << 10) | (1 << 9) | (0 << 8) | (0 << 5) | (0 << 4) | (1 << 3) | (1 << 1) | 1
+        let vdo2Fields: [UInt32] = [1 << 10, 1 << 9, 0 << 8, 0 << 5, 0 << 4, 1 << 3, 1 << 1, 1]
+        let vdo2 = vdo2Fields.reduce(0, |)
         let spec = CableVDOParser.decode(cableVDO: value, kind: .active, activeVDO1: value, activeVDO2: vdo2)
         #expect(spec.kind == .active)
         #expect(spec.vdoVersion == 3)
