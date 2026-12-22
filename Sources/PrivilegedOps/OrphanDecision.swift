@@ -73,6 +73,50 @@ public struct OrphanDecision: Sendable {
     }
 }
 
+/// Whether the SMC itself agrees that every fan is back under firmware control.
+///
+/// `FanDriver.readFans()` cannot answer that question: `readFan` substitutes `.automatic` for a
+/// mode key it failed to read, so a firmware that ignored our write *and* one transient SMC error
+/// look exactly like a clean handover. These functions take the raw key values instead and treat
+/// "could not read" as "still manual", which keeps the Helper retrying instead of deleting its
+/// settings and exiting with a fan still spinning at a fixed speed.
+public enum OrphanFanModes {
+    /// One entry per fan, in fan order, holding the raw value of that fan's mode key (`F0Md` /
+    /// `F0md`): 0 is firmware control, anything else is manual, `nil` is a read that failed.
+    ///
+    /// An empty array means the Mac reports no fan at all, which leaves nothing to hand back.
+    public static func allFirmwareControlled(modeValues: [Double?]) -> Bool {
+        modeValues.allSatisfy { value in
+            // A read that failed, or one that returned something that is not a real number, is not
+            // evidence of anything.
+            guard let value, value.isFinite else { return false }
+            return value == 0
+        }
+    }
+
+    /// The `FS! ` layout: one bit per fan in a mask, 0 meaning firmware control.
+    ///
+    /// Only the low `fanCount` bits describe fans this Mac has. A bit above them belongs to no fan,
+    /// so it is ignored rather than allowed to keep the Helper alive forever. A failed read
+    /// (`nil`) or a mask that is not a non-negative whole number proves nothing and fails closed.
+    public static func allFirmwareControlled(forceBitmask: Double?, fanCount: Int) -> Bool {
+        guard fanCount > 0 else { return true }
+        // Past 64 fans a single mask cannot describe every fan, so it cannot confirm them either.
+        guard fanCount <= 64 else { return false }
+        guard let forceBitmask,
+              forceBitmask.isFinite,
+              forceBitmask >= 0,
+              forceBitmask < 0x1p64,
+              forceBitmask == forceBitmask.rounded(.towardZero)
+        else { return false }
+        let bits = UInt64(forceBitmask)
+        for fan in 0..<fanCount where bits & (UInt64(1) << UInt64(fan)) != 0 {
+            return false
+        }
+        return true
+    }
+}
+
 /// Whether the Helper may delete its own settings after it decided to leave.
 ///
 /// The fans always go back to the firmware. The policy file is a different question: an app on an

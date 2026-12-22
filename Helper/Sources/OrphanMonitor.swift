@@ -105,12 +105,40 @@ final class OrphanMonitor: @unchecked Sendable {
         exit(0)
     }
 
-    /// A `/Volumes/<Name>` path that exists as a directory is a mounted volume. Anything else —
-    /// absent, or a file — means the disk is not mounted right now.
+    /// Whether `/Volumes/<Name>` is a volume that is mounted right now.
+    ///
+    /// Being a directory is not enough: a disk pulled without ejecting, or a crash, can leave the
+    /// folder behind on the boot volume. Treating that leftover as a mounted disk would let the
+    /// Helper delete settings for an app that still exists on a disk the user will plug back in.
+    /// A real mount point either lives on another device than the `/Volumes` folder that holds it,
+    /// or is named by `statfs` as a mount point of its own. Everything inconclusive — absent, a
+    /// file, an unreadable parent, a failed `statfs` — counts as not mounted, which keeps the
+    /// settings.
     private static func isMountedVolume(at mountPoint: String) -> Bool {
+        // lstat on purpose: a symlink standing in for the volume is not the volume.
         var info = stat()
-        guard lstat(mountPoint, &info) == 0 else { return false }
-        return (info.st_mode & S_IFMT) == S_IFDIR
+        guard lstat(mountPoint, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR else { return false }
+
+        var parent = stat()
+        let parentPath = (mountPoint as NSString).deletingLastPathComponent
+        if lstat(parentPath, &parent) == 0, info.st_dev != parent.st_dev {
+            return true
+        }
+
+        // Same device as its parent: only a mount point of its own distinguishes a volume from a
+        // leftover folder, which `statfs` answers with the name it is mounted under.
+        var fileSystem = statfs()
+        guard statfs(mountPoint, &fileSystem) == 0 else { return false }
+        let mountedAt = withUnsafePointer(to: &fileSystem.f_mntonname) { name in
+            name.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { String(cString: $0) }
+        }
+        return Self.withoutTrailingSlashes(mountedAt) == Self.withoutTrailingSlashes(mountPoint)
+    }
+
+    private static func withoutTrailingSlashes(_ path: String) -> String {
+        var trimmed = Substring(path)
+        while trimmed.count > 1, trimmed.last == "/" { trimmed = trimmed.dropLast() }
+        return String(trimmed)
     }
 
     /// Deletes the Helper's own policy file and, if that leaves it empty, its folder. Nothing

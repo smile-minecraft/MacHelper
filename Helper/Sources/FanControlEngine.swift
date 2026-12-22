@@ -3,6 +3,7 @@ import Foundation
 import HelperProtocol
 import Metrics
 import os
+import PrivilegedOps
 import SMCKit
 
 private let engineLog = Logger(subsystem: HelperConstants.helperBundleIdentifier, category: "fan")
@@ -383,13 +384,50 @@ final class FanControlEngine: @unchecked Sendable {
         }
     }
 
-    /// True when the Helper holds no fan and the SMC agrees every fan is under firmware control.
-    /// A fan that could not be read is not evidence of anything, so a short read fails closed.
+    /// True when the Helper holds no fan and the SMC itself reports every fan under firmware
+    /// control.
+    ///
+    /// The raw mode keys are read here instead of going through `FanDriver.readFans()`, because
+    /// `readFan` answers `?? .automatic` when the mode key cannot be read: a firmware that ignored
+    /// our write plus one transient SMC error would look like a clean handover, and the Helper
+    /// would delete its settings and exit with the fans still under manual control. Every read is
+    /// throwing here, and anything unreadable keeps the engine in the retry loop.
     private func fansAreAutomaticLocked() -> Bool {
         guard commanded.isEmpty else { return false }
-        let readings = driver.readFans()
-        guard readings.count == driver.strategy.fanCount else { return false }
-        return readings.allSatisfy { $0.mode == .automatic }
+        let strategy = driver.strategy
+        switch strategy.modeKeyStyle {
+        case .none:
+            // This Mac cannot control its fans, so there is nothing to hand back and nothing that
+            // could stay manual. Waiting here would keep the Helper alive forever.
+            return true
+        case .forceBitmask:
+            guard let key = strategy.modeKey(fan: 0) else { return false }
+            let mask = readModeKey(key, fan: nil)
+            return OrphanFanModes.allFirmwareControlled(forceBitmask: mask, fanCount: strategy.fanCount)
+        case .perFanUpper, .perFanLower:
+            var modes: [Double?] = []
+            modes.reserveCapacity(strategy.fanCount)
+            for fan in 0..<strategy.fanCount {
+                guard let key = strategy.modeKey(fan: fan) else { return false }
+                modes.append(readModeKey(key, fan: fan))
+            }
+            // An empty list is a Mac that reports no fan: nothing left to hand back.
+            return OrphanFanModes.allFirmwareControlled(modeValues: modes)
+        }
+    }
+
+    /// One raw mode read. Nil means the read failed; logged so the reason a retirement keeps
+    /// retrying is next to the retry itself. `fan` is nil for the `FS! ` mask, which is machine
+    /// wide.
+    private func readModeKey(_ key: FourCC, fan: Int?) -> Double? {
+        do {
+            return try driver.smc.readDouble(key)
+        } catch {
+            let fanText = fan.map { "\($0)" } ?? "mask"
+            engineLog.error(
+                "Could not read mode key \(String(describing: key), privacy: .public) of \(fanText, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     // MARK: Persistence
