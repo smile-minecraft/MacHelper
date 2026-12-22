@@ -591,55 +591,63 @@ struct LeftoverFinder {
     /// ~/Library folders that hold macOS itself, or data shared by Apple frameworks, instead of
     /// one app's own leftovers: nothing under them is ever offered for removal.
     ///
-    /// This is this project's own list, compiled from the folders macOS creates at the top level
-    /// of ~/Library and grouped by what writes them. An entry stays whenever macOS or an Apple
-    /// framework owns the folder: the list decides what must never be deleted, so an entry that
-    /// turns out broader than needed only costs a leftover we do not remove, while a missing one
-    /// costs the person's data. Names of third-party apps never belong here: those are what an
-    /// uninstall is looking for.
+    /// This project keeps this list itself, from the top-level entries of the macOS folders
+    /// `/System/Library`, `/Library` and `~/Library` as listed on macOS 27.2, plus the names an
+    /// earlier version of the list protected that those listings no longer show. The list decides
+    /// what must never be deleted, so it errs toward keeping a name: one that turns out broader
+    /// than needed only costs a leftover this project does not remove, while a missing one costs
+    /// the person's data. Names of third-party apps never belong here: those are what an uninstall
+    /// is looking for.
     static let skipLibraryFolders: Set<String> = [
-        // Account, identity and security state macOS keeps for the signed-in user: the Apple
-        // account and its services, keychains, managed preferences, sandbox and lockdown state,
-        // App Store receipts and Apple's trial/entitlement bookkeeping.
-        "Apple", "Accounts", "AppleMediaServices", "DataAccess", "DataDeliveryServices", "DirectoryServices",
-        "IdentityServices", "Keychains", "LockdownMode", "Managed Preferences", "Passes", "PrivateCloudCompute",
-        "Receipts", "Sandbox", "Security", "Trial",
-        // Personal data held by the built-in apps and the shared stores they read: mail, messages,
-        // contacts, calendars, reminders, photos, news, weather, home automation, games, dictation
-        // and Siri/assistant state. Removing one of these loses the person's data, not a cache.
-        "Accessibility", "Assistant", "Assistants", "Autosave Information", "Calendars", "CallServices",
-        "Contacts", "DoNotDisturb", "Finance", "FinanceBackup", "GameKit", "HomeKit", "Mail", "Messages",
-        "News", "Photos", "Reminders", "ScreenRecordings", "Shortcuts", "StatusKit", "Suggestions", "Weather",
-        "homeenergyd", "studentd", "Intents", "KeyboardServices", "LanguageModeling", "MediaAnalysis",
-        "PersonalizationPortrait", "ResponseKit",
-        // iCloud Drive, the containers apps live in and the sandboxes around them. "Group Containers"
-        // is also in `standardLibraryFolders`; repeating it here keeps this set complete on its own.
-        "CloudStorage", "ContainerManager", "Daemon Containers", "Group Containers", "GroupContainersAlias",
-        "InstallerSandboxes", "Mobile Documents", "MobileDevice",
-        // Background state written by system frameworks rather than by apps: Spotlight metadata,
-        // analytics, the SpringBoard/FrontBoard scene store, Duet and IntelligencePlatform hints,
-        // unified asset and translation stores, staged system updates.
-        "Biome", "Catacomb", "CoreAnalytics", "DuetExpertCenter", "FrontBoard", "IntelligencePlatform",
-        "Metadata", "OSAnalytics", "Staging", "Translation", "UnifiedAssetFramework", "Updates",
-        // Extensions, drivers and kernel-side state: system and driver extensions (staged or
-        // installed), filesystems, OpenDirectory mounts, the system profiler store, startup items
-        // and the migration store.
-        "DriverExtensions", "Filesystems", "KernelCollections", "OpenDirectory", "StagedDriverExtensions",
-        "StagedExtensions", "StartupItems", "SystemExtensions", "SystemMigration", "SystemProfiler",
-        // Shared system assets many apps draw from: colour and composition libraries, fonts, sounds,
-        // images, printers, PDF services, scripts, keyboard layouts, speech and spelling data,
-        // Bluetooth state, CoreMediaIO plugins, sharing, user pictures and the new-user template.
-        "Bluetooth", "ColorSync", "Colors", "Components", "Compositions", "CoreMediaIO", "Documentation",
-        "Favorites", "FontCollections", "Fonts", "GPUBundles", "Graphics", "Image Capture", "Keyboard",
-        "Keyboard Layouts", "PDF Services", "Printers", "Scripts", "ScriptingAdditions", "Sharing", "Sounds",
-        "Speech", "Spelling", "User Pictures", "User Template", "Video", "WebServer", "Workflows",
-        // The browser and its helpers: Safari's own library, safe browsing and its sandbox broker hold
-        // browsing state, history and open tabs.
-        "Safari", "SafariSafeBrowsing", "SafariSandboxBroker",
-        // Folders the shared development toolchains keep per user: Xcode's simulators, device
-        // support and derived data, and the user libraries of the language runtimes those tools
-        // install (pip, gem and cpan packages are the person's own tools, not one app's data).
-        "Developer", "Java", "Perl", "Python", "Ruby",
+        // Top-level entries of /System/Library on macOS 27.2, minus the names
+        // `standardLibraryFolders` already lists.
+        "AWD", "Accessibility", "AccessibilityBundles", "Accounts", "Address Book Plug-Ins", "AppIntents",
+        "AppleMediaServices", "AppleUSBDevice", "AssetTypeDescriptors", "Assets", "AssetsV2", "Assistant",
+        "Automator", "BridgeSupport", "CacheDelete", "CardKit", "Classroom", "ColorSync", "Colors", "Components",
+        "Compositions", "ConfigurationProfiles", "CoreAccessories", "CoreImage", "CoreServices", "CryptoTokenKit",
+        "DTDs", "DarwinDirectory", "DefaultsConfigurations", "Desktop Pictures", "DeviceConfiguration",
+        "DeviceOMatic", "DifferentialPrivacy", "DigitalSeparation", "DirectoryServices", "Display", "Displays",
+        "DistributedEvaluation", "DoNotDisturb", "DriverExtensions", "DuetActivityScheduler", "DuetExpertCenter",
+        "DuetKnowledgeBase", "ExtensionKit", "FDR", "FamilySettings", "FeatureFlags", "Filesystems", "Filters",
+        "FlowTools", "Fonts", "GeoServicesData", "Graphics", "HIDPlugins", "IdentityServices", "Image Capture",
+        "ImagingNetworks", "InternetAccounts", "Isp", "Jet", "KerberosPlugins", "KernelSupport", "Kernels",
+        "Keyboard Layouts", "Keychain", "Keychains", "LASecureIO", "LaunchAngels", "LifecyclePolicy",
+        "LinguisticData", "LocationBundles", "LoginPlugins", "MLHost", "MediaCapture", "MediaStreamPlugins",
+        "Messages", "ModelManager", "MonitorPanels", "MultiversePlugins", "NearbyInteractionBundles",
+        "NetworkServiceProxy", "Obliteration", "OnBoardingBundles", "OpenDirectory", "OpenSSL", "PDF Services",
+        "PPM", "PairedSyncServices", "Password Server Filters", "PerfPowerTelemetry", "Perl", "Photos",
+        "PreferenceBundles", "PreferencesSyncBundles", "PreinstalledAssets", "PreinstalledAssetsV2",
+        "PrelinkedKernels", "Previews", "Printers", "PrivateFrameworks", "ProductDocuments", "ProxySigningStubs",
+        "Receipts", "Recents", "RemoteUI", "RunningBoard", "SESStorage", "Sandbox", "ScreenCaptureKitMetal",
+        "ScreenReader", "ScreenTime", "Script Editor Plugins", "ScriptingAdditions", "ScriptingDefinitions",
+        "SecureAssetTypeDescriptors", "Security", "SecurityResearch", "Settings", "SetupAssistantBundles", "Siri",
+        "Snippets", "SoftwareUpdateCertificates", "Sounds", "SpaceAttribution", "Speech", "SpeechBase",
+        "StartupItems", "StreamingExtractorPlugins", "SubFrameworks", "SyncServices", "SystemConfiguration",
+        "SystemMigrationPlugins", "SystemProfiler", "SystemStatus", "Tcl", "Templates", "TextEncodings",
+        "TextInput", "Trace", "Trial", "UnifiedAssetFramework", "User Template", "UserEventPlugins",
+        "UserManagement", "UserNotifications", "Video", "VideoProcessors", "Wallpapers", "WorkflowResponsiveness",
+        "iCloudSettings", "replicatord", "xpc",
+        // Top-level entries of /Library on macOS 27.2 that macOS or Apple create.
+        "Apple", "AppStore", "AutoBugCapture", "Bluetooth", "Catacomb", "CoreAnalytics", "CoreMediaIO",
+        "Developer", "Documentation", "GPUBundles", "InstallerSandboxes", "Java", "KernelCollections",
+        "OSAnalytics", "Ruby", "Scripts", "StagedDriverExtensions", "StagedExtensions", "SystemExtensions",
+        "SystemMigration", "Updates", "User Pictures", "WebServer",
+        // Top-level entries of ~/Library on macOS 27.2 that macOS or Apple create.
+        // `Group Containers` also sits in `standardLibraryFolders`; repeating it here keeps this set
+        // complete on its own.
+        "Assistants", "Autosave Information", "Biome", "Calendars", "CallServices", "CloudStorage", "Contacts",
+        "ContainerManager", "CoreFollowUp", "Daemon Containers", "DataDeliveryServices", "Dictionaries",
+        "Favorites", "Finance", "FinanceBackup", "FontCollections", "FrontBoard", "GameKit", "Group Containers",
+        "GroupContainersAlias", "HomeKit", "IntelligencePlatform", "Intents", "KeyboardServices",
+        "LanguageModeling", "LockdownMode", "Mail", "MediaAnalysis", "Metadata", "Mobile Documents", "News",
+        "Passes", "PersonalizationPortrait", "PrivateCloudCompute", "Private Documents", "Reminders",
+        "ResponseKit", "Safari", "SafariSafeBrowsing", "Saved Searches", "Sharing", "Shortcuts", "Spelling",
+        "StatusKit", "Suggestions", "Translation", "Weather", "Workflows", "homeenergyd", "iTunes",
+        "org.swift.swiftpm", "studentd",
+        // Protected by an earlier version of this list but not present in the macOS 27.2 listings
+        // above; kept so no earlier protection is lost.
+        "DataAccess", "Keyboard", "Managed Preferences", "MobileDevice", "Python", "SafariSandboxBroker",
+        "ScreenRecordings", "Staging",
     ]
 
     static let homeDataParents = ["", ".config", ".local/share", ".local/state", ".cache"]

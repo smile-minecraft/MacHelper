@@ -3867,6 +3867,40 @@
         }
       }
     },
+    "Another auto clean is already running.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya se está ejecutando otra limpieza automática."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の自動クリーンがすでに実行中です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 자동 정리가 이미 실행 중입니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个自动清理正在运行。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一個自動清理正在執行中。"
+          }
+        }
+      }
+    },
     "Cleaned %lld items.": {
       "localizations": {
         "es": {
