@@ -199,7 +199,11 @@ private struct GeneralSettings: View {
                     }
                     .onAppear { autoCheckUpdates = UpdaterController.shared.automaticallyChecksForUpdates }
             }
-            TelemetrySettingsView(client: app.telemetry)
+            // A build with no receiving endpoint has nothing to switch on: showing the switch would
+            // promise a sender that does not exist. See `TelemetryAvailability`.
+            if app.isTelemetryAvailable {
+                TelemetrySettingsView(client: app.telemetry)
+            }
             BackgroundRecordingSection(model: app.backgroundRecording)
             HistoryManagementSection()
             Section("General") {

@@ -1,0 +1,95 @@
+name: Bug report
+description: Something in MacHelper does not work the way it should.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+
+        **Help → Report a Problem…** fills in the four fields below for you, and everything you
+        write here is public. Please read the whole form once more before you send it and remove
+        anything you would not want to publish.
+
+        For a security problem, close this form and use the **Security** tab instead — see
+        [SECURITY.md](https://github.com/smile-minecraft/MacHelper/blob/main/SECURITY.md).
+
+  - type: input
+    id: app_version
+    attributes:
+      label: MacHelper version
+      description: Shown in the form Help → Report a Problem… opened, or in Settings.
+      placeholder: 0.9.2
+    validations:
+      required: true
+
+  - type: input
+    id: build_number
+    attributes:
+      label: Build number
+      description: The number in brackets after the version.
+      placeholder: "1"
+    validations:
+      required: true
+
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS version
+      description: Apple menu → About This Mac.
+      placeholder: 14.5.0
+    validations:
+      required: true
+
+  - type: input
+    id: chip_family
+    attributes:
+      label: Chip
+      description: Apple menu → About This Mac, first line.
+      placeholder: Apple M4 Pro
+    validations:
+      required: true
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: What you expected, and what MacHelper did instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest sequence that shows the problem.
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. MacHelper …
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Redacted diagnostics (optional)
+      description: |
+        In Terminal, run `machelper report --json` and paste the output here. Redaction is on by
+        default: the user name, home path, host names, IP and MAC addresses, e-mail addresses and
+        serial numbers are replaced with markers. Nothing is removed and no setting is changed.
+
+        Redaction is best effort, so read the output before you paste it and take out anything
+        personal that survived.
+      render: json
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: before_sending
+    attributes:
+      label: Before sending
+      options:
+        - label: I read everything above and removed what I do not want to publish.
+          required: true
+        - label: This is not a security problem (those go through the Security tab).
+          required: true

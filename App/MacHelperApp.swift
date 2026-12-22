@@ -83,9 +83,12 @@ struct MacHelperApp: App {
             // The page's own commands, between View and Window, and Edit → Find….
             PageCommandsMenu()
             PageFindCommands()
-            // Help → Welcome Guide replays the first-launch guide at any time.
+            // Help → Welcome Guide replays the first-launch guide at any time, Report a Problem…
+            // opens the prefilled issue form and Acknowledgements shows the third-party licences.
             CommandGroup(after: .help) {
                 Button(onboardingText("Welcome Guide…")) { OnboardingCenter.shared.present() }
+                Button("Report a Problem…") { ProblemReport.open() }
+                Button("Acknowledgements") { AcknowledgementsWindow.shared.show() }
             }
         }
 

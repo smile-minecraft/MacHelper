@@ -195,9 +195,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         // One-shot export modes quit when they finish; they skip the session services below.
         if runOneShotLaunchMode(CommandLine.arguments) { return }
-        // Telemetry runs only in a normal user session. Snapshot, measurement and self-test
-        // invocations are diagnostic tools and must never queue or transmit an event.
-        if !TelemetryRuntime.isNonProduction() {
+        // Telemetry runs only in a normal user session of a build that has somewhere to send it.
+        // Snapshot, measurement and self-test invocations are diagnostic tools and must never queue
+        // or transmit an event, and a build without an endpoint cannot send one at all: its switch
+        // is hidden, so an opt-in left over from another build must not start the client either.
+        if !TelemetryRuntime.isNonProduction(), app.isTelemetryAvailable {
             let client = app.telemetry
             Task.detached(priority: .utility) {
                 guard await client.isEnabled else { return }
