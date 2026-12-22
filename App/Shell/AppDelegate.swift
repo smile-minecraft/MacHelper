@@ -224,6 +224,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             self.app.hasVisibleMainWindow = AppModel.mainWindowIsVisible()
         }
         startHeartbeat()
+        // The memory watch reads the app's own footprint once a minute and writes a diagnostic
+        // file only when it runs away. Snapshot, measurement, one-shot and self-test launches are
+        // not a session and neither is a unit-test host: none of them may leave a file behind.
+        if !Self.isNonSessionLaunch(CommandLine.arguments), !TelemetryRuntime.isNonProduction(),
+           !TestHost.isRunningTests {
+            MemoryWatch.shared.start()
+        }
         // Verify the Helper over XPC after launch (and after any update), repair it when
         // safe, and alert the user when it cannot be fixed. Snapshot, measurement and CLI
         // runs are short-lived and must not touch a real Helper.
