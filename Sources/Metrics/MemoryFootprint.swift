@@ -224,7 +224,28 @@ public enum VMAddressSpaceSampler {
     /// turns a broken depth reply into a partial answer instead of a loop.
     static let maximumDepth: natural_t = 8
 
-    private static let pageSize: UInt64 = UInt64(sysctlInt("hw.pagesize") ?? 16384)
+    static let pageSize: UInt64 = UInt64(sysctlInt("hw.pagesize") ?? 16384)
+
+    /// One `mach_vm_region_recurse` reply, narrowed to the fields the walk reads. Keeping it
+    /// apart from the kernel struct lets a test drive the walk with a stand-in map.
+    struct RegionInfo {
+        var isSubmap: Bool
+        var size: mach_vm_size_t
+        var tag: UInt32
+        var pagesDirtied: UInt64
+        var pagesSwappedOut: UInt64
+        var pagesResident: UInt64
+    }
+
+    /// What a call for `(address, depth)` came back with.
+    enum StepResult {
+        /// A region, or the container of a submap, that starts at `address`.
+        case region(RegionInfo)
+        /// `address` is past the end of the map, which is how the walk normally ends.
+        case endOfMap
+        /// The kernel refused the call, so the totals stop where they are.
+        case failure
+    }
 
     /// Walks this process's own map with `mach_vm_region_recurse` and adds up the pages of every
     /// region by its `user_tag`.
@@ -232,18 +253,7 @@ public enum VMAddressSpaceSampler {
     /// This is the expensive half of a memory snapshot (a few thousand kernel calls and a walk
     /// through submaps), so callers run it off the main thread.
     public static func sample(visitLimit: Int = defaultVisitLimit) -> VMAddressSpaceSummary {
-        let page = pageSize
-        var totals: [UInt32: VMTagTotal] = [:]
-        var address: mach_vm_address_t = 0
-        var depth: natural_t = 0
-        var visits = 0
-        var incomplete = false
-
-        while true {
-            if visits >= visitLimit {
-                incomplete = true
-                break
-            }
+        sample(visitLimit: visitLimit, pageSize: pageSize) { address, depth in
             var info = vm_region_submap_info_data_64_t()
             var count = mach_msg_type_number_t(
                 MemoryLayout<vm_region_submap_info_data_64_t>.stride / MemoryLayout<natural_t>.stride)
@@ -254,48 +264,141 @@ public enum VMAddressSpaceSampler {
                 }
             }
             // Walking off the end of the map is how the walk normally ends.
-            if kr == KERN_INVALID_ADDRESS { break }
-            guard kr == KERN_SUCCESS else {
-                incomplete = true
-                break
-            }
-            visits += 1
+            if kr == KERN_INVALID_ADDRESS { return .endOfMap }
+            guard kr == KERN_SUCCESS else { return .failure }
+            return .region(RegionInfo(isSubmap: info.is_submap != 0, size: size, tag: UInt32(info.user_tag),
+                                      pagesDirtied: UInt64(info.pages_dirtied),
+                                      pagesSwappedOut: UInt64(info.pages_swapped_out),
+                                      pagesResident: UInt64(info.pages_resident)))
+        }
+    }
 
-            if info.is_submap != 0 {
-                // A submap hides its own entries behind this one: descend into it at the same
-                // address. The container itself is not counted, otherwise its pages would be
-                // added twice once the entries inside it are visited.
-                if depth < maximumDepth {
-                    depth += 1
-                    continue
+    /// The walk itself, with the kernel call passed in so a test can hand it a stand-in map.
+    ///
+    /// `address` and `depth` are the state `mach_vm_region_recurse` carries between calls, and
+    /// `depth` is its to manage: the walk only ever asks to go one level deeper into a submap,
+    /// and the kernel steps back out on its own once `address` passes that submap's end.
+    static func sample(
+        visitLimit: Int = defaultVisitLimit,
+        pageSize: UInt64 = VMAddressSpaceSampler.pageSize,
+        step: (_ address: inout mach_vm_address_t, _ depth: inout natural_t) -> StepResult
+    ) -> VMAddressSpaceSummary {
+        var totals: [UInt32: VMTagTotal] = [:]
+        var address: mach_vm_address_t = 0
+        var depth: natural_t = 0
+        var visits = 0
+        var incomplete = false
+        // The lowest address the next reply may report. A reply below it means the kernel went
+        // back over ground the walk has already counted, which would add the same regions a
+        // second time, so the walk stops there and says its totals are partial.
+        var resumeAt: mach_vm_address_t = 0
+        // True right after asking for a level deeper inside a submap: a reply at or before the
+        // container's own address is exactly what descending looks like.
+        var descending = false
+
+        walk: while true {
+            if visits >= visitLimit {
+                incomplete = true
+                break walk
+            }
+            switch step(&address, &depth) {
+            // Walking off the end of the map is how the walk normally ends.
+            case .endOfMap:
+                break walk
+            case .failure:
+                incomplete = true
+                break walk
+            case .region(let info):
+                visits += 1
+                if !descending, address < resumeAt {
+                    incomplete = true
+                    break walk
                 }
-                incomplete = true
-                guard size > 0 else { break }
-                address += size
-                depth = 0
-                continue
+                descending = false
+
+                if info.isSubmap {
+                    // A submap hides its own entries behind this one: descend into it at the same
+                    // address. The container itself is not counted, otherwise its pages would be
+                    // added twice once the entries inside it are visited.
+                    if depth < maximumDepth {
+                        depth += 1
+                        descending = true
+                        continue
+                    }
+                    // Too deep to descend: skip everything the container spans and leave `depth`
+                    // alone, so the kernel carries on with the region after it.
+                    incomplete = true
+                    switch advance(from: address, by: info.size) {
+                    case .to(let next):
+                        address = next
+                        resumeAt = next
+                        continue
+                    case .noLength, .endOfMap:
+                        break walk
+                    }
+                }
+
+                var total = totals[info.tag] ?? VMTagTotal(tag: info.tag, name: MemoryTag.name(for: info.tag),
+                                                           dirtyBytes: 0, swappedBytes: 0, residentBytes: 0,
+                                                           regionCount: 0)
+                total.dirtyBytes = saturatedSum(total.dirtyBytes, scaledBytes(info.pagesDirtied, pageSize))
+                total.swappedBytes = saturatedSum(total.swappedBytes, scaledBytes(info.pagesSwappedOut, pageSize))
+                total.residentBytes = saturatedSum(total.residentBytes, scaledBytes(info.pagesResident, pageSize))
+                total.regionCount += 1
+                totals[info.tag] = total
+
+                // `depth` is deliberately left as it is: `mach_vm_region_recurse` steps back out
+                // of a submap by itself once `address` passes that submap's end, and asking for
+                // depth 0 at an address inside a submap answers with the container of that submap
+                // and an address back at its start, which walks the same entries forever.
+                switch advance(from: address, by: info.size) {
+                case .to(let next):
+                    address = next
+                    resumeAt = next
+                case .noLength:
+                    // A region that reports no length would leave the address where it is; stop
+                    // rather than ask for the same one forever.
+                    incomplete = true
+                    break walk
+                case .endOfMap:
+                    break walk
+                }
             }
-
-            let tag = UInt32(info.user_tag)
-            var total = totals[tag] ?? VMTagTotal(tag: tag, name: MemoryTag.name(for: tag), dirtyBytes: 0,
-                                                  swappedBytes: 0, residentBytes: 0, regionCount: 0)
-            total.dirtyBytes += UInt64(info.pages_dirtied) * page
-            total.swappedBytes += UInt64(info.pages_swapped_out) * page
-            total.residentBytes += UInt64(info.pages_resident) * page
-            total.regionCount += 1
-            totals[tag] = total
-
-            // A region that reports no length would leave the address where it is; stop rather
-            // than ask for the same one forever.
-            guard size > 0 else { break }
-            address += size
-            depth = 0
         }
 
         let tags = totals.values.sorted { lhs, rhs in
             lhs.dirtyBytes == rhs.dirtyBytes ? lhs.tag < rhs.tag : lhs.dirtyBytes > rhs.dirtyBytes
         }
         return VMAddressSpaceSummary(tags: tags, regionCount: visits, incomplete: incomplete)
+    }
+
+    /// Where the walk goes after a region of `size` at `address`.
+    private enum Advance {
+        /// The region had a length and the map carries on from here.
+        case to(mach_vm_address_t)
+        /// The region reported no length, so there is no way past it.
+        case noLength
+        /// `address + size` ran past the last addressable byte: the map has ended.
+        case endOfMap
+    }
+
+    private static func advance(from address: mach_vm_address_t, by size: mach_vm_size_t) -> Advance {
+        guard size > 0 else { return .noLength }
+        let (next, overflow) = address.addingReportingOverflow(size)
+        return overflow ? .endOfMap : .to(next)
+    }
+
+    /// Adds two byte counts without trapping: regions adding up past `UInt64.max` is a broken
+    /// reply, not a reason to bring down the task that walks the map.
+    private static func saturatedSum(_ lhs: UInt64, _ rhs: UInt64) -> UInt64 {
+        let (sum, overflow) = lhs.addingReportingOverflow(rhs)
+        return overflow ? .max : sum
+    }
+
+    /// `pages * pageSize`, clamped instead of trapping when the product does not fit.
+    private static func scaledBytes(_ pages: UInt64, _ pageSize: UInt64) -> UInt64 {
+        let (bytes, overflow) = pages.multipliedReportingOverflow(by: pageSize)
+        return overflow ? .max : bytes
     }
 }
 
