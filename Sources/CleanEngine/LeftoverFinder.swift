@@ -588,24 +588,66 @@ struct LeftoverFinder {
         "SyncedPreferences",
     ]
 
-    /// ~/Library folders that hold system or personal data, never one third-party app's leftovers (from Pearcleaner).
+    /// ~/Library folders that hold macOS itself, or data shared by Apple frameworks, instead of
+    /// one app's own leftovers: nothing under them is ever offered for removal.
+    ///
+    /// This project keeps this list itself, from the top-level entries of the macOS folders
+    /// `/System/Library`, `/Library` and `~/Library` as listed on macOS 27.2, plus the names an
+    /// earlier version of the list protected that those listings no longer show. The list decides
+    /// what must never be deleted, so it errs toward keeping a name: one that turns out broader
+    /// than needed only costs a leftover this project does not remove, while a missing one costs
+    /// the person's data. Names of third-party apps never belong here: those are what an uninstall
+    /// is looking for.
     static let skipLibraryFolders: Set<String> = [
-        "Apple", "Bluetooth", "ColorSync", "Components", "CoreAnalytics", "CoreMediaIO", "DirectoryServices", "Filesystems",
-        "GPUBundles", "Graphics", "KernelCollections", "OSAnalytics", "OpenDirectory", "Sandbox", "Security",
-        "SystemExtensions", "SystemMigration", "SystemProfiler", "StagedDriverExtensions", "StagedExtensions", "StartupItems",
-        "Accessibility", "Accounts", "AppleMediaServices", "Assistant", "Assistants", "Autosave Information", "Biome",
-        "Calendars", "CallServices", "CloudStorage", "Contacts", "DataAccess", "DataDeliveryServices", "DoNotDisturb",
-        "DuetExpertCenter", "Finance", "FinanceBackup", "FrontBoard", "GameKit", "GroupContainersAlias", "HomeKit",
-        "IdentityServices", "IntelligencePlatform", "Intents", "KeyboardServices", "LanguageModeling", "LockdownMode",
-        "Mail", "MediaAnalysis", "Messages", "Metadata", "Mobile Documents", "MobileDevice", "News", "Passes",
-        "PersonalizationPortrait", "Photos", "PrivateCloudCompute", "Reminders", "ResponseKit", "Safari",
-        "SafariSafeBrowsing", "SafariSandboxBroker", "ScreenRecordings", "StatusKit", "Suggestions", "Translation",
-        "UnifiedAssetFramework", "Weather", "homeenergyd", "studentd", "Developer", "Perl", "Ruby", "Java", "Python",
-        "Catacomb", "InstallerSandboxes", "Trial", "Updates", "Staging", "ContainerManager", "Daemon Containers",
-        "Colors", "Compositions", "Documentation", "DriverExtensions", "Favorites", "FontCollections", "Fonts",
-        "Image Capture", "Keyboard", "Keyboard Layouts", "Keychains", "Managed Preferences", "PDF Services", "Printers",
-        "Receipts", "ScriptingAdditions", "Scripts", "Sharing", "Shortcuts", "Sounds", "Speech", "Spelling",
-        "User Pictures", "User Template", "Video", "WebServer", "Workflows", "Group Containers", "Mobile Documents",
+        // Top-level entries of /System/Library on macOS 27.2, minus the names
+        // `standardLibraryFolders` already lists.
+        "AWD", "Accessibility", "AccessibilityBundles", "Accounts", "Address Book Plug-Ins", "AppIntents",
+        "AppleMediaServices", "AppleUSBDevice", "AssetTypeDescriptors", "Assets", "AssetsV2", "Assistant",
+        "Automator", "BridgeSupport", "CacheDelete", "CardKit", "Classroom", "ColorSync", "Colors", "Components",
+        "Compositions", "ConfigurationProfiles", "CoreAccessories", "CoreImage", "CoreServices", "CryptoTokenKit",
+        "DTDs", "DarwinDirectory", "DefaultsConfigurations", "Desktop Pictures", "DeviceConfiguration",
+        "DeviceOMatic", "DifferentialPrivacy", "DigitalSeparation", "DirectoryServices", "Display", "Displays",
+        "DistributedEvaluation", "DoNotDisturb", "DriverExtensions", "DuetActivityScheduler", "DuetExpertCenter",
+        "DuetKnowledgeBase", "ExtensionKit", "FDR", "FamilySettings", "FeatureFlags", "Filesystems", "Filters",
+        "FlowTools", "Fonts", "GeoServicesData", "Graphics", "HIDPlugins", "IdentityServices", "Image Capture",
+        "ImagingNetworks", "InternetAccounts", "Isp", "Jet", "KerberosPlugins", "KernelSupport", "Kernels",
+        "Keyboard Layouts", "Keychain", "Keychains", "LASecureIO", "LaunchAngels", "LifecyclePolicy",
+        "LinguisticData", "LocationBundles", "LoginPlugins", "MLHost", "MediaCapture", "MediaStreamPlugins",
+        "Messages", "ModelManager", "MonitorPanels", "MultiversePlugins", "NearbyInteractionBundles",
+        "NetworkServiceProxy", "Obliteration", "OnBoardingBundles", "OpenDirectory", "OpenSSL", "PDF Services",
+        "PPM", "PairedSyncServices", "Password Server Filters", "PerfPowerTelemetry", "Perl", "Photos",
+        "PreferenceBundles", "PreferencesSyncBundles", "PreinstalledAssets", "PreinstalledAssetsV2",
+        "PrelinkedKernels", "Previews", "Printers", "PrivateFrameworks", "ProductDocuments", "ProxySigningStubs",
+        "Receipts", "Recents", "RemoteUI", "RunningBoard", "SESStorage", "Sandbox", "ScreenCaptureKitMetal",
+        "ScreenReader", "ScreenTime", "Script Editor Plugins", "ScriptingAdditions", "ScriptingDefinitions",
+        "SecureAssetTypeDescriptors", "Security", "SecurityResearch", "Settings", "SetupAssistantBundles", "Siri",
+        "Snippets", "SoftwareUpdateCertificates", "Sounds", "SpaceAttribution", "Speech", "SpeechBase",
+        "StartupItems", "StreamingExtractorPlugins", "SubFrameworks", "SyncServices", "SystemConfiguration",
+        "SystemMigrationPlugins", "SystemProfiler", "SystemStatus", "Tcl", "Templates", "TextEncodings",
+        "TextInput", "Trace", "Trial", "UnifiedAssetFramework", "User Template", "UserEventPlugins",
+        "UserManagement", "UserNotifications", "Video", "VideoProcessors", "Wallpapers", "WorkflowResponsiveness",
+        "iCloudSettings", "replicatord", "xpc",
+        // Top-level entries of /Library on macOS 27.2 that macOS or Apple create.
+        "Apple", "AppStore", "AutoBugCapture", "Bluetooth", "Catacomb", "CoreAnalytics", "CoreMediaIO",
+        "Developer", "Documentation", "GPUBundles", "InstallerSandboxes", "Java", "KernelCollections",
+        "OSAnalytics", "Ruby", "Scripts", "StagedDriverExtensions", "StagedExtensions", "SystemExtensions",
+        "SystemMigration", "Updates", "User Pictures", "WebServer",
+        // Top-level entries of ~/Library on macOS 27.2 that macOS or Apple create.
+        // `Group Containers` also sits in `standardLibraryFolders`; repeating it here keeps this set
+        // complete on its own.
+        "Assistants", "Autosave Information", "Biome", "Calendars", "CallServices", "CloudStorage", "Contacts",
+        "ContainerManager", "CoreFollowUp", "Daemon Containers", "DataDeliveryServices", "Dictionaries",
+        "Favorites", "Finance", "FinanceBackup", "FontCollections", "FrontBoard", "GameKit", "Group Containers",
+        "GroupContainersAlias", "HomeKit", "IntelligencePlatform", "Intents", "KeyboardServices",
+        "LanguageModeling", "LockdownMode", "Mail", "MediaAnalysis", "Metadata", "Mobile Documents", "News",
+        "Passes", "PersonalizationPortrait", "PrivateCloudCompute", "Private Documents", "Reminders",
+        "ResponseKit", "Safari", "SafariSafeBrowsing", "Saved Searches", "Sharing", "Shortcuts", "Spelling",
+        "StatusKit", "Suggestions", "Translation", "Weather", "Workflows", "homeenergyd", "iTunes",
+        "org.swift.swiftpm", "studentd",
+        // Protected by an earlier version of this list but not present in the macOS 27.2 listings
+        // above; kept so no earlier protection is lost.
+        "DataAccess", "Keyboard", "Managed Preferences", "MobileDevice", "Python", "SafariSandboxBroker",
+        "ScreenRecordings", "Staging",
     ]
 
     static let homeDataParents = ["", ".config", ".local/share", ".local/state", ".cache"]

@@ -3,6 +3,15 @@ import Foundation
 import Observation
 import ServiceManagement
 
+/// What one `runNow()` attempt got to. Mirrors `AutoClean.runIfDue`: the claim is carried back
+/// so the caller keeps holding it while the result is saved.
+private enum RunNowAttempt: Sendable {
+    case alreadyClaimed
+    case claimFailed(String)
+    case rulesUnavailable
+    case cleaned(AutoCleanClaim, CleanReport, [TaskOutcome])
+}
+
 /// Auto clean settings. The schedule runs as a user LaunchAgent (registered here through SMAppService)
 /// that calls the embedded CLI every 30 minutes; the CLI runs only when enabled and due, so the app need not be open.
 /// Existing installs get the new trigger through `AutoCleanScheduleMigration` — one explicit,
@@ -186,18 +195,51 @@ final class AutoCleanModel {
         }
     }
 
-    /// Runs one low-risk clean now (in-process, same code path the agent uses).
+    /// Runs one low-risk clean now (in-process, same code path the agent uses), under the same
+    /// cross-process claim the scheduled `machelper autoclean --run-if-due` check takes: when a
+    /// clean already holds it, this one cleans nothing and says so.
     func runNow() async {
         guard !isRunning else { return }
         isRunning = true
         defer { isRunning = false }
         let current = config
-        let outcome = await Task.detached(priority: .userInitiated) { () -> (CleanReport, [TaskOutcome])? in
-            guard let rules = try? RuleSet.load() else { return nil }
-            let (_, report, tasks) = AutoClean.run(config: current, rules: rules)
-            return (report, tasks)
+        let configURL = self.configURL
+        let attempt = await Task.detached(priority: .userInitiated) { () -> RunNowAttempt in
+            do {
+                guard let claim = try AutoCleanClaim.acquire(at: AutoClean.lockURL(for: configURL)) else {
+                    return .alreadyClaimed
+                }
+                guard let rules = try? RuleSet.load() else {
+                    claim.release()
+                    return .rulesUnavailable
+                }
+                let (_, report, tasks) = AutoClean.run(config: current, rules: rules)
+                return .cleaned(claim, report, tasks)
+            } catch {
+                return .claimFailed(error.localizedDescription)
+            }
         }.value
-        guard let (report, tasks) = outcome else { message = String(localized: "Couldn’t load the cleaning rules"); return }
+        let report: CleanReport
+        let tasks: [TaskOutcome]
+        // Held until this result is saved, so a scheduled check that starts meanwhile cleans
+        // nothing instead of cleaning a second time; released on every path out of this method.
+        var claim: AutoCleanClaim?
+        defer { claim?.release() }
+        switch attempt {
+        case .alreadyClaimed:
+            message = String(localized: "Another auto clean is already running.")
+            return
+        case .claimFailed(let reason):
+            message = reason
+            return
+        case .rulesUnavailable:
+            message = String(localized: "Couldn’t load the cleaning rules")
+            return
+        case .cleaned(let held, let cleaned, let ranTasks):
+            claim = held
+            report = cleaned
+            tasks = ranTasks
+        }
         var updated = AutoClean.load(from: configURL)
         AutoClean.record(report, tasks: tasks, into: &updated)
         updated.enabled = config.enabled
