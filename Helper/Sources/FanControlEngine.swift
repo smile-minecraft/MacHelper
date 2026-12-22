@@ -3,6 +3,7 @@ import Foundation
 import HelperProtocol
 import Metrics
 import os
+import PrivilegedOps
 import SMCKit
 
 private let engineLog = Logger(subsystem: HelperConstants.helperBundleIdentifier, category: "fan")
@@ -37,6 +38,9 @@ final class FanControlEngine: @unchecked Sendable {
     private var lastTick = Date()
     private var safetyTripped = false
     private var asleep = false
+    /// Set by `retireForOrphan()`. Once retired the engine never commands a fan again: the policy
+    /// loop is stopped and the XPC entry point refuses new policies.
+    private var retired = false
     private var lastError: String?
     private var lastControlCelsius: Double?
     private var lastHottest: Double?
@@ -44,7 +48,9 @@ final class FanControlEngine: @unchecked Sendable {
     private var nextReleaseRetryAt: Date?
     private var lowPowerTickDueAt: Date?
 
-    private static let policyURL = URL(fileURLWithPath: "/Library/Application Support/MacHelper/fan-policy.json")
+    /// The one file the Helper persists its policy to. The orphan cleanup deletes exactly this
+    /// file and nothing else.
+    static let policyURL = URL(fileURLWithPath: "/Library/Application Support/MacHelper/fan-policy.json")
 
     init(driver: FanDriver) {
         self.driver = driver
@@ -78,6 +84,9 @@ final class FanControlEngine: @unchecked Sendable {
     func apply(_ newPolicy: FanPolicy) throws {
         let validated = try newPolicy.validated()
         try queue.sync {
+            guard !retired else {
+                throw FanPolicyError.invalid("the helper is shutting down")
+            }
             guard driver.strategy.canControl || validated.mode == .automatic else {
                 throw FanPolicyError.invalid("this Mac's fans cannot be controlled (\(driver.strategy))")
             }
@@ -137,6 +146,9 @@ final class FanControlEngine: @unchecked Sendable {
     // MARK: Control loop (queue only)
 
     private func tick() {
+        // A retired engine has handed the fans back for good; only `retireForOrphan()` touches
+        // them from here on, so a wake or a late timer tick cannot take them back.
+        guard !retired else { return }
         guard !asleep else { return }
         let now = Date()
         // Automatic mode with nothing commanded needs only occasional liveness checks:
@@ -341,6 +353,80 @@ final class FanControlEngine: @unchecked Sendable {
             releaseBackoffExponent = 0
             controllers.removeAll()
             rescheduleTimerLocked()
+        }
+    }
+
+    // MARK: Orphan shutdown
+
+    /// Retires the engine for good: stops the policy loop and hands every fan back to the firmware.
+    ///
+    /// Called by `OrphanMonitor` once it is sure the app is gone. Idempotent and safe to call
+    /// again while a release is failing: the retirement is latched, so a retry keeps the engine
+    /// from taking the fans back in between. Returns true only when every fan is confirmed out of
+    /// manual mode; the caller must not delete anything or exit on false.
+    func retireForOrphan() -> Bool {
+        queue.sync {
+            if !retired {
+                retired = true
+                policy = .automatic
+                controllers.removeAll()
+                lowPowerTickDueAt = nil
+                timer?.cancel()
+                timer = nil
+                engineLog.notice("Retiring the fan policy: handing every fan to firmware")
+            }
+            // Retried on every call, not only the first: a fan whose release failed is still in
+            // `commanded`, and `restoreAllAutomatic` is a best-effort sweep that also catches a
+            // fan the firmware left in manual mode outside our tracking.
+            driver.restoreAllAutomatic()
+            for fan in commanded.keys.sorted() { _ = release(fan: fan) }
+            return fansAreAutomaticLocked()
+        }
+    }
+
+    /// True when the Helper holds no fan and the SMC itself reports every fan under firmware
+    /// control.
+    ///
+    /// The raw mode keys are read here instead of going through `FanDriver.readFans()`, because
+    /// `readFan` answers `?? .automatic` when the mode key cannot be read: a firmware that ignored
+    /// our write plus one transient SMC error would look like a clean handover, and the Helper
+    /// would delete its settings and exit with the fans still under manual control. Every read is
+    /// throwing here, and anything unreadable keeps the engine in the retry loop.
+    private func fansAreAutomaticLocked() -> Bool {
+        guard commanded.isEmpty else { return false }
+        let strategy = driver.strategy
+        switch strategy.modeKeyStyle {
+        case .none:
+            // This Mac cannot control its fans, so there is nothing to hand back and nothing that
+            // could stay manual. Waiting here would keep the Helper alive forever.
+            return true
+        case .forceBitmask:
+            guard let key = strategy.modeKey(fan: 0) else { return false }
+            let mask = readModeKey(key, fan: nil)
+            return OrphanFanModes.allFirmwareControlled(forceBitmask: mask, fanCount: strategy.fanCount)
+        case .perFanUpper, .perFanLower:
+            var modes: [Double?] = []
+            modes.reserveCapacity(strategy.fanCount)
+            for fan in 0..<strategy.fanCount {
+                guard let key = strategy.modeKey(fan: fan) else { return false }
+                modes.append(readModeKey(key, fan: fan))
+            }
+            // An empty list is a Mac that reports no fan: nothing left to hand back.
+            return OrphanFanModes.allFirmwareControlled(modeValues: modes)
+        }
+    }
+
+    /// One raw mode read. Nil means the read failed; logged so the reason a retirement keeps
+    /// retrying is next to the retry itself. `fan` is nil for the `FS! ` mask, which is machine
+    /// wide.
+    private func readModeKey(_ key: FourCC, fan: Int?) -> Double? {
+        do {
+            return try driver.smc.readDouble(key)
+        } catch {
+            let fanText = fan.map { "\($0)" } ?? "mask"
+            engineLog.error(
+                "Could not read mode key \(String(describing: key), privacy: .public) of \(fanText, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
         }
     }
 
