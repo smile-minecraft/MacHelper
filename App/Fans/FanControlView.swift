@@ -10,6 +10,10 @@ struct FanControlView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            // Only on a Mac where fan control is unverified: Apple Silicon shows nothing new here.
+            if model.experimentalConsent.requiresConsent {
+                experimentalNotice.card()
+            }
             if model.helperStatus != .enabled {
                 helperMissing
             } else if let status = model.status, !status.canControl {
@@ -35,6 +39,29 @@ struct FanControlView: View {
     }
 
     // MARK: Sections
+
+    /// Every control that would send a fan speed is locked until the switch below is on. The
+    /// readings stay live, and handing the fans back stays available: that is the way out.
+    private var controlsLocked: Bool { !model.experimentalConsent.isUnlocked }
+
+    private var experimentalNotice: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.mhCallout)
+                    .foregroundStyle(Theme.amber)
+                Text("Fan control hasn't been tested on Intel hardware. MacHelper writes fan speeds to the SMC; if anything looks wrong, turn this off and the system takes over again.")
+                    .font(.mhCallout)
+                    .foregroundStyle(Palette.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Toggle("Experimental fan control", isOn: Binding(
+                get: { model.experimentalConsent.hasConsented },
+                set: { granted in Task { await model.setExperimentalConsent(granted) } }))
+            .toggleStyle(.switch)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     private var helperMissing: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -124,6 +151,8 @@ struct FanControlView: View {
         // Motion, and it is only run when the mode actually changed: the editor also re-renders
         // with every reading from the fans, which must not animate.
         .animatesStateChanges(model.mode)
+        // The send refuses a locked policy on its own; disabling says so before the user tries.
+        .disabled(controlsLocked)
     }
 
     private var curveEditor: some View {
@@ -195,7 +224,7 @@ struct FanControlView: View {
             Button("Return to System Control") { Task { await model.restoreAutomatic() } }
             Button("Apply") { Task { await model.apply() } }
                 .keyboardShortcut(.defaultAction)
-                .disabled(model.isApplying)
+                .disabled(model.isApplying || controlsLocked)
         }
     }
 

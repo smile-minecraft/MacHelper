@@ -43,6 +43,9 @@ final class FanControlModel {
     @ObservationIgnored private let client = HelperClient.shared
     /// Lets automatic switching know which policy the user picked by hand.
     @ObservationIgnored var onUserApplied: ((FanPolicy) -> Void)?
+    /// The opt-in for fan control on this Mac. Shared, so the fan window, the panel and automatic
+    /// switching all read the same answer.
+    var experimentalConsent: ExperimentalFanConsent { ExperimentalFanConsent.shared }
     /// The curve the model starts with, and the one the editor shows when no custom curve has been
     /// saved yet.
     @ObservationIgnored nonisolated static let defaultPoints = FanCurve.balanced.points
@@ -222,11 +225,59 @@ final class FanControlModel {
         await send(.automatic)
     }
 
+    // MARK: Experimental opt-in
+
+    /// Records the user's answer to the warning on the fan page. Turning it on applies nothing: the
+    /// user still presses Apply, and an automatic rule that was already enabled keeps working as it
+    /// did. Turning it off hands the fans back to the firmware at once and leaves the saved base
+    /// policy alone, so the choice survives if the user turns it on again.
+    func setExperimentalConsent(_ granted: Bool) async {
+        let consent = experimentalConsent
+        guard consent.requiresConsent, granted != consent.hasConsented else { return }
+        consent.hasConsented = granted
+        // A hand-back that was still waiting is moot once the user agrees, and it must not make
+        // automatic switching send the saved base policy: agreeing applies nothing by itself.
+        consent.needsHandback = false
+        guard !granted else { return }
+        consent.needsHandback = true
+        await handBackUnverifiedPolicy()
+    }
+
+    /// Sends firmware control once, while the Helper holds a policy this Mac may no longer keep.
+    /// A request that fails leaves `needsHandback` set, and the automatic switching retries it.
+    private func handBackUnverifiedPolicy() async {
+        // A policy sent just before the switch moved finishes first, then is replaced.
+        while isApplying, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+        guard !Task.isCancelled, client.status == .enabled else { return }
+        do {
+            let current = try await client.fanControlStatus()
+            status = current
+            guard experimentalConsent.shouldHandBack(current: current.policy) else {
+                experimentalConsent.needsHandback = false
+                return
+            }
+            if await send(.automatic, recordsUserChoice: false) {
+                mode = .automatic
+                experimentalConsent.needsHandback = false
+                message = String(localized: "Fans return to automatic system control while this is off.")
+            }
+        } catch {
+            message = "\(error)"
+        }
+    }
+
     @discardableResult
     private func send(_ policy: FanPolicy, recordsUserChoice: Bool = true) async -> Bool {
         // Model-level re-entry guard: apply/restore must not stack two in-flight sends
         // that both refresh on completion and overwrite each other's message.
         guard !isApplying else { return false }
+        // The gate belongs here rather than on the buttons: the fan window, the panel's preset
+        // buttons and automatic switching all send through this method, and a locked control that
+        // is somehow reached must still not write the SMC.
+        guard experimentalConsent.allows(policy) else {
+            message = String(localized: "Experimental fan control is off. Turn it on before changing fan speeds on this Mac.")
+            return false
+        }
         isApplying = true
         defer { isApplying = false }
         do {

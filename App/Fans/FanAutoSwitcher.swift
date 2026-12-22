@@ -29,6 +29,11 @@ final class FanAutoSwitcher {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var moduleEnabled = FeatureStore.shared.isEnabled(.fans)
+    /// The opt-in for fan control on this Mac. On a Mac that needs it and does not have it, every
+    /// rule resolves to firmware control instead of the profile it asks for.
+    private var experimentalConsent: ExperimentalFanConsent { ExperimentalFanConsent.shared }
+    /// The switch position the last pass saw, so moving it can forget the confirmed policy.
+    @ObservationIgnored private var consentGeneration: Int?
 
     init() {
         enabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
@@ -66,6 +71,10 @@ final class FanAutoSwitcher {
                let status = try? await HelperClient.shared.fanControlStatus() {
                 Self.basePolicy = status.policy
             }
+            // The status above becomes the base on a first run, exactly as before. This asks the Helper
+            // afterwards, so that base is untouched: a manual policy this Mac may not keep is handed
+            // back to the firmware.
+            await handBackUnverifiedPolicy()
             evaluate()
         }
     }
@@ -107,17 +116,26 @@ final class FanAutoSwitcher {
 
     func evaluate() {
         guard moduleEnabled else { return }
+        // The switch moving makes the confirmed policy irrelevant: forgetting it means granting the
+        // consent applies nothing on its own, and only a rule that actually matches sends again.
+        let generation = experimentalConsent.generation
+        if consentGeneration != generation {
+            if consentGeneration != nil { applied = nil }
+            consentGeneration = generation
+        }
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         let match = enabled ? FanAutoRule.firstMatch(rules, runningBundleIDs: running, onBattery: Self.onBattery) : nil
         let previous = activeRule
         if match != activeRule { activeRule = match }
-        let policy = match?.target.policy ?? Self.basePolicy
+        // What a rule asks for becomes firmware control on a Mac that may not run it, so a blocked
+        // rule ends any manual policy instead of leaving it running.
+        let policy = experimentalConsent.effectivePolicy(for: match?.target.policy ?? Self.basePolicy)
         guard FanAutoSwitchDecision.shouldApply(
             policy: policy,
             applied: applied,
             applying: applying,
             helperEnabled: HelperClient.shared.status == .enabled,
-            hasRuleContext: match != nil || previous != nil
+            hasRuleContext: match != nil || previous != nil || experimentalConsent.pendingHandback
         ) else { return }
         applying = policy
         applyTask = Task {
@@ -125,6 +143,8 @@ final class FanAutoSwitcher {
                 try await HelperClient.shared.applyFanPolicy(policy)
                 applied = policy
                 lastError = nil
+                // Firmware control is the hand-back itself; once it lands there is nothing to retry.
+                if experimentalConsent.needsHandback, policy.isAutomatic { experimentalConsent.needsHandback = false }
                 if applying == policy { applying = nil }
                 // A rule may have changed while the request was in flight.
                 evaluate()
@@ -133,6 +153,27 @@ final class FanAutoSwitcher {
                 if applying == policy { applying = nil }
             }
         }
+    }
+
+    /// Hands the fans back when the Helper holds a policy this Mac may not run.
+    ///
+    /// `evaluate()` stays quiet when no rule matches and nothing was confirmed, so the start pass
+    /// asks the Helper itself. A request that cannot be made or read leaves `needsHandback` set,
+    /// and the periodic passes retry it until one lands — and then stop, because the confirmed
+    /// policy matches again.
+    private func handBackUnverifiedPolicy() async {
+        guard experimentalConsent.requiresConsent, !experimentalConsent.hasConsented else { return }
+        guard HelperClient.shared.status == .enabled else {
+            // The Helper is off. The first pass after it comes back asks the same question.
+            experimentalConsent.needsHandback = true
+            return
+        }
+        guard let status = try? await HelperClient.shared.fanControlStatus() else {
+            // Unreadable: retry on a later pass rather than guess.
+            experimentalConsent.needsHandback = true
+            return
+        }
+        experimentalConsent.needsHandback = experimentalConsent.shouldHandBack(current: status.policy)
     }
 
     private func save() {

@@ -290,6 +290,10 @@ private struct FanModeBar: View {
 
     private var helperReady: Bool { model.helperStatus == .enabled && model.status?.canControl != false }
 
+    /// Fan control is unverified on this Mac and the user has not agreed to it: a preset would be
+    /// refused, so the buttons are disabled and the hint opens the window where it can be turned on.
+    private var experimentalLocked: Bool { !model.experimentalConsent.isUnlocked }
+
     var body: some View {
         VStack(alignment: .leading, spacing: PanelMetrics.contentSpacing) {
             PanelCardHeader(title: "Fan mode") {
@@ -310,6 +314,16 @@ private struct FanModeBar: View {
                 Text("Temperature safety limit reached: the system controls the fans until it cools down.")
                     .font(.mh(size: 10.5)).foregroundStyle(Theme.amber)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if experimentalLocked {
+                Button(action: openFanControl) {
+                    Text("Experimental fan control is off on this Mac. Open Fan Control to read how it works.")
+                        .font(.mh(size: 10.5)).foregroundStyle(Theme.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .panelSurfaceCard()
@@ -332,8 +346,10 @@ private struct FanModeBar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // Custom opens the fan window even without the Helper: that is where it gets set up.
-        .disabled(choice != .custom && (!helperReady || model.isApplying))
+        // Custom opens the fan window even without the Helper: that is where it gets set up. Auto
+        // stays available while the experimental switch is off: it is system control, the way out.
+        .disabled(choice != .custom && (!helperReady || model.isApplying
+                                        || (experimentalLocked && choice != .automatic)))
     }
 
     private func select(_ choice: Choice) async {

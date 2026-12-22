@@ -14203,6 +14203,142 @@
         }
       }
     },
+    "Experimental fan control": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control experimental de los ventiladores"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実験的なファン制御"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실험적 팬 제어"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验性风扇控制"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "實驗性風扇控制"
+          }
+        }
+      }
+    },
+    "Experimental fan control is off on this Mac. Open Fan Control to read how it works.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El control experimental de los ventiladores está desactivado en este Mac. Abre Control de ventiladores para ver cómo funciona."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この Mac では実験的なファン制御はオフです。ファン制御を開いて仕組みを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 Mac에서는 실험적 팬 제어가 꺼져 있습니다. 팬 제어를 열어 작동 방식을 확인하세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 的实验性风扇控制已关闭。打开“风扇”页面了解运作方式。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這台 Mac 的實驗性風扇控制已關閉。打開「風扇」頁面了解運作方式。"
+          }
+        }
+      }
+    },
+    "Experimental fan control is off. Turn it on before changing fan speeds on this Mac.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El control experimental de los ventiladores está desactivado. Actívalo antes de cambiar la velocidad de los ventiladores en este Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実験的なファン制御はオフです。この Mac でファンの回転数を変更する前にオンにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "실험적 팬 제어가 꺼져 있습니다. 이 Mac에서 팬 속도를 변경하기 전에 켜세요."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验性风扇控制已关闭。在这台 Mac 上调整风扇转速前，请先打开它。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "實驗性風扇控制已關閉。在這台 Mac 上調整風扇轉速前，請先開啟它。"
+          }
+        }
+      }
+    },
+    "Fan control hasn't been tested on Intel hardware. MacHelper writes fan speeds to the SMC; if anything looks wrong, turn this off and the system takes over again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El control de los ventiladores no se ha probado en hardware Intel. MacHelper escribe la velocidad de los ventiladores en la SMC; si algo parece ir mal, desactiva esta opción y el sistema vuelve a hacerse cargo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファン制御は Intel ハードウェアでは検証されていません。MacHelper はファンの回転数を SMC に書き込みます。異常を感じたらこれをオフにしてください。システムが再び制御します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "팬 제어는 Intel 하드웨어에서 검증된 적이 없습니다. MacHelper는 팬 속도를 SMC에 기록합니다. 뭔가 이상하다면 이 기능을 끄세요. 그러면 시스템이 다시 제어합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "风扇控制尚未在 Intel 硬件上测试过。MacHelper 会把风扇转速写入 SMC；如果发现任何不对劲，请关闭这个功能，系统就会重新接管。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "風扇控制尚未在 Intel 硬體上測試過。MacHelper 會把風扇轉速寫入 SMC；如果發現任何不對勁，請關掉這個功能，系統就會重新接手。"
+          }
+        }
+      }
+    },
     "The macOS firmware controls the fans based on temperature.": {
       "localizations": {
         "es": {
