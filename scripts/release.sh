@@ -96,13 +96,13 @@ cask "machelper" do
 
   zap delete: "/Library/Application Support/MacHelper",
       trash:  [
-    "~/Library/Application Support/MacHelper",
-    "~/Library/Caches/com.machelper.MacHelper",
-    "~/Library/HTTPStorages/com.machelper.MacHelper",
-    "~/Library/Logs/MacHelper",
-    "~/Library/Preferences/com.machelper.MacHelper.plist",
-    "~/Library/Saved Application State/com.machelper.MacHelper.savedState",
-  ]
+        "~/Library/Application Support/MacHelper",
+        "~/Library/Caches/com.machelper.MacHelper",
+        "~/Library/HTTPStorages/com.machelper.MacHelper",
+        "~/Library/Logs/MacHelper",
+        "~/Library/Preferences/com.machelper.MacHelper.plist",
+        "~/Library/Saved Application State/com.machelper.MacHelper.savedState",
+      ]
 end
 CASK
 }
