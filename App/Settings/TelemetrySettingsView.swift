@@ -1,6 +1,21 @@
 import SwiftUI
 import Telemetry
 
+/// Whether this build has somewhere to send telemetry.
+///
+/// A build whose `MHTelemetryEndpointURL` is empty, and with no developer override stored, can never
+/// transmit anything: the switch would promise a sender that does not exist. Answering that in one
+/// place keeps Settings, the launch path and the section-view recorder on the same verdict, and
+/// lets the tests inject a preference suite instead of touching the real one.
+struct TelemetryAvailability: Sendable {
+    let isAvailable: Bool
+
+    /// - Parameter preferences: Pass a preference bound to a test suite in tests.
+    init(preferences: TelemetryPreferences = TelemetryPreferences()) {
+        isAvailable = preferences.configuredEndpoint != nil
+    }
+}
+
 /// Lives in the General settings tab. The switch defaults to off and the sample payload is built
 /// from the same schema the client uses, so users see exactly what would be sent.
 struct TelemetrySettingsView: View {

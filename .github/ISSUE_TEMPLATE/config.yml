@@ -1,0 +1,9 @@
+# Issue chooser shown at github.com/smile-minecraft/MacHelper/issues/new/choose.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/smile-minecraft/MacHelper/security
+    about: Open the Security tab and choose Report a vulnerability. Never report a security problem as a public issue.
+  - name: Welcome guide and documentation
+    url: https://github.com/smile-minecraft/MacHelper#readme
+    about: What MacHelper does, which permissions it asks for and how to install it.

@@ -1,0 +1,66 @@
+name: Feature request
+description: Suggest a feature, a page or a change in behaviour.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Tell us what you are trying to get done; the implementation is ours to
+        work out.
+
+        Please do not report a security problem here — use the **Security** tab instead.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The job you have in front of you, and where MacHelper gets in the way.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like MacHelper to do?
+      description: A page, a menu item, a different default — as concrete as you can make it.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the app?
+      multiple: true
+      options:
+        - Overview
+        - Monitor
+        - Health Check
+        - Fans
+        - Optimize / cleanup
+        - Disk Analysis
+        - Uninstall
+        - Homebrew Updates
+        - Startup Items
+        - Tweaks
+        - Cable
+        - Settings
+        - Menu bar item or Dock icon
+        - Command line tool (machelper)
+        - Something else
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you have tried or would accept instead
+      description: Other apps that do this well, or a smaller change that would be enough.
+    validations:
+      required: false
+
+  - type: input
+    id: app_version
+    attributes:
+      label: MacHelper version (optional)
+      placeholder: 0.9.2
+    validations:
+      required: false
