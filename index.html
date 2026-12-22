@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MacHelper: free open-source Mac system monitor, fan control, cleaner and disk analyzer</title>
-<meta name="description" content="MacHelper is a free, open-source (MIT) menu bar app and command-line tool for macOS 14+ (Apple Silicon primary; experimental Intel support): system monitor, fan control, health and security check, cache cleaner, disk analyzer and app uninstaller. Local-first, no account, no usage telemetry, with a JSON CLI and a redacted machelper report for AI agents.">
+<meta name="description" content="MacHelper is a free, open-source (MIT) menu bar app and command-line tool for Apple Silicon and Intel Macs (macOS 14+ Universal): system monitor, fan control, health and security check, cache cleaner, disk analyzer and app uninstaller. Local-first, no account, no usage telemetry, with a JSON CLI and a redacted machelper report for AI agents.">
 <link rel="canonical" href="https://smile-minecraft.github.io/MacHelper/">
 <link rel="alternate" type="text/plain" href="https://smile-minecraft.github.io/MacHelper/llms.txt" title="llms.txt">
 <link rel="alternate" type="application/rss+xml" href="https://smile-minecraft.github.io/MacHelper/appcast.xml" title="MacHelper releases">
@@ -16,7 +16,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MacHelper">
 <meta property="og:title" content="MacHelper: free open-source Mac system monitor, fan control and cleaner">
-<meta property="og:description" content="Menu bar system monitor, fan control, health check, cleaner, disk analyzer and app uninstaller for Apple Silicon Macs (with experimental Intel support). Free, MIT, local-first, with a CLI and a redacted diagnostic report for AI agents.">
+<meta property="og:description" content="Menu bar system monitor, fan control, health check, cleaner, disk analyzer and app uninstaller for Apple Silicon and Intel Macs (Universal). Free, MIT, local-first, with a CLI and a redacted diagnostic report for AI agents.">
 <meta property="og:url" content="https://smile-minecraft.github.io/MacHelper/">
 <meta property="og:image" content="https://smile-minecraft.github.io/MacHelper/og-cover.png">
 <meta property="og:image:width" content="1080">
@@ -24,7 +24,7 @@
 <meta property="og:image:alt" content="MacHelper: menu bar system monitor, fan control, cleanup and disk analysis for Mac">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="MacHelper: free open-source Mac system monitor, fan control and cleaner">
-<meta name="twitter:description" content="Menu bar monitor, fan control, health check, cleaner, disk analyzer and uninstaller for Apple Silicon Macs (experimental Intel support). Free, MIT, local-first, built for AI agents too.">
+<meta name="twitter:description" content="Menu bar monitor, fan control, health check, cleaner, disk analyzer and uninstaller for Apple Silicon and Intel Macs (Universal). Free, MIT, local-first, built for AI agents too.">
 <meta name="twitter:image" content="https://smile-minecraft.github.io/MacHelper/og-cover.png">
 <meta name="twitter:image:alt" content="MacHelper: menu bar system monitor, fan control, cleanup and disk analysis for Mac">
 
@@ -51,9 +51,9 @@
       "name": "MacHelper",
       "applicationCategory": "UtilitiesApplication",
       "softwareVersion": "0.9.3",
-      "operatingSystem": "macOS 14 or later (Apple Silicon primary; experimental Intel support)",
-      "processorRequirements": "Apple Silicon (arm64) primary; universal binary runs on Intel (x86_64) experimentally",
-      "description": "A free, open-source menu bar app and command-line tool for macOS 14 or later, primarily supported and tested on Apple Silicon with an experimental universal build for Intel Macs: system monitor, fan control, health and security check, cache and junk cleaner, disk space analyzer and app uninstaller. Local-first: no account, no usage telemetry, and measurements, scans and history stay on your Mac; network connections are made only for update checks and user-triggered features. The JSON CLI previews before acting, ships an agent skill for Claude Code and Codex, and machelper report --json produces a redacted full-system diagnostic report with suggested actions for AI agents.",
+      "operatingSystem": "macOS 14 or later (Apple Silicon and Intel, Universal)",
+      "processorRequirements": "Apple Silicon (arm64) or Intel (x86_64) Universal binary",
+      "description": "A free, open-source menu bar app and command-line tool for Apple Silicon and Intel Macs running macOS 14 or later (Universal binary): system monitor, fan control, health and security check, cache and junk cleaner, disk space analyzer and app uninstaller. Local-first: no account, no usage telemetry, and measurements, scans and history stay on your Mac; network connections are made only for update checks and user-triggered features. The JSON CLI previews before acting, ships an agent skill for Claude Code and Codex, and machelper report --json produces a redacted full-system diagnostic report with suggested actions for AI agents.",
       "featureList": [
         "Menu bar system monitor: CPU, GPU, memory, temperatures, fans, power, battery, disk and network",
         "Live charts and history for 1 hour, 24 hours or 7 days",
@@ -95,7 +95,7 @@
         {
           "@type": "Question",
           "name": "How do I control the fan speed on a Mac?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Install MacHelper and set up its Helper, a small root daemon offered on first launch. Fans can then run automatically, at a fixed speed or on a temperature curve, with hard safety limits and profiles that switch by running app or power source. On Intel Macs, fan control is off by default and must be turned on manually." }
+          "acceptedAnswer": { "@type": "Answer", "text": "Install MacHelper and set up its Helper, a small root daemon offered on first launch. Fans can then run automatically, at a fixed speed or on a temperature curve, with hard safety limits and profiles that switch by running app or power source." }
         },
         {
           "@type": "Question",
@@ -125,7 +125,7 @@
         {
           "@type": "Question",
           "name": "Does MacHelper work on Intel Macs or older macOS?",
-          "acceptedAnswer": { "@type": "Answer", "text": "MacHelper requires macOS 14 or later; macOS 13 and earlier are not supported. It ships as a universal binary and is primarily supported and tested on Apple Silicon. It can be installed on Intel Macs, but it has not been tested on Intel hardware and is experimental; fan control is off by default on Intel and must be turned on manually." }
+          "acceptedAnswer": { "@type": "Answer", "text": "Intel Macs running macOS 14 or later are supported via Universal binaries. SMC temperatures, fan control, and total system power work on Intel; the Apple-Silicon-only power breakdown (per CPU, GPU, and memory rail) is unavailable on Intel. macOS 13 and earlier are not supported." }
         },
         {
           "@type": "Question",
@@ -212,10 +212,10 @@
       <div class="hero-copy">
         <a class="eyebrow" href="#agents"><span class="pill">New</span> <span><code>machelper report --json</code> for AI agents</span></a>
         <h1 id="hero-title">Your whole Mac,<br><span class="soft">in one quiet menu bar app.</span></h1>
-        <p class="lede">MacHelper is a free, open-source system monitor, fan control, cleaner, disk analyzer and app uninstaller for Apple&nbsp;Silicon Macs, with experimental universal support for Intel. It runs locally on your Mac, and its command line is safe enough to hand to an AI agent.</p>
+        <p class="lede">MacHelper is a free, open-source system monitor, fan control, cleaner, disk analyzer and app uninstaller for Apple&nbsp;Silicon and Intel Macs. It runs locally on your Mac, and its command line is safe enough to hand to an AI agent.</p>
 
         <ul class="badges" aria-label="Requirements and license">
-          <li><svg aria-hidden="true"><use href="#i-chip"/></svg>Apple Silicon · Intel (exp.)</li>
+          <li><svg aria-hidden="true"><use href="#i-chip"/></svg>Apple Silicon &amp; Intel</li>
           <li><svg aria-hidden="true"><use href="#i-laptop"/></svg>macOS 14+</li>
           <li><svg aria-hidden="true"><use href="#i-scale"/></svg>MIT license</li>
           <li><svg aria-hidden="true"><use href="#i-gift"/></svg>Free, no account</li>
@@ -288,7 +288,7 @@
       <div class="section-head center reveal">
         <span class="kicker">Features</span>
         <h2 id="features-title">Everything your Mac is doing.<br>And what to do about it.</h2>
-        <p>Native SwiftUI, built primarily for Apple Silicon with an experimental universal build for Intel. Light on the CPU, quiet in the menu bar, and it previews every change before it makes one.</p>
+        <p>Native SwiftUI, Universal binary for Apple Silicon and Intel Macs. Light on the CPU, quiet in the menu bar, and it previews every change before it makes one.</p>
       </div>
 
       <div class="tabs reveal" role="tablist" aria-label="MacHelper features">
@@ -693,7 +693,7 @@
       <div class="install reveal">
         <div>
           <h2 id="install-title">Get MacHelper. It’s free.</h2>
-          <p>For macOS 14 or later—primarily supported and tested on Apple Silicon, with an experimental universal build for Intel Macs. Install with Homebrew, or drag the app from the DMG to Applications.</p>
+          <p>For Apple Silicon and Intel Macs on macOS 14 or later (Universal). Install with Homebrew, or drag the app from the DMG to Applications.</p>
           <div class="cta-row">
             <a class="btn btn-primary" href="https://github.com/smile-minecraft/MacHelper/releases/latest" data-dmg-link><svg aria-hidden="true"><use href="#i-download"/></svg>Download DMG</a>
             <a class="btn btn-ghost" href="https://github.com/smile-minecraft/MacHelper"><svg aria-hidden="true"><use href="#i-github"/></svg>View source</a>
@@ -732,7 +732,7 @@
         </details>
         <details name="faq">
           <summary>How do I control the fan speed on a Mac?</summary>
-          <div class="answer"><p>Install MacHelper and set up its Helper, a small root daemon offered on first launch. Fans can then run automatically, at a fixed speed or on a temperature curve, with hard safety limits and profiles that switch by running app or power source. On Intel Macs, fan control is off by default and must be turned on manually.</p></div>
+          <div class="answer"><p>Install MacHelper and set up its Helper, a small root daemon offered on first launch. Fans can then run automatically, at a fixed speed or on a temperature curve, with hard safety limits and profiles that switch by running app or power source.</p></div>
         </details>
         <details name="faq">
           <summary>How do I free up disk space on a Mac from the terminal?</summary>
@@ -756,7 +756,7 @@
         </details>
         <details name="faq">
           <summary>Does MacHelper work on Intel Macs or older macOS?</summary>
-          <div class="answer"><p>MacHelper requires macOS 14 or later; macOS 13 and earlier are not supported. It ships as a universal binary and is primarily supported and tested on Apple Silicon. It can be installed on Intel Macs, but it has not been tested on Intel hardware and is experimental; fan control is off by default on Intel and must be turned on manually.</p></div>
+          <div class="answer"><p>Intel Macs running macOS 14 or later are supported via Universal binaries. SMC temperatures, fan control, and total system power work on Intel; the Apple-Silicon-only power breakdown (per CPU, GPU, and memory rail) is unavailable on Intel. macOS 13 and earlier are not supported.</p></div>
         </details>
         <details name="faq">
           <summary>How do I uninstall MacHelper?</summary>
