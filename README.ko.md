@@ -5,13 +5,13 @@
 <h1 align="center">MacHelper</h1>
 
 <p align="center">
-  <b>macOS 14+ Apple Silicon 및 Intel용 네이티브 Swift 메뉴 막대 모니터, 팬 제어, 정리, 디스크 분석 및 AI 지원 CLI.</b>
+  <b>macOS 14+용 네이티브 Swift 메뉴 막대 모니터, 팬 제어, 정리, 디스크 분석 및 AI 지원 CLI(Apple Silicon 주 지원, Intel은 실험적).</b>
 </p>
 
 <p align="center">
   <a href="https://github.com/smile-minecraft/MacHelper/releases/latest"><img src="https://img.shields.io/github/v/release/smile-minecraft/MacHelper?label=Release&color=5b8def" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-1f2430" alt="macOS 14+">
-  <img src="https://img.shields.io/badge/Universal-Apple%20Silicon%20%26%20Intel-1f2430" alt="Universal (Apple Silicon & Intel)">
+  <img src="https://img.shields.io/badge/Platform-Apple%20Silicon%20%7C%20Intel%20(experimental)-1f2430" alt="Apple Silicon 주 지원, Intel은 실험적(실기기 미테스트)">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-4cc38a" alt="MIT license"></a>
   <a href="https://smile-minecraft.github.io/MacHelper/"><img src="https://img.shields.io/badge/Website-Docs-5b8def" alt="웹사이트 및 문서"></a>
 </p>
@@ -28,18 +28,20 @@
 <p align="center">
   <a href="#왜-machelper인가요">왜 MacHelper인가요</a> ·
   <a href="#설치">설치</a> ·
+  <a href="#제거">제거</a> ·
   <a href="#기능">기능</a> ·
-  <a href="#개인정보-보호-및-텔레메트리">개인정보</a> ·
+  <a href="#개인정보-보호">개인정보</a> ·
   <a href="#처음-실행">처음 실행</a> ·
   <a href="#명령줄">CLI</a> ·
   <a href="#ai-에이전트와-함께-쓰기">AI 에이전트</a> ·
+  <a href="#호환성">호환성</a> ·
   <a href="#자주-묻는-질문">FAQ</a> ·
   <a href="#소스에서-빌드">빌드</a>
 </p>
 
 ---
 
-MacHelper는 macOS 14 이상이 설치된 Apple Silicon 및 Intel Mac용 네이티브 Swift로 작성된 무료·MIT 라이선스 메뉴 막대 앱이자 CLI입니다. 시스템 모니터, 팬 제어, 캐시 및 정크 정리, 디스크 공간 분석, 앱 제거, 시동 항목 관리, Homebrew 업데이트, 알림, 시스템 조정, USB-C 케이블 진단, 반응형 슬라임 마스코트를 하나로 모았습니다.
+MacHelper는 macOS 14 이상 Mac용 네이티브 Swift로 작성된 무료·MIT 라이선스 메뉴 막대 앱이자 CLI입니다. 주요 지원 및 테스트 대상은 Apple Silicon이며, 릴리스는 유니버설 바이너리로 배포되어 Intel Mac에도 설치할 수 있지만 개발자에게 Intel Mac이 없어 실기기 테스트를 거치지 않았으므로 Intel 지원은 실험적입니다. 시스템 모니터, 팬 제어, 캐시 및 정크 정리, 디스크 공간 분석, 앱 제거, 시동 항목 관리, Homebrew 업데이트, 알림, 시스템 조정, USB-C 케이블 진단, 반응형 슬라임 마스코트를 하나로 모았습니다.
 
 함께 제공되는 `machelper` CLI는 `--json` 출력을 지원하고, 비식별화된 단일 진단 리포트(`machelper report --json`)를 생성하며, Claude Code나 Codex 같은 AI 코딩 어시스턴트용 내장 스킬을 설치합니다. 파일을 수정하는 모든 명령은 먼저 미리 보기를 수행하며 `--yes`를 전달하기 전까지는 아무것도 바꾸지 않습니다.
 
@@ -66,6 +68,13 @@ brew install --cask smile-minecraft/tap/machelper
 
 **자동 업데이트:** MacHelper는 백그라운드에서 업데이트를 확인하고 사이드바, 메뉴 막대 패널, 설정에 **x.y.z(으)로 업데이트** 버튼을 표시합니다. 클릭하기 전에는 아무것도 다운로드하거나 설치하지 않으며, 릴리스 노트는 선택한 앱 언어로 표시됩니다.
 
+### 제거
+
+- **Homebrew:** `brew uninstall --cask machelper`를 실행합니다. 설정, 캐시, 로그, 기록까지 함께 삭제하려면 `--zap`을 추가하세요(`brew uninstall --cask --zap machelper`).
+- **수동 설치:** **MacHelper**를 휴지통으로 드래그합니다.
+
+root Helper가 켜져 있다면 먼저 **설정 → Helper → Helper 끄기**에서 끌 수 있습니다. 앱이 제거되면 Helper는 몇 분 안에 팬을 시스템 자동 제어로 되돌리고 자체 설정을 지운 뒤 스스로 종료합니다.
+
 ## 기능
 
 ### 인터페이스 둘러보기
@@ -80,7 +89,7 @@ brew install --cask smile-minecraft/tap/machelper
   <img src="docs/images/overview.png" width="860" alt="픽셀 슬라임 마스코트, 건강 점수 96, 8개의 실시간 지표 타일, 가장 바쁜 앱을 보여 주는 MacHelper 개요 윈도우">
 </p>
 
-메뉴 막대 팝오버는 원격 측정 데이터를 CPU, GPU, 메모리, SSD, 네트워크, 전력 탭(해당 기능이 있는 Mac에서는 배터리 및 연결된 액세서리 포함)으로 나누어 보여 주며, 하단에는 팬 제어와 앱 도구 바로 가기가 배치되어 있습니다:
+메뉴 막대 팝오버는 측정 데이터를 CPU, GPU, 메모리, SSD, 네트워크, 전력 탭(해당 기능이 있는 Mac에서는 배터리 및 연결된 액세서리 포함)으로 나누어 보여 주며, 하단에는 팬 제어와 앱 도구 바로 가기가 배치되어 있습니다:
 
 <table>
   <tr>
@@ -144,11 +153,11 @@ brew install --cask smile-minecraft/tap/machelper
 | **테마 및 재질** | 라이트·다크·시스템 화면 모드, 솔리드·프로스트·Liquid Glass 표면 재질, Instrument 및 Pixel Retro 프리셋, VS Code 테마 가져오기, 표면 전반에 걸친 대비 검증 가독성. |
 | **언어** | 영어, 번체 중국어, 간체 중국어, 일본어, 한국어, 스페인어 등 6개 UI 언어 지원. **설정 → 일반 → 언어**에서 macOS와 별도로 설정할 수 있습니다. |
 
-## 개인정보 보호 및 텔레메트리
+## 개인정보 보호
 
-- **기본값이 로컬 우선(Local-first)입니다.** MacHelper가 측정하고 스캔하고 저장하는 모든 데이터는 사용자의 Mac 안에만 남습니다. 계정, 클라우드 동기화, 백그라운드 추적이 없습니다. 업데이트 확인 외에는 텔레메트리를 켜지 않는 한 네트워크 요청을 전혀 보내지 않습니다.
-- **선택적 텔레메트리(기본값 꺼짐).** **설정 → 일반 → 개인정보 보호 및 진단**에서 익명화된 사용 횟수와 거친 성능 진단(앱 버전, macOS 버전, 칩 제품군, 익명 기능 카운터) 공유를 선택할 수 있습니다.
-- **민감 정보 수집 제로.** 파일 경로, 프로세스 이름, 디스크 내용, 호스트 이름, 개인 식별자는 절대 수집하지 않습니다. 전송 전 설정에서 정확한 JSON 페이로드를 미리 볼 수 있으며, 텔레메트리를 끄면 익명 식별자와 대기 중인 이벤트가 즉시 삭제됩니다.
+- **로컬 우선.** MacHelper가 측정하고 스캔하고 저장하는 데이터는 사용자의 Mac 안에만 남습니다. 계정, 클라우드 동기화, 백그라운드 추적이 없습니다.
+- **이 버전에는 텔레메트리가 없습니다.** 현재 텔레메트리 수신 서버가 없으며, 이 버전은 어떤 사용 통계나 진단 데이터도 보내지 않고 설정에도 텔레메트리 스위치가 없습니다. 소스 코드에는 익명 텔레메트리 모듈(`Sources/Telemetry`)이 있지만 비활성화되어 있습니다(`MHTelemetryEndpointURL`이 비어 있음). 향후 버전에 추가된다면 기본값은 꺼짐으로 두고 릴리스 노트에서 안내합니다.
+- **네트워크 연결.** MacHelper는 기본적으로 4시간마다 Sparkle을 통해 GitHub Pages의 appcast(`https://smile-minecraft.github.io/MacHelper/appcast.xml`)를 확인하며, **설정 → 일반 → 자동으로 업데이트 확인**에서 끌 수 있습니다. 그 밖의 네트워크 연결은 사용자가 직접 실행할 때만 발생합니다: 업데이트와 릴리스 노트 다운로드, Homebrew 업데이트·업그레이드·제거 작업(`brew` 실행), 그리고 `brew.sh`나 **도움말 → Report a Problem…** 같은 링크 클릭 시입니다.
 
 ## 처음 실행
 
@@ -192,6 +201,15 @@ machelper clean --json                   # 정리 미리 보기. --yes 전에 �
 
 언어 모델 친화적인 색인은 [llms.txt](llms.txt)에 있습니다.
 
+## 호환성
+
+MacHelper는 아직 `0.x` 단계이므로 CLI 출력 필드와 백업 형식이 마이너 버전 사이에 바뀔 수 있습니다.
+
+`1.0`부터 다음을 약속합니다:
+
+- **CLI JSON 출력:** 같은 `schemaVersion` 안에서는 필드만 추가되며, 기존 필드를 제거하거나 이름을 바꾸지 않습니다.
+- **설정 백업:** 새 버전에서 이전 버전이 내보낸 설정 백업을 가져올 수 있습니다.
+
 ## 자주 묻는 질문
 
 **CleanMyMac이나 iStat Menus를 대체할 무료 오픈 소스 앱이 있나요?**
@@ -210,14 +228,14 @@ MacHelper를 설치하고 Helper(첫 실행 시 안내)를 설정하세요. 그�
 `machelper uninstall "앱 이름"`을 실행해 환경설정, 캐시, 컨테이너, 로그인 항목, Homebrew zap 일치 항목을 미리 본 뒤 `--yes`를 추가해 휴지통으로 옮기세요. `machelper uninstall --orphans`를 실행하면 이미 삭제된 앱의 잔여 파일을 찾을 수 있습니다.
 
 **Intel Mac이나 구형 macOS에서도 동작하나요?**
-macOS 14 이상을 실행하는 Intel Mac은 유니버설 바이너리를 통해 지원됩니다. Intel에서는 SMC 온도, 팬 제어, 시스템 전체 전력이 동작하며, Apple Silicon 전용 전력 세부 내역(CPU, GPU, 메모리 레일별)은 Intel에서 사용할 수 없습니다. macOS 13 이하는 지원하지 않습니다.
+MacHelper는 macOS 14 이상용 유니버설 빌드로 배포되어 Intel Mac에도 설치할 수 있지만, 개발자에게 Intel Mac이 없어 실기기에서 테스트한 적이 없습니다. Intel 지원은 실험적으로 봐야 하며, 주요 지원 및 테스트 대상은 Apple Silicon입니다. Intel Mac에서는 팬 제어가 기본적으로 꺼져 있으므로 팬 속도를 쓰려면 **팬** 창에서 **Experimental fan control**을 직접 켜야 합니다. Apple Silicon 전용 전력 세부 내역(CPU, GPU, 메모리 레일별)은 Intel에서 사용할 수 없습니다. macOS 13 이하는 지원하지 않습니다.
 
 **MacHelper는 어떤 데이터를 수집하나요?**
-기본적으로 업데이트 확인 외에는 어떤 데이터도 Mac을 떠나지 않습니다. **설정 → 일반 → 개인정보 보호 및 진단**에서 옵트인하면 MacHelper는 파일 경로, 프로세스 이름, 개인 식별자 없이 익명 사용 횟수와 거친 성능 진단(앱 버전, macOS 버전, 칩 제품군)만 전송합니다. 언제든 정확한 JSON 페이로드를 미리 보고 끌 수 있습니다.
+수집하지 않습니다. 현재 텔레메트리 수신 서버가 없으며, 이 버전은 어떤 사용 통계도 보내지 않고 설정에도 텔레메트리 스위치가 없습니다. 소스 코드에 비활성화된 익명 텔레메트리 모듈이 있지만, 향후 활성화된다면 기본값 꺼짐으로 두고 릴리스 노트에서 안내합니다. 네트워크 연결은 Sparkle 업데이트 확인(**설정 → 일반**에서 끌 수 있음)과 업데이트 다운로드, Homebrew 명령 실행 등 사용자가 직접 트리거한 작업에만 쓰입니다.
 
 ## 소스에서 빌드
 
-요구 사항: Mac(Apple Silicon 또는 Intel), Xcode 26 이상, [XcodeGen](https://github.com/yonaskolb/XcodeGen)(`brew install xcodegen`). `make`를 실행하면 모든 타깃이 나열됩니다.
+요구 사항: macOS 14 이상 Mac(Apple Silicon 테스트됨, Intel은 유니버설 빌드이나 실기기 미테스트), Xcode 26 이상, [XcodeGen](https://github.com/yonaskolb/XcodeGen)(`brew install xcodegen`). `make`를 실행하면 모든 타깃이 나열됩니다.
 
 ```sh
 make setup      # 도구 확인, Sparkle 다운로드, MacHelper.xcodeproj 생성
@@ -286,6 +304,15 @@ CI(`.github/workflows/ci.yml`)는 모든 푸시와 풀 리퀘스트마다 단위
 
 </details>
 
+## 문제 보고
+
+- **버그 및 기능 요청:** 앱에서 **도움말 → Report a Problem…**을 선택하면 버전 정보가 미리 채워진 GitHub 이슈가 열리며, [GitHub Issues](https://github.com/smile-minecraft/MacHelper/issues)에 직접 등록할 수도 있습니다.
+- **보안 취약점:** 공개 이슈를 열지 말고 저장소의 **Security** 탭에서 GitHub private vulnerability reporting을 이용해 주세요. 자세한 내용은 [SECURITY.md](SECURITY.md)를 참고하세요.
+
 ## 라이선스
 
 MIT — [LICENSE](LICENSE)를 참고하세요.
+
+### 서드파티 라이선스 및 고지
+
+MacHelper는 [GRDB.swift](https://github.com/groue/GRDB.swift), [Sparkle](https://github.com/sparkle-project/Sparkle), [swift-argument-parser](https://github.com/apple/swift-argument-parser), [Cubic 11](App/Resources/Fonts/Cubic_11-OFL.txt) 폰트(SIL Open Font License 1.1)를 사용합니다. 전체 라이선스 문구는 앱의 **도움말 → Acknowledgements**에서 확인할 수 있습니다.
