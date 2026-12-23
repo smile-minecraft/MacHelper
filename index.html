@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MacHelper: free open-source Mac system monitor, fan control, cleaner and disk analyzer</title>
-<meta name="description" content="MacHelper is a free, open-source (MIT) menu bar app and command-line tool for Apple Silicon Macs: system monitor, fan control, health and security check, cache cleaner, disk analyzer and app uninstaller. Local-first, no account, telemetry off unless you opt in, with a JSON CLI and a redacted machelper report for AI agents.">
+<meta name="description" content="MacHelper is a free, open-source (MIT) menu bar app and command-line tool for Apple Silicon and Intel Macs (macOS 14+ Universal): system monitor, fan control, health and security check, cache cleaner, disk analyzer and app uninstaller. Local-first, no account, no usage telemetry, with a JSON CLI and a redacted machelper report for AI agents.">
 <link rel="canonical" href="https://smile-minecraft.github.io/MacHelper/">
 <link rel="alternate" type="text/plain" href="https://smile-minecraft.github.io/MacHelper/llms.txt" title="llms.txt">
 <link rel="alternate" type="application/rss+xml" href="https://smile-minecraft.github.io/MacHelper/appcast.xml" title="MacHelper releases">
@@ -16,7 +16,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MacHelper">
 <meta property="og:title" content="MacHelper: free open-source Mac system monitor, fan control and cleaner">
-<meta property="og:description" content="Menu bar system monitor, fan control, health check, cleaner, disk analyzer and app uninstaller for Apple Silicon Macs. Free, MIT, local-first, with a CLI and a redacted diagnostic report for AI agents.">
+<meta property="og:description" content="Menu bar system monitor, fan control, health check, cleaner, disk analyzer and app uninstaller for Apple Silicon and Intel Macs (Universal). Free, MIT, local-first, with a CLI and a redacted diagnostic report for AI agents.">
 <meta property="og:url" content="https://smile-minecraft.github.io/MacHelper/">
 <meta property="og:image" content="https://smile-minecraft.github.io/MacHelper/og-cover.png">
 <meta property="og:image:width" content="1080">
@@ -24,7 +24,7 @@
 <meta property="og:image:alt" content="MacHelper: menu bar system monitor, fan control, cleanup and disk analysis for Mac">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="MacHelper: free open-source Mac system monitor, fan control and cleaner">
-<meta name="twitter:description" content="Menu bar monitor, fan control, health check, cleaner, disk analyzer and uninstaller for Apple Silicon Macs. Free, MIT, local-first, built for AI agents too.">
+<meta name="twitter:description" content="Menu bar monitor, fan control, health check, cleaner, disk analyzer and uninstaller for Apple Silicon and Intel Macs (Universal). Free, MIT, local-first, built for AI agents too.">
 <meta name="twitter:image" content="https://smile-minecraft.github.io/MacHelper/og-cover.png">
 <meta name="twitter:image:alt" content="MacHelper: menu bar system monitor, fan control, cleanup and disk analysis for Mac">
 
@@ -50,9 +50,10 @@
       "@type": "SoftwareApplication",
       "name": "MacHelper",
       "applicationCategory": "UtilitiesApplication",
-      "operatingSystem": "macOS 14 or later (Apple Silicon)",
-      "processorRequirements": "Apple Silicon (arm64)",
-      "description": "A free, open-source menu bar app and command-line tool for Apple Silicon Macs: system monitor, fan control, health and security check, cache and junk cleaner, disk space analyzer and app uninstaller. Local-first: no account, readings and history stay on the Mac, and anonymous usage telemetry is off by default and opt-in only, with no personal data or file paths. The JSON CLI previews before acting, ships an agent skill for Claude Code and Codex, and machelper report --json produces a redacted full-system diagnostic report with suggested actions for AI agents.",
+      "softwareVersion": "0.9.3",
+      "operatingSystem": "macOS 14 or later (Apple Silicon and Intel, Universal)",
+      "processorRequirements": "Apple Silicon (arm64) or Intel (x86_64) Universal binary",
+      "description": "A free, open-source menu bar app and command-line tool for Apple Silicon and Intel Macs running macOS 14 or later (Universal binary): system monitor, fan control, health and security check, cache and junk cleaner, disk space analyzer and app uninstaller. Local-first: no account, no usage telemetry, and measurements, scans and history stay on your Mac; network connections are made only for update checks and user-triggered features. The JSON CLI previews before acting, ships an agent skill for Claude Code and Codex, and machelper report --json produces a redacted full-system diagnostic report with suggested actions for AI agents.",
       "featureList": [
         "Menu bar system monitor: CPU, GPU, memory, temperatures, fans, power, battery, disk and network",
         "Live charts and history for 1 hour, 24 hours or 7 days",
@@ -64,7 +65,7 @@
         "machelper CLI with --json on every command and preview by default",
         "machelper report --json: redacted full-system diagnostic report with suggestedActions",
         "Agent skill for Claude Code and Codex",
-        "Optional anonymous telemetry, off by default"
+        "Local-first privacy: measurements, scans and history stay on your Mac"
       ],
       "url": "https://smile-minecraft.github.io/MacHelper/",
       "downloadUrl": "https://github.com/smile-minecraft/MacHelper/releases/latest",
@@ -93,7 +94,7 @@
         },
         {
           "@type": "Question",
-          "name": "How do I control the fan speed of an Apple Silicon Mac?",
+          "name": "How do I control the fan speed on a Mac?",
           "acceptedAnswer": { "@type": "Answer", "text": "Install MacHelper and set up its Helper, a small root daemon offered on first launch. Fans can then run automatically, at a fixed speed or on a temperature curve, with hard safety limits and profiles that switch by running app or power source." }
         },
         {
@@ -109,7 +110,7 @@
         {
           "@type": "Question",
           "name": "What data does MacHelper collect?",
-          "acceptedAnswer": { "@type": "Answer", "text": "By default, nothing leaves your Mac except the update check. Readings, history and scan results stay local and no account is needed. Anonymous usage and performance telemetry is off by default; if you opt in, it never includes personal data, user names, host names or file paths, and Settings shows the exact payload." }
+          "acceptedAnswer": { "@type": "Answer", "text": "None. There is no telemetry endpoint, no usage statistics are sent, and there is no telemetry toggle in Settings. Measurements, scans, history and cleanup logs stay on your Mac, and no account is needed. Network connections are made only for update checks and features you trigger yourself." }
         },
         {
           "@type": "Question",
@@ -124,7 +125,12 @@
         {
           "@type": "Question",
           "name": "Does MacHelper work on Intel Macs or older macOS?",
-          "acceptedAnswer": { "@type": "Answer", "text": "No. MacHelper needs macOS 14 or later on an Apple Silicon Mac." }
+          "acceptedAnswer": { "@type": "Answer", "text": "Intel Macs running macOS 14 or later are supported via Universal binaries. SMC temperatures, fan control, and total system power work on Intel; the Apple-Silicon-only power breakdown (per CPU, GPU, and memory rail) is unavailable on Intel. macOS 13 and earlier are not supported." }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I uninstall MacHelper?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Run brew uninstall --cask machelper (add --zap to remove settings too), or move MacHelper from Applications to the Trash. After the app is removed, the Helper returns fan control to the system and exits within a few minutes." }
         }
       ]
     }
@@ -206,10 +212,10 @@
       <div class="hero-copy">
         <a class="eyebrow" href="#agents"><span class="pill">New</span> <span><code>machelper report --json</code> for AI agents</span></a>
         <h1 id="hero-title">Your whole Mac,<br><span class="soft">in one quiet menu bar app.</span></h1>
-        <p class="lede">MacHelper is a free, open-source system monitor, fan control, cleaner, disk analyzer and app uninstaller for Apple&nbsp;Silicon. It runs entirely on your Mac, and its command line is safe enough to hand to an AI agent.</p>
+        <p class="lede">MacHelper is a free, open-source system monitor, fan control, cleaner, disk analyzer and app uninstaller for Apple&nbsp;Silicon and Intel Macs. It runs locally on your Mac, and its command line is safe enough to hand to an AI agent.</p>
 
         <ul class="badges" aria-label="Requirements and license">
-          <li><svg aria-hidden="true"><use href="#i-chip"/></svg>Apple Silicon</li>
+          <li><svg aria-hidden="true"><use href="#i-chip"/></svg>Apple Silicon &amp; Intel</li>
           <li><svg aria-hidden="true"><use href="#i-laptop"/></svg>macOS 14+</li>
           <li><svg aria-hidden="true"><use href="#i-scale"/></svg>MIT license</li>
           <li><svg aria-hidden="true"><use href="#i-gift"/></svg>Free, no account</li>
@@ -229,8 +235,8 @@
           </div>
         </div>
         <p class="release-meta">
-          <span data-version>Version 0.4.0</span> · Signed with Developer ID and notarized by Apple ·
-          <a href="MacHelper-0.4.0.md" data-notes-link>What’s new</a>
+          <span data-version>Version 0.9.3</span> · Signed with Developer ID and notarized by Apple ·
+          <a href="MacHelper-0.9.3.md" data-notes-link>What’s new</a>
         </p>
         <p class="visually-hidden" aria-live="polite" data-copy-status></p>
       </div>
@@ -282,7 +288,7 @@
       <div class="section-head center reveal">
         <span class="kicker">Features</span>
         <h2 id="features-title">Everything your Mac is doing.<br>And what to do about it.</h2>
-        <p>Native SwiftUI, built for Apple Silicon. Light on the CPU, quiet in the menu bar, and it previews every change before it makes one.</p>
+        <p>Native SwiftUI, Universal binary for Apple Silicon and Intel Macs. Light on the CPU, quiet in the menu bar, and it previews every change before it makes one.</p>
       </div>
 
       <div class="tabs reveal" role="tablist" aria-label="MacHelper features">
@@ -634,7 +640,7 @@
         <article class="card reveal">
           <div class="ico g" aria-hidden="true"><svg><use href="#i-home"/></svg></div>
           <h3>Everything runs locally</h3>
-          <p>Readings, history, scans and cleanup logs are stored on your Mac. The only network call by default is the update check.</p>
+          <p>Measurements, scans, history and cleanup logs stay on your Mac. Network access happens only for update checks and features you trigger yourself.</p>
         </article>
         <article class="card reveal">
           <div class="ico g" aria-hidden="true"><svg><use href="#i-user-off"/></svg></div>
@@ -650,45 +656,32 @@
 
       <div class="telemetry reveal">
         <div>
-          <span class="kicker">Optional telemetry</span>
-          <h3>Off by default. Yours to turn on.</h3>
-          <p>To help make MacHelper faster, you can choose to share anonymous usage and performance numbers. Nothing is sent unless you switch it on.</p>
+          <span class="kicker">No telemetry</span>
+          <h3>Nothing is sent to us.</h3>
+          <p>MacHelper has no telemetry endpoint, sends no usage statistics, and has no telemetry toggle in Settings.</p>
           <ul class="checks">
-            <li><svg aria-hidden="true"><use href="#i-check-circle"/></svg><span><strong>Opt-in only.</strong> It starts switched off, and turning it off stops it.</span></li>
-            <li><svg aria-hidden="true"><use href="#i-check-circle"/></svg><span><strong>No personal data.</strong> No user names, host names, file names, file paths or file contents.</span></li>
-            <li><svg aria-hidden="true"><use href="#i-check-circle"/></svg><span><strong>Inspectable.</strong> Settings shows the exact payload before anything leaves your Mac.</span></li>
+            <li><svg aria-hidden="true"><use href="#i-check-circle"/></svg><span><strong>Local storage only.</strong> Measurements, scans, history and cleanup logs stay on your Mac.</span></li>
+            <li><svg aria-hidden="true"><use href="#i-check-circle"/></svg><span><strong>Network only when expected.</strong> MacHelper connects for update checks and features you trigger yourself, such as downloading updates or running Homebrew actions.</span></li>
+            <li><svg aria-hidden="true"><use href="#i-check-circle"/></svg><span><strong>Redacted reports on request.</strong> When you run <code>machelper report --json</code>, user names, home paths, host names, IP and MAC addresses are masked before you share the output.</span></li>
           </ul>
         </div>
-        <div class="setting" aria-label="Illustration of the telemetry setting">
+        <div class="setting" aria-label="Summary of what stays local and what uses the network">
           <div class="setting-row">
-            <div><strong>Share anonymous usage data</strong><small>Helps improve performance. Off by default.</small></div>
-            <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Share anonymous usage data (demo switch)" data-demo-switch></button>
+            <div><strong>Measurements, scans &amp; history</strong><small>CPU, sensors, disk scans, logs and settings</small></div>
+            <span class="state">Local only</span>
           </div>
           <div class="setting-row">
-            <div><strong>Payload preview</strong><small>Exactly what would be sent</small></div>
-            <span class="state" data-demo-state>Not sending</span>
+            <div><strong>Usage statistics &amp; telemetry</strong><small>No endpoint and no Settings toggle</small></div>
+            <span class="state">None sent</span>
           </div>
-<pre><code>{
-  <span class="k">"appVersion"</span>: <span class="s">"0.4.0"</span>,
-  <span class="k">"buildNumber"</span>: <span class="s">"1"</span>,
-  <span class="k">"chipFamily"</span>: <span class="s">"apple-silicon"</span>,
-  <span class="k">"events"</span>: [
-    {
-      <span class="k">"name"</span>: <span class="s">"app_launch"</span>,
-      <span class="k">"properties"</span>: { <span class="k">"cold_start_ms"</span>: <span class="s">"450"</span> },
-      <span class="k">"timestampBucket"</span>: <span class="s">"2026-11-10T00:00:00Z"</span>
-    },
-    {
-      <span class="k">"name"</span>: <span class="s">"section_view"</span>,
-      <span class="k">"properties"</span>: { <span class="k">"section"</span>: <span class="s">"monitor"</span> },
-      <span class="k">"timestampBucket"</span>: <span class="s">"2026-11-10T00:00:00Z"</span>
-    }
-  ],
-  <span class="k">"installId"</span>: <span class="s">"00000000-0000-0000-0000-000000000000"</span>,
-  <span class="k">"localeLanguage"</span>: <span class="s">"en"</span>,
-  <span class="k">"osVersion"</span>: <span class="s">"15.0.0"</span>,
-  <span class="k">"schemaVersion"</span>: <span class="n">1</span>
-}</code></pre>
+          <div class="setting-row">
+            <div><strong>Update checks</strong><small>Downloads and installs only when you click Update</small></div>
+            <span class="state">Network</span>
+          </div>
+          <div class="setting-row">
+            <div><strong>User-triggered features</strong><small>For example, Homebrew updates or opening links</small></div>
+            <span class="state">Network</span>
+          </div>
         </div>
       </div>
     </div>
@@ -700,7 +693,7 @@
       <div class="install reveal">
         <div>
           <h2 id="install-title">Get MacHelper. It’s free.</h2>
-          <p>For Apple Silicon Macs on macOS 14 or later. Install with Homebrew, or drag the app from the DMG to Applications.</p>
+          <p>For Apple Silicon and Intel Macs on macOS 14 or later (Universal). Install with Homebrew, or drag the app from the DMG to Applications.</p>
           <div class="cta-row">
             <a class="btn btn-primary" href="https://github.com/smile-minecraft/MacHelper/releases/latest" data-dmg-link><svg aria-hidden="true"><use href="#i-download"/></svg>Download DMG</a>
             <a class="btn btn-ghost" href="https://github.com/smile-minecraft/MacHelper"><svg aria-hidden="true"><use href="#i-github"/></svg>View source</a>
@@ -738,7 +731,7 @@
           <div class="answer"><p>MacHelper is MIT licensed and covers cleanup, menu bar system monitoring, fan control, disk analysis and app uninstalling in one app, with no account and no subscription.</p></div>
         </details>
         <details name="faq">
-          <summary>How do I control the fan speed of an Apple Silicon Mac?</summary>
+          <summary>How do I control the fan speed on a Mac?</summary>
           <div class="answer"><p>Install MacHelper and set up its Helper, a small root daemon offered on first launch. Fans can then run automatically, at a fixed speed or on a temperature curve, with hard safety limits and profiles that switch by running app or power source.</p></div>
         </details>
         <details name="faq">
@@ -751,7 +744,7 @@
         </details>
         <details name="faq">
           <summary>What data does MacHelper collect?</summary>
-          <div class="answer"><p>By default, nothing leaves your Mac except the update check. Readings, history and scan results stay local and no account is needed.</p><p>Anonymous usage and performance telemetry is off by default. If you opt in, it never includes personal data, user names, host names or file paths, and Settings shows the exact payload.</p></div>
+          <div class="answer"><p>None. There is no telemetry endpoint, no usage statistics are sent, and there is no telemetry toggle in Settings. Measurements, scans, history and cleanup logs stay on your Mac, and no account is needed. Network connections are made only for update checks and features you trigger yourself.</p></div>
         </details>
         <details name="faq">
           <summary>How can an AI agent understand the state of my whole Mac?</summary>
@@ -763,7 +756,11 @@
         </details>
         <details name="faq">
           <summary>Does MacHelper work on Intel Macs or older macOS?</summary>
-          <div class="answer"><p>No. MacHelper needs macOS 14 or later on an Apple Silicon Mac.</p></div>
+          <div class="answer"><p>Intel Macs running macOS 14 or later are supported via Universal binaries. SMC temperatures, fan control, and total system power work on Intel; the Apple-Silicon-only power breakdown (per CPU, GPU, and memory rail) is unavailable on Intel. macOS 13 and earlier are not supported.</p></div>
+        </details>
+        <details name="faq">
+          <summary>How do I uninstall MacHelper?</summary>
+          <div class="answer"><p>Run <code>brew uninstall --cask machelper</code> (add <code>--zap</code> to remove settings too), or move MacHelper from Applications to the Trash. After the app is removed, the Helper returns fan control to the system and exits within a few minutes.</p></div>
         </details>
       </div>
     </div>
@@ -778,14 +775,14 @@
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#141821"/><path d="M6 24c0-7 4-13 10-13s10 6 10 13z" fill="#4f88f2"/><rect x="11" y="17" width="3" height="3" fill="#141821"/><rect x="18" y="17" width="3" height="3" fill="#141821"/></svg>
           MacHelper
         </a>
-        <p class="footer-blurb">A free, open-source menu bar app and command-line tool for Apple Silicon Macs. MIT licensed.</p>
+        <p class="footer-blurb">A free, open-source menu bar app and command-line tool for macOS 14+. MIT licensed.</p>
       </div>
       <div>
         <h4>Product</h4>
         <ul>
           <li><a href="https://github.com/smile-minecraft/MacHelper/releases/latest">Download</a></li>
           <li><a href="#features">Features</a></li>
-          <li><a href="MacHelper-0.4.0.md" data-notes-link>Release notes</a></li>
+          <li><a href="MacHelper-0.9.3.md" data-notes-link>Release notes</a></li>
           <li><a href="https://github.com/smile-minecraft/MacHelper/blob/main/CHANGELOG.md">Changelog</a></li>
         </ul>
       </div>
@@ -795,6 +792,8 @@
           <li><a href="https://github.com/smile-minecraft/MacHelper">Source on GitHub</a></li>
           <li><a href="https://github.com/smile-minecraft/MacHelper/blob/main/README.md#command-line">CLI reference</a></li>
           <li><a href="https://github.com/smile-minecraft/homebrew-tap">Homebrew tap</a></li>
+          <li><a href="https://github.com/smile-minecraft/MacHelper/issues">Report an issue</a></li>
+          <li><a href="https://github.com/smile-minecraft/MacHelper/security">Security</a></li>
           <li><a href="llms.txt">llms.txt</a></li>
         </ul>
       </div>
