@@ -82,10 +82,20 @@ import Testing
 
     @Test func noUserNameNoHomeNoHostNameReachesTheURL() throws {
         let url = try #require(ProblemReport.issueURL(facts: ProblemReport.currentFacts()))
-        let text = url.absoluteString
-        #expect(!text.contains(NSUserName()))
-        #expect(!text.contains(FileManager.default.homeDirectoryForCurrentUser.path))
-        #expect(!text.contains(ProcessInfo.processInfo.hostName))
-        #expect(!text.contains("/Users/"))
+        // The repository path is a fixed constant and its owner ("smile-minecraft") can share a
+        // word with a developer's user name (for example "smile"), so only the URL prefix is
+        // pinned and the machine details are checked against the query alone.
+        #expect(url.scheme == "https")
+        #expect(url.host() == "github.com")
+        #expect(url.path() == "/smile-minecraft/MacHelper/issues/new")
+        #expect(url.fragment == nil)
+        let rawQuery = try #require(url.query)
+        let decodedValues = Self.query(of: url).values.joined(separator: "\n")
+        for text in [rawQuery, decodedValues] {
+            #expect(!text.contains(NSUserName()))
+            #expect(!text.contains(FileManager.default.homeDirectoryForCurrentUser.path))
+            #expect(!text.contains(ProcessInfo.processInfo.hostName))
+            #expect(!text.contains("/Users/"))
+        }
     }
 }
